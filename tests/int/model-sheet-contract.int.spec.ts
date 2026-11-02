@@ -137,7 +137,7 @@ describe('project model sheet contract', () => {
     const l1End = guide.indexOf(l1EndMarker, l1Start)
 
     expect(agents).toContain(
-      'Read the bounded [L1 Admission Kernel](docs/engineering/executor-guide.md#l1-admission-kernel) before Child admission or a mutation.',
+      'Read the bounded [L1 Admission Kernel](docs/engineering/executor-guide.md#l1-admission-kernel) before Child admission or any Source, test, Git, or database mutation. Read only task-triggered L2 sections before their effects.',
     )
     expect(agents).not.toContain(
       'Read the [executor guide](docs/engineering/executor-guide.md) before Child admission or any Source, test, Git, or database mutation.',
