@@ -260,6 +260,90 @@ describe('project model sheet contract', () => {
     expect(guide).toContain('distinct native Reviewer Child')
   })
 
+  it('limits Host visualization roots to one conditionally accepted session leaf', () => {
+    const guide = read('docs/engineering/executor-guide.md')
+    const startMarker = '<!-- BEGIN:executor-guide:L2:host-model -->'
+    const endMarker = '<!-- END:executor-guide:L2:host-model -->'
+    const start = guide.indexOf(startMarker)
+    const end = guide.indexOf(endMarker, start)
+    const hostModel = guide.slice(start, end + endMarker.length)
+
+    expect(guide.split(startMarker)).toHaveLength(2)
+    expect(guide.split(endMarker)).toHaveLength(2)
+    expect(start).toBeGreaterThanOrEqual(0)
+    expect(end).toBeGreaterThan(start)
+    expect(hostModel.length).toBeLessThanOrEqual(7_000)
+
+    const positiveFixture = {
+      leaf: '$CODEX_HOME/visualizations/2026/11/02/thread-id',
+      ownGit: '$CODEX_HOME/visualizations/2026/11/02/thread-id/.git',
+      clauses: [
+        'For a Codex-managed auxiliary visualization workspace, classify its write root only when the Host identifies its purpose and effective roots',
+        'canonical realpath is a single session-specific `$CODEX_HOME/visualizations/YYYY/MM/DD/<thread-id>` leaf under the user\'s Home and Codex Home',
+        'The Host may list the leaf\'s own `.git` as an ambient root',
+      ],
+    }
+    expect(positiveFixture.leaf).toMatch(/^\$CODEX_HOME\/visualizations\/\d{4}\/\d{2}\/\d{2}\/[^/]+$/)
+    expect(positiveFixture.ownGit).toBe(`${positiveFixture.leaf}/.git`)
+    for (const clause of positiveFixture.clauses) expect(hostModel).toContain(clause)
+
+    const negativeFixtures = [
+      {
+        name: 'parent directory',
+        example: '$CODEX_HOME/visualizations/2026/11/02',
+        disposition: 'STOP',
+        clause: 'No other `~/.codex` path, parent, sibling, or unidentified root is accepted',
+      },
+      {
+        name: 'sibling repository and its .git',
+        example: '$HOME/projects/sibling-repository/.git',
+        disposition: 'STOP',
+        clause: 'No other `~/.codex` path, parent, sibling, or unidentified root is accepted',
+      },
+      {
+        name: 'malformed leaf',
+        example: '$CODEX_HOME/visualizations/2026/11/02',
+        disposition: 'STOP',
+        clause: 'canonical realpath is a single session-specific `$CODEX_HOME/visualizations/YYYY/MM/DD/<thread-id>` leaf',
+      },
+      {
+        name: 'multiple or unrelated leaves',
+        example: '$CODEX_HOME/visualizations/2026/11/02/thread-a and thread-b',
+        disposition: 'STOP',
+        clause: 'canonical realpath is a single session-specific `$CODEX_HOME/visualizations/YYYY/MM/DD/<thread-id>` leaf',
+      },
+      {
+        name: 'foreign or unidentified leaf',
+        example: '$CODEX_HOME/visualizations/2026/11/02/another-session',
+        disposition: 'STOP',
+        clause: 'No other `~/.codex` path, parent, sibling, or unidentified root is accepted',
+      },
+      {
+        name: 'symlink, alias, traversal, or realpath conflict',
+        example: '$CODEX_HOME/visualizations/2026/11/02/thread-id/../other',
+        disposition: 'STOP',
+        clause: 'Reject symlinks, traversal, or a realpath outside that leaf',
+      },
+    ]
+    expect(negativeFixtures.map(({ name }) => name)).toEqual([
+      'parent directory',
+      'sibling repository and its .git',
+      'malformed leaf',
+      'multiple or unrelated leaves',
+      'foreign or unidentified leaf',
+      'symlink, alias, traversal, or realpath conflict',
+    ])
+    for (const { example, disposition, clause } of negativeFixtures) {
+      expect(example).toBeTruthy()
+      expect(disposition).toBe('STOP')
+      expect(hostModel).toContain(clause)
+    }
+
+    expect(hostModel).toContain(
+      'Thread-ID binding may be `THREAD_ID_BINDING_NOT_OBSERVABLE` only when the Host category and safe path are supported and no evidence conflicts',
+    )
+  })
+
   it('keeps the shared Parent read-only and points to the canonical sheet', () => {
     const agents = read('AGENTS.md')
 
