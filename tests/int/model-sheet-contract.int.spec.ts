@@ -291,52 +291,74 @@ describe('project model sheet contract', () => {
       {
         name: 'parent directory',
         example: '$CODEX_HOME/visualizations/2026/11/02',
-        disposition: 'STOP',
-        clause: 'No other `~/.codex` path, parent, sibling, or unidentified root is accepted',
+        requiredClause: 'parent,',
+        broadenFrom: 'parent,',
+        broadenTo: 'ancestor,',
       },
       {
         name: 'sibling repository and its .git',
         example: '$HOME/projects/sibling-repository/.git',
-        disposition: 'STOP',
-        clause: 'No other `~/.codex` path, parent, sibling, or unidentified root is accepted',
+        requiredClause: 'sibling,',
+        broadenFrom: 'sibling,',
+        broadenTo: 'neighbor,',
       },
       {
         name: 'malformed leaf',
-        example: '$CODEX_HOME/visualizations/2026/11/02',
-        disposition: 'STOP',
-        clause: 'canonical realpath is a single session-specific `$CODEX_HOME/visualizations/YYYY/MM/DD/<thread-id>` leaf',
+        example: '$CODEX_HOME/visualizations/2026/13/41/thread-id',
+        requiredClause: 'canonical realpath is a single session-specific `$CODEX_HOME/visualizations/YYYY/MM/DD/<thread-id>` leaf',
+        broadenFrom: 'YYYY/MM/DD/<thread-id>',
+        broadenTo: 'YYYY/MM/DD/<path>',
       },
       {
-        name: 'multiple or unrelated leaves',
+        name: 'multiple leaves',
         example: '$CODEX_HOME/visualizations/2026/11/02/thread-a and thread-b',
-        disposition: 'STOP',
-        clause: 'canonical realpath is a single session-specific `$CODEX_HOME/visualizations/YYYY/MM/DD/<thread-id>` leaf',
+        requiredClause: 'single session-specific',
+        broadenFrom: 'single session-specific',
+        broadenTo: 'multiple session-specific',
+      },
+      {
+        name: 'unrelated leaf',
+        example: '$CODEX_HOME/visualizations/2026/11/02/thread-id/unrelated',
+        requiredClause: 'No other `~/.codex` path',
+        broadenFrom: 'No other `~/.codex` path',
+        broadenTo: 'Some other `~/.codex` path',
       },
       {
         name: 'foreign or unidentified leaf',
         example: '$CODEX_HOME/visualizations/2026/11/02/another-session',
-        disposition: 'STOP',
-        clause: 'No other `~/.codex` path, parent, sibling, or unidentified root is accepted',
+        requiredClause: 'unidentified root is accepted',
+        broadenFrom: 'unidentified root is accepted',
+        broadenTo: 'unidentified root may be accepted',
       },
       {
         name: 'symlink, alias, traversal, or realpath conflict',
         example: '$CODEX_HOME/visualizations/2026/11/02/thread-id/../other',
-        disposition: 'STOP',
-        clause: 'Reject symlinks, traversal, or a realpath outside that leaf',
+        requiredClause: 'Reject symlinks, traversal, or a realpath outside that leaf',
+        broadenFrom: 'Reject symlinks, traversal, or a realpath outside that leaf',
+        broadenTo: 'Accept symlinks, aliases, traversal, or a realpath outside that leaf',
       },
     ]
     expect(negativeFixtures.map(({ name }) => name)).toEqual([
       'parent directory',
       'sibling repository and its .git',
       'malformed leaf',
-      'multiple or unrelated leaves',
+      'multiple leaves',
+      'unrelated leaf',
       'foreign or unidentified leaf',
       'symlink, alias, traversal, or realpath conflict',
     ])
-    for (const { example, disposition, clause } of negativeFixtures) {
+
+    const invalidPolicyCases = (source: string) =>
+      negativeFixtures
+        .filter(({ requiredClause }) => !source.includes(requiredClause))
+        .map(({ name }) => name)
+
+    expect(invalidPolicyCases(hostModel)).toEqual([])
+    for (const { name, example, broadenFrom, broadenTo } of negativeFixtures) {
       expect(example).toBeTruthy()
-      expect(disposition).toBe('STOP')
-      expect(hostModel).toContain(clause)
+      const malformedDocument = hostModel.replace(broadenFrom, broadenTo)
+      expect(malformedDocument).not.toBe(hostModel)
+      expect(invalidPolicyCases(malformedDocument)).toContain(name)
     }
 
     expect(hostModel).toContain(
