@@ -19,7 +19,7 @@ This is a Next.js 16 and Payload 3 application on Cloudflare Workers. `package.j
 | `src/migrations/`, `tests/int/`, `tests/e2e/` | Database changes and integration or browser tests |
 | `wrangler.jsonc`, `playwright.config.ts`, `vitest.config.mts` | Worker bindings and test configuration |
 
-Choose focused checks only when their effects are authorized. Read the [executor guide](docs/engineering/executor-guide.md) before Child admission or any Source, test, Git, or database mutation.
+Choose focused checks only when their effects are authorized. Read the bounded [L1 Admission Kernel](docs/engineering/executor-guide.md#l1-admission-kernel) before Child admission or any Source, test, Git, or database mutation. Read only task-triggered L2 sections before their effects.
 
 ## Root Chat is CONTROLLER-ONLY
 
@@ -41,7 +41,7 @@ An Independent Reviewer is a native Child Reviewer instance distinct from the Wr
 
 | Work | Read |
 | --- | --- |
-| Task admission, Host, WIP, PStack, command effects | [Executor guide](docs/engineering/executor-guide.md) |
+| Task admission, Host, WIP, PStack, command effects | [bounded L1 Admission Kernel](docs/engineering/executor-guide.md#l1-admission-kernel) first; read only task-triggered L2 sections before their effects |
 | Git, refs, or PR delivery | [Git Delivery Skill](.agents/skills/git-delivery/SKILL.md) |
 | Cloudflare, D1, R2, or bindings | [Cloudflare Safety Skill](.agents/skills/cloudflare-safety/SKILL.md) |
 | Payload schema or API | [Payload Skill](.agents/skills/payload/SKILL.md) and its relevant reference |

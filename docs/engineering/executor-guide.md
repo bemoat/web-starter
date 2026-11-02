@@ -1,84 +1,99 @@
 # Executor guide
 
-This guide owns v2 coding-task admission and the effects of local commands. The live task Issue and Founder-approved Work Order own each task's authority. Root `AGENTS.md` owns the safety kernel. Existing Skills own their specialist procedures.
+<!-- BEGIN:executor-guide:L1 -->
+## L1 Admission Kernel
 
-## Admit one task
+This bounded section is the only default executor-guide read. Root `AGENTS.md` owns the Root safety kernel. The live task Issue and Founder-approved Work Order own authority. Existing Skills own specialist procedures.
 
-Root Chat is CONTROLLER-ONLY. Root reads this guide and checks the live Work Order before admitting a Child. Root does not edit files, tests, generated output, Git state, commits, or PRs.
+Root Chat is CONTROLLER-ONLY. Root reads this section and only the task-triggered L2 sections. Root does not edit Source, tests, generated output, Git state, commits, or PRs. Admit one exclusive native Child Writer only after every gate below passes.
 
-Before a Child writes, verify all of the following from the live Issue and the physical checkout:
+Before any Source, test, Git, or database mutation, verify the live same-repository task Issue and Founder Work Order, the exact write scope and effects, accountable owner, protected ref, and delivery state. A parent Issue, approval, resource, or instruction branch does not transfer authority or expand scope.
 
-1. The repository, task Issue, approved Work Order, exact file and operation scope, accountable owner, protected ref, and required delivery state match.
-2. The checkout is the canonical physical path. Confirm `origin`, the current branch and HEAD, its upstream, the live protected ref, and the PR head when one exists.
-3. One physical worktree exists. No Git lock or competing Writer exists. Use a current task-scoped ownership attestation or exclusive Writer lease, checked against the checkout, ref, WIP, and locks. Idle chats, open applications, and read-only agents are not competing Writers.
-4. All tracked, untracked, ignored, generated, and application-visible WIP has an owner and a preservation plan. A clean `git status` does not report ignored files.
-5. The Child's effective Host permissions and approval behavior match the approved operation. Read-only wording does not create an enforced read-only Host.
-6. Repository-local PStack provenance and the Child's required Stage B checks pass before any Source, test, Git, or database mutation.
+Verify the canonical physical checkout, `origin`, branch, HEAD, upstream, live protected ref, and PR head when one exists. Require one physical worktree, no Git lock, and a current task-scoped lease checked against the checkout, ref, WIP, and locks. No other Writer may share the checkout. Idle chats, open applications, and read-only agents are not competing Writers. `upstream` is metadata, not authority.
 
-For forks, `upstream` is metadata, not authority. A parent's Issue, approvals, resources, or Project Settings do not transfer to the Child. Verify task identity and authorization in the same repository.
+Identify and preserve tracked, untracked, ignored, generated, and editor-visible WIP. Give every path an owner and preservation plan. A clean tracked status does not report ignored files. Never open, read, log, hash, copy, move, or change `.env` or another secret file. Keep the original D1 database and its WAL and SHM files closed and unchanged. Do not inspect, substitute, recreate, repair, or checkpoint them. Never read credentials. Do not access remote Cloudflare resources, migrations, deployments, production, or settings without separate bounded authority.
 
-Stop on a mismatch, missing evidence, unexpected editor change, unowned WIP, lock, conflicting Writer, or unapproved side effect. Do not switch branches, clear state, repair a fixture, or widen permissions to make admission pass. On same-task reentry, reuse ownership and Host evidence without repeating UI checks when those facts remain unchanged and no concrete conflict exists. Do not inspect unrelated windows or enumerate processes without a concrete conflict signal.
+Record `HOST_CAPABILITY` separately from `TASK_AUTHORIZED_WRITES`. Verify the current executor's complete effective writable roots and approval mode. `workspace-write` and `auto_review` do not grant read-only or Full Access. Instructions do not enforce filesystem permissions. Do not widen permissions or accept an unclassified root.
 
-### Preserve local state
+Record the requested model and effort separately from Host UI selection, Host acceptance, and runtime identity. Do not infer routing. Stop on a rejected Child or a violation of a hard model, effort, or budget constraint. Missing optional routing telemetry alone does not stop an otherwise valid task.
 
-Identify tracked and untracked paths with `git status --porcelain=v1 -uall`. Inspect ignored paths and generated output separately. Record existing stashes and their path lists without applying, dropping, popping, or rewriting them. Protect open-editor changes as WIP until filesystem and editor state agree.
+Verify repository-local pinned PStack provenance and the Parent's read-only Stage A. The admitted Child must complete Stage B before any mutation. Do not assume native plugin activation from configuration. No Source, test, Git, or database mutation may precede all applicable gates.
 
-Treat the exact root `!! .env` status entry as path-only metadata. Its appearance does not require a STOP or incident report. Preserve the local file in place. Never open, read, print, hash, copy, move, modify, delete, or disclose its contents. Git Delivery accepts this entry only after its metadata guard confirms the canonical root, regular non-symlink file, exact realpath, owner UID, one link, safe mode, and stable metadata snapshots. The revised guard does not require per-task Founder attestation.
+Require `App15368` `check=PASS` on the exact immutable PR HEAD and a distinct native Reviewer Child that inspects the full diff without changing Source, tests, generated output, Git, database, data, or PR. Record the same final HEAD, findings, verdict, actual Host permissions, and before-and-after no-mutation evidence. The Founder alone merges protected branches.
 
-Keep the preserved original D1 database and its WAL and SHM files closed and unchanged. Never substitute, recreate, repair, checkpoint, or inspect them. A future task needs a separate Founder-approved operation that names the data and effect. A local binding name does not prove that a fixture is disposable.
+On same-task reentry, reuse valid evidence for Host, ownership, ref, and PStack while those facts remain unchanged. Recheck after a material change or concrete conflict. Stop when authority, ownership, Host, provenance, WIP, fixture identity, protected refs, or command effects are unclear, or when evidence is missing, stale, or conflicting. Do not switch branches, clear state, repair fixtures, use another checkout or Writer, or bypass a gate.
 
-## Verify the Host and ownership
+### Read task-triggered guidance only
 
-Read `.agents/pstack-models.md` and select the active Host profile. Verify the Host-reported effective filesystem boundary and approval mode. A no-action task under `workspace-write` is not a read-only task. `auto_review` does not authorize Full Access or an escalation.
+- **Host or model diagnostics:** read [L2 Host and model](#l2-host-and-model).
+- **PStack admission:** read [L2 PStack](#l2-pstack).
+- **Git delivery or final-head review:** read [L2 Git and review](#l2-git-and-review).
+- **A local command, test, build, or Typegen operation:** read [L2 Command effects](#l2-command-effects) before the command.
+- **Cloudflare, D1, R2, Payload, Wrangler, Next.js, or production work:** read [L2 Platform triggers](#l2-platform-triggers).
+- **A STOP or recovery decision:** read [L2 Stop and recovery](#l2-stop-and-recovery).
 
-Record `HOST_CAPABILITY` separately from `TASK_AUTHORIZED_WRITES`. `HOST_CAPABILITY` describes the effective sandbox, writable roots, and approval behavior. `TASK_AUTHORIZED_WRITES` lists the exact files and operations that the live Founder-approved Work Order permits. Instructions limit actions but do not enforce filesystem access.
+Load an existing L3 Skill or framework guide only when the task reaches its trigger. Do not read unrelated L2 or L3 material.
+Before any command, verify its script, configuration, fixture, output paths, and effects against the Work Order. Do not run broad suites by default.
+<!-- END:executor-guide:L1 -->
 
-A Founder-approved risk decision may accept a known ambient Host boundary for one named task. Disclose the writable roots and record that decision in the Work Order. Do not carry it into another task. It never authorizes writes beyond the Work Order or overrides a higher-priority prohibition. Stop and quote the conflict if one applies.
+<!-- BEGIN:executor-guide:L2:host-model -->
+## L2 Host and model
 
-A reusable Trusted Workspace baseline is `NOT_ESTABLISHED` unless the Founder separately ratifies a named repository, its defined writable roots, and the effective Host profile and approval behavior. Future Work Orders may reference that baseline only after ratification. It records accepted ambient Host risk. It grants no task write authority. Each Work Order must still name permitted paths and operations. Recheck the baseline after a material Host, approval, risk, or environment change. Issue #38's one-off `/Users/boat/projects` risk acceptance is not reusable and grants no sibling-repository authority.
+Read this section when checking Host permissions, approval behavior, routing, or a Host-risk decision.
 
-Check effective Host policy once for a materially unchanged Host session. Reuse a valid receipt while the profile and task scope remain unchanged. Recheck only when a material change or concrete conflict appears.
+Read `.agents/pstack-models.md` and select the active Host profile. The Host-reported boundary must include the selected engineering checkout and its Git administrative files. `auto_review` is not Full Access and does not make `workspace-write` read-only.
 
-Record model routing separately:
+`HOST_CAPABILITY` describes the effective sandbox, writable roots, and approval behavior. `TASK_AUTHORIZED_WRITES` lists only the paths and operations in the live Founder-approved Work Order. Report a known ambient boundary and its accepted risk in that Work Order. Do not reuse a task-specific risk decision for another task. A reusable Trusted Workspace baseline is `NOT_ESTABLISHED` unless the Founder separately ratifies the repository, roots, and Host profile. Issue #38's one-off `/Users/boat/projects` acceptance grants no sibling-repository authority.
 
-- `REQUESTED` is the model and effort requested at dispatch.
+For a Codex-managed auxiliary visualization workspace, classify its write root only when the Host identifies its purpose and effective roots, and its canonical realpath is a single session-specific `$CODEX_HOME/visualizations/YYYY/MM/DD/<thread-id>` leaf under the user's Home and Codex Home. Reject symlinks, traversal, or a realpath outside that leaf. The Host may list the leaf's own `.git` as an ambient root. Thread-ID binding may be `THREAD_ID_BINDING_NOT_OBSERVABLE` only when the Host category and safe path are supported and no evidence conflicts. Do not read or write task Source, Git state, or data in that visualization root. Classify temporary roots independently. No other `~/.codex` path, parent, sibling, or unidentified root is accepted.
+
+Check Host policy once for a materially unchanged session. Reuse the valid receipt on same-task reentry. Check again after a material Host, approval, risk, environment, or scope change. Do not probe unrelated windows or enumerate processes without a concrete conflict.
+
+Record each routing step separately:
+
+- `REQUESTED` is the model and effort sent to the native Child dispatch.
 - `HOST_UI_REPORTED` is the identified Child's task-card selection, or `NOT_OBSERVABLE` when unavailable.
-- `CHILD_SPAWN=PASS` means the Host created one distinct, identifiable, runnable native Child. When exact model and effort are preferences, this satisfies operational model-preference admission at every risk label, including high-risk work. It does not prove model acceptance or runtime identity.
-- `HOST_ACCEPTED` requires Host-returned acceptance for that Child. A successful spawn alone is not acceptance.
+- `CHILD_SPAWN=PASS` means the Host created one distinct, identifiable, runnable Child. When model and effort are preferences, this meets operational preference admission. It does not prove acceptance or runtime identity.
+- `HOST_ACCEPTED` requires Host-returned acceptance for that Child.
 - `RUNTIME_VERIFIED` requires evidence of the model and effort served to that Child.
 
-Follow the model sheet's fallback for model preferences. Missing optional routing telemetry alone is not a STOP and does not require another spawn or probe. Never infer exact routing from a request or task label. Stop when the Host rejects the spawn, no runnable Child exists, or evidence shows a violation of an explicit hard model, effort, or budget constraint. This does not relax Host permissions, ownership, role separation, PStack provenance, or the independent Reviewer gate.
+Apply the model sheet's closed fallback rules. Do not infer accepted routing from the request, task card, or a configuration file. Missing optional telemetry alone does not require another spawn or probe. A rejected spawn, no runnable Child, or observed violation of a hard Work Order constraint is a STOP.
+<!-- END:executor-guide:L2:host-model -->
 
-### Review the immutable final PR HEAD
+<!-- BEGIN:executor-guide:L2:pstack -->
+## L2 PStack
 
-Use a native Reviewer Child instance distinct from the Writer Child. The Reviewer inspects the exact immutable final PR HEAD and its diff. The Writer and Reviewer may share the same Root session, execution Host, and GitHub account.
+Read this section when establishing repository-local PStack provenance or admitting a Child.
 
-The Reviewer makes no Source, test, generated-output, Git, database, data, or PR mutation. Record the Writer and Reviewer Child identities, actual Host and permissions, exact base and head SHAs, findings, verdict, and before-and-after evidence that no state changed. For `workspace-write`, record `HOST_ENFORCEMENT=workspace-write/NOT_ENFORCED`; never describe it as enforced read-only.
+The pinned source is `michael-denyer/pstack-claude@356c6e0f978df729eb16f227d795f34d221c5aad`. Verify the local notice and model sheet against that pin, then verify the pinned source's `tools/upstream.json` and `tools/forks.json`. Use those mappings to explain local ports and forks.
 
+For every Skill used, verify that its local file is regular, tracked, contained under the canonical checkout, and has the expected blob at the verified HEAD. Reject symlinks, realpaths outside the checkout, untracked substitutions, and global or cached copies. Verify each source mapping and read the full Skill and the references its workflow requires.
 
-## Verify repository-local PStack
+Read `plugins/pstack/skills/poteto-mode/SKILL.md`, `plugins/pstack/skills/poteto-mode/references/codex-tools.md`, the selected Skill, and its required references. Root's read-only Stage A verifies repository identity, protected instruction authority, local configuration, pinned provenance, and tracked Skill identities. Stage A does not admit a Writer or prove native plugin activation.
 
-The pinned source is `michael-denyer/pstack-claude@356c6e0f978df729eb16f227d795f34d221c5aad`. Verify it against `plugins/pstack/NOTICE.md`, `.agents/pstack-models.md`, and the pinned upstream `tools/upstream.json` and `tools/forks.json`. Use the vendored mapping to explain local ports and forks.
+After authority, checkout, ownership, WIP, and Host gates pass, the Child records its identity, checkout, origin, HEAD, protected SHA, permissions, approval behavior, required file paths and blobs, upstream pin, source mapping, and completed reads. The Child completes these checks before mutation.
 
-For every Skill used, verify that the local file is regular, tracked, contained under this repository, and has the expected blob at the verified HEAD. Reject symbolic links, real paths outside the canonical checkout, untracked substitutions, and global or cached copies. Verify its source mapping and read the full file. Read `plugins/pstack/skills/poteto-mode/SKILL.md`, `plugins/pstack/skills/poteto-mode/references/codex-tools.md`, the selected Skill, and any referenced material its workflow requires.
+If the Host exposes a native source-selection receipt, verify that it selects the pinned local plugin. Stop if the receipt conflicts with the approved source. Configuration files do not prove activation. If activation is not observable and no evidence conflicts, use `PSTACK_SOURCE_MODE=FILE_DIRECT_PINNED_LOCAL` for engineering HOW and record `NATIVE_PLUGIN_ACTIVATION=NOT_OBSERVABLE`. This mode grants no authority, permission, routing, or waiver. The project-local plugin is hook-free. Do not install, update, configure, adapt, or enable PStack hooks.
+<!-- END:executor-guide:L2:pstack -->
 
-Root's read-only Stage A verifies repository identity, protected instruction authority, local configuration, pinned provenance, and tracked Skill identities. It establishes baseline provenance. It does not admit a Writer or prove native plugin activation. After the live Work Order, ownership, checkout, WIP, and Host gates pass, the admitted Child completes Stage B before mutation. The Child records its identity, physical checkout, origin, HEAD, protected SHA, Host permissions, approval behavior, required file paths and blobs, upstream pin, source mapping, and completed reads.
+<!-- BEGIN:executor-guide:L2:git-review -->
+## L2 Git and review
 
-If the Host exposes a native source-selection receipt, verify that it selects the pinned local plugin. Stop if the receipt conflicts with the approved source. Configuration files do not prove activation. If native selection is unavailable and no contradictory evidence exists, use `PSTACK_SOURCE_MODE=FILE_DIRECT_PINNED_LOCAL` for engineering HOW only, and record `NATIVE_PLUGIN_ACTIVATION=NOT_OBSERVABLE`. This mode grants no authority, permission, model routing, or waiver of required activation. The project-local plugin is hook-free. Do not install, update, configure, add an adapter for, or enable hooks for PStack.
+Read this section before Git Flow start or publish, PR delivery, or final-head review. Read the [Git Delivery Skill](../../.agents/skills/git-delivery/SKILL.md) and use its pinned executable and admission guard.
 
-## Select only the needed specialist
+The `origin` URL must be `https://github.com/bemoat/web-starter-v2.git`. Use the one canonical checkout and the verified protected base. Confirm the current ref matches the action, no competing Writer or lock exists, and all tracked, untracked, ignored, and generated WIP has an owner and preservation plan. The exact root `!! .env` entry is path-only metadata. Follow the Skill's metadata guard. Preserve all other WIP.
 
-Read the Git Delivery Skill for branch, guard, push, and PR work. Run its matching admission guard before every feature start or publish. Use the pinned executable directly. Push normally to the verified upstream. Do not force-push, finish against protected branches, rebase shared refs, delete branches, or bypass required CI.
+Set `GIT_FLOW_BIN` to the absolute path of the pinned `git-flow-next` executable and confirm version `2.1.0`. Run the matching guard before every start or publish. Start an authorized feature from protected `dev` with `--no-fetch --no-worktree`. Publish only its matching feature branch and push normally to the verified upstream. Do not finish against protected `dev` or `main`, force-push, rebase shared refs, delete branches, or bypass required checks.
 
-Read Cloudflare Safety before local binding, D1, R2, or Cloudflare work. Its guard owns local configuration checks. Do not access credentials, Cloudflare APIs, remote resources, migrations, deployments, production targets, or settings without separate bounded authority. The presence of a local Wrangler binding does not prove a database is disposable.
+Create an actual PR to the authorized protected base. After each push, read back the live PR, immutable head, required check, and review state. Require App15368 `check=PASS` on the exact final head. Then use a distinct native Reviewer Child to inspect that full immutable diff without Source, test, generated-output, Git, database, data, or PR mutation. Record both Child identities, actual Host and permissions, exact base and head SHAs, findings, verdict, and before-and-after no-mutation evidence. For `workspace-write`, record `HOST_ENFORCEMENT=workspace-write/NOT_ENFORCED`.
 
-Read Payload for Payload schema, API, hooks, or type-generation work. Read Wrangler for Wrangler commands or configuration, and use the installed version's source guide. Read the selected PStack Skill for coding or review HOW. For Next.js code, read the matching guide under `node_modules/next/dist/docs/` before editing and heed deprecations. Do not load unrelated Skills.
+The Founder alone merges. A post-Founder-merge checkout release is allowed only by the exact conditional preauthorization in the original Work Order and Git Delivery Skill, after the required exact-merge-SHA checks pass and a separate maintenance Child passes fresh admission. A merged PR alone does not release the checkout.
+<!-- END:executor-guide:L2:git-review -->
 
-ChatGPT Dispatcher and Architect roles use the protected shared Loader, root instructions, and only their selected role Guide at one immutable instruction SHA. That Guide owns role workflow and user-led Issue discovery. Keep task receipts and handoffs in GitHub, not these instruction files. The Executor Guide does not replace that bootstrap or grant authority to another role.
+<!-- BEGIN:executor-guide:L2:command-effects -->
+## L2 Command effects
 
-## Choose a command by its effects
-
-Read the exact script in `package.json`, its referenced config, the current Work Order, and relevant data boundary before running a command. Choose a focused check only when its output paths and data fixture are identified and covered by authority. Do not run broad suites by default. A command's name or a local binding does not establish that it is harmless.
+Read this section before running a local command, test, build, or Typegen operation. Read the exact script in `package.json`, its referenced configuration, the current Work Order, and the relevant data boundary. Identify every output path and fixture. Run a focused check only when its effects are covered by authority. A command name or local binding does not prove safety.
 
 | Command | Effects to account for |
 | --- | --- |
@@ -87,20 +102,36 @@ Read the exact script in `package.json`, its referenced config, the current Work
 | `pnpm run check` | Runs the Cloudflare guard, lint, typecheck, and every integration test. Integration tests use persisted local D1 state. |
 | `pnpm run test:int -- tests/int/<spec>.int.spec.ts` | Writes through `.wrangler-test/state/v3`. Confirm the exact local fixture before running. |
 | `pnpm run test:e2e -- tests/e2e/<spec>.spec.ts` | Loads `dotenv/config` through Playwright, starts `pnpm dev`, uses `.wrangler-test/e2e`, can push Payload schema and generated types, changes test data, and writes Playwright reports and results. |
-| `pnpm run test` | Runs both integration and E2E suites and combines their database, server, secret-file, generated-file, and report effects. |
+| `pnpm run test` | Runs integration and E2E suites and combines their database, server, secret-file, generated-file, and report effects. |
 | `pnpm run dev` | Starts Next.js. Payload development can generate types and push schema changes to the bound D1 database. |
 | `pnpm run devsafe` | Deletes `.next` and `.open-next`, then starts Next.js. |
 | `pnpm run build` | Runs `next build`, writes build output, and uses `.wrangler-build/state/<pid>`. |
 | `pnpm run generate:types` | Rewrites `cloudflare-env.d.ts` and `src/payload-types.ts`. |
 
-The scripts select separate local persistence paths. Verify their bindings, fixture identity, and collision risk before any writing command. The original D1 and sidecars remain protected. `playwright.config.ts` imports `dotenv/config`, so Playwright may read `.env` indirectly. Never use a command that opens or alters a protected file, original database, or unowned output.
+The scripts select separate local persistence paths. Verify their bindings, fixture identity, and collision risk before any writing command. Keep the original D1 database and its WAL and SHM files closed and unchanged. `playwright.config.ts` imports `dotenv/config`, so Playwright may read `.env` indirectly. Never run a command that opens or changes a protected file, database, or unowned output.
+<!-- END:executor-guide:L2:command-effects -->
 
-## Stop and deliver safely
+<!-- BEGIN:executor-guide:L2:platform-triggers -->
+## L2 Platform triggers
 
-Stop when scope, ownership, Host access, provenance, WIP, fixture identity, protected refs, or a command's effects are unclear. Report the exact missing fact and preserve the current state. Do not recover by using another checkout, Writer, permission profile, stash operation, cleanup, database migration, remote Cloudflare call, production action, or deployment.
+Read this section only when the task touches the named platform or framework. L3 Skills and framework guides load only on a real task trigger.
 
-If the task identity, repository match, or effective authorization is missing, report `REPOSITORY_AUTHORITY_MISMATCH / STOP`.
+- **Cloudflare, D1, or R2:** read the [Cloudflare Safety Skill](../../.agents/skills/cloudflare-safety/SKILL.md) before local bindings or data. Do not read credentials, call Cloudflare APIs, access remote resources, run migrations or deployments, touch production, or change settings without separate bounded authority. A Wrangler binding does not prove a database is disposable.
+- **Payload schema, API, hooks, or type generation:** read the [Payload Skill](../../.agents/skills/payload/SKILL.md) and its relevant reference before the change.
+- **Wrangler command or configuration:** read the [Wrangler Skill](../../.agents/skills/wrangler/SKILL.md) and the installed version's source guide before acting.
+- **Next.js code:** read the matching guide under `node_modules/next/dist/docs/` before editing and heed deprecation notices.
+- **Production target:** read the relevant platform Skill first and obtain separate bounded authority before any production operation.
+- **ChatGPT Dispatcher or Architect role:** use the protected shared Loader, root instructions, and only the selected role Guide at one immutable instruction SHA. That Guide owns the role workflow and user-led Issue discovery. Keep receipts and handoffs in GitHub. The Executor Guide does not replace that bootstrap or grant authority.
+<!-- END:executor-guide:L2:platform-triggers -->
 
-For a permitted PR, keep the diff within the Work Order. Read back the live PR and required check after each push. Require a new App15368 `check=PASS` on the exact immutable final HEAD, then an independent final-head review under the currently operative policy. The Founder alone merges protected branches.
+<!-- BEGIN:executor-guide:L2:stop-recovery -->
+## L2 Stop and recovery
 
-After a Founder merge, release a checkout only under the exact preauthorization in the original Work Order and the Git Delivery Skill. Verify the merged SHA, origin, live protected ref, ownership, locks, all tracked and ignored WIP, and safe fast-forward path again. The former Writer does not retain ownership by default.
+Read this section when a gate fails or evidence changes. Stop when scope, ownership, Host access, provenance, WIP, fixture identity, protected refs, or command effects are unclear. Report the concrete blocker, evidence, recovery, and owner. Preserve the current state.
+
+Do not recover by using another checkout, Writer, permission profile, stash operation, cleanup, database migration, remote Cloudflare call, production action, or deployment. Do not widen scope to resolve an unrelated issue. A missing task identity, repository match, or effective authorization is `REPOSITORY_AUTHORITY_MISMATCH / STOP`.
+
+For same-task reentry, compare the live Issue and Work Order, Host, checkout, owner, ref, lock, WIP, and PStack evidence with the valid receipt. Reuse only unchanged evidence. A material Host, approval, scope, ownership, or ref change requires fresh admission.
+
+After a Founder merge, release a checkout only under the exact preauthorization in the original Work Order and Git Delivery Skill. Verify the merged SHA, origin, live protected ref, owner, locks, all tracked and ignored WIP, and a safe fast-forward path. The former Writer does not retain ownership by default.
+<!-- END:executor-guide:L2:stop-recovery -->
