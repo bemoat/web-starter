@@ -18,12 +18,12 @@ Close substantive advice with `CURRENT`, `VERIFIED`, `BLOCKED`, `RECOMMENDATION`
 
 ## Retrieve only a triggered workflow
 
-For a real trigger, fetch only the listed line range, including both boundary markers, from the role workflow file at the verified SHA. Confirm its markers match the trigger. If the range or markers differ, stop and resolve the index at that SHA. With no trigger, read no L2. Never fetch the whole workflow file by default or bootstrap the other role's workflow.
+At the verified SHA, a real trigger loads only its indexed lines, including both markers. Confirm marker identity; stop if the index differs. With no trigger, load no L2. Never load a whole or other role's workflow as bootstrap.
 
-| Trigger | File and exact line range |
+| When | Read only this range |
 | --- | --- |
-| `TRADEOFF` | `architect-workflows.md`, lines 5 to 17 |
-| `ADJUDICATION` | `architect-workflows.md`, lines 19 to 31 |
-| `HANDOFF` | `architect-workflows.md`, lines 33 to 44 |
+| Founder requests a decision or alternatives may change objective/action (`TRADEOFF`) | `architect-workflows.md`, lines 5 to 17 |
+| Claim, gate, or conflicting record needs assessment (`ADJUDICATION`) | `architect-workflows.md`, lines 19 to 31 |
+| Founder requests handoff or a recommendation changes next action (`HANDOFF`) | `architect-workflows.md`, lines 33 to 44 |
 
-For L3, retrieve only the controlling Issue, exact Founder approval comment, relevant PR, check, review, or existing reference needed now. Avoid bulk Issue comment history. `fetch_issue` returns the full Issue body; report that retrieval truthfully. Advice and handoff comments grant no authority.
+For L3, retrieve only the needed Issue, approval comment, PR/check/review, or reference. Avoid bulk comments. `fetch_issue` returns the full Issue body; report it. Advice grants no authority.

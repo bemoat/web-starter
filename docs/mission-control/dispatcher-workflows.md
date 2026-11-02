@@ -21,13 +21,13 @@ If GitHub writing is not authorized or available, label the draft `UNPOSTED`. St
 
 Use this section only after the selected task has an exact Founder-approved Work Order.
 
-1. Verify the current protected `dev` SHA, canonical checkout, task lease, Host permissions, locks, and tracked, ignored, generated, and untracked WIP. Preserve Issue #34 state and all unrelated data.
-2. Use one exclusive Writer and the pinned Git Delivery Skill. Start one feature from protected `dev` with the matching guard, `--no-fetch`, and `--no-worktree`.
-3. Change only the approved paths. Run only focused checks whose effects the Work Order permits.
-4. After each push, read back the live PR, protected base, immutable head SHA, CI, and review state. Rerun required checks after every push.
+1. Verify the approved objective, protected `dev` SHA, canonical checkout, ownership and lease, Host permissions, locks, and tracked, ignored, generated, and untracked WIP. Preserve Issue #34 state and all unrelated data.
+2. Dispatcher hands off to a fresh admitted Execution Controller. The Controller admits one exclusive native Writer.
+3. Only the Writer starts a feature from protected `dev` with the pinned Git Delivery Skill and matching guard, `--no-fetch`, and `--no-worktree`; only the Writer edits approved paths and runs permitted focused checks.
+4. After each Writer push, Dispatcher reads back the live PR, protected base, immutable head SHA, CI, and review state. Rerun required checks after every push.
 5. Before asking the Founder to merge, require App15368 `check=PASS` and a distinct Reviewer verdict on the exact same full diff. Record the immutable head and review result.
 
-The Founder alone merges protected branches. Do not merge, deploy, or release the checkout as a Child. This Work Order gives no postmerge checkout-release authority.
+The Founder alone merges protected branches; a Child never deploys. A postmerge checkout release is allowed only when the original Work Order expressly contains the exact conditional preauthorization in Git Delivery and a separately admitted maintenance Child freshly verifies every stated predicate. There is no implicit permission.
 <!-- END:mission-control:dispatcher:DELIVERY -->
 
 <!-- BEGIN:mission-control:dispatcher:RECOVERY -->
@@ -36,7 +36,7 @@ The Founder alone merges protected branches. Do not merge, deploy, or release th
 Use this section when a required fact is missing, stale, changed, or conflicting, or when the same objective resumes after a STOP.
 
 - `REUSE` valid Host, ownership, ref, WIP, and PStack evidence only for the same Issue and approved objective while each fact remains unchanged.
-- `FRESH` admission is required for a separately approved objective, even on the same Issue. The previous Writer must release the checkout. No Child permission carries over.
+- `FRESH` requires a fresh Root conversation for a different or separately approved objective, even on the same Issue, after the prior Writer releases the checkout. No Child permission carries forward.
 - `HOLD` before mutation when approval, Host, ownership, ref, lock state, WIP, or tool evidence is missing, stale, or conflicting. Name the exact blocker and preserve state.
 
 Recheck facts after a material change. Do not clean, reset, stash, switch, or repair unknown state. Do not repeat an unchanged unsupported Host check. Route the smallest recovery to its accountable owner.

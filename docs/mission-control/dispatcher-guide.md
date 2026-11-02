@@ -18,13 +18,13 @@ Stop and name the missing predicate when required evidence is missing or conflic
 
 ## Retrieve only a triggered workflow
 
-For a real trigger, fetch only the listed line range, including both boundary markers, from the role workflow file at the verified SHA. Confirm its markers match the trigger. If the range or markers differ, stop and resolve the index at that SHA. With no trigger, read no L2. Never fetch the whole workflow file by default or bootstrap the other role's workflow.
+At the verified SHA, a real trigger loads only its indexed lines, including both markers. Confirm marker identity; stop if the index differs. With no trigger, load no L2. Never load a whole or other role's workflow as bootstrap.
 
-| Trigger | File and exact line range |
+| When | Read only this range |
 | --- | --- |
-| `HANDOFF` | `dispatcher-workflows.md`, lines 5 to 17 |
-| `DELIVERY` | `dispatcher-workflows.md`, lines 19 to 31 |
-| `RECOVERY` | `dispatcher-workflows.md`, lines 33 to 43 |
-| `ACCEPTANCE` | `dispatcher-workflows.md`, lines 45 to 55 |
+| Founder requests Architect input or a tradeoff changes the next action (`HANDOFF`) | `dispatcher-workflows.md`, lines 5 to 17 |
+| Approved Source task is ready to deliver (`DELIVERY`) | `dispatcher-workflows.md`, lines 19 to 31 |
+| Required evidence changes/conflicts or the objective resumes (`RECOVERY`) | `dispatcher-workflows.md`, lines 33 to 43 |
+| Static, postmerge, or prospective gate applies (`ACCEPTANCE`) | `dispatcher-workflows.md`, lines 45 to 55 |
 
-For L3, retrieve only the controlling Issue, exact Founder approval comment, relevant PR, check, review, or existing specialist reference needed now. Avoid bulk Issue comment history. `fetch_issue` returns the full Issue body; report that retrieval truthfully. L3 evidence does not expand the approved scope.
+For L3, retrieve only the needed Issue, approval comment, PR/check/review, or specialist reference. Avoid bulk comments. `fetch_issue` returns the full Issue body; report it. L3 never expands scope.
