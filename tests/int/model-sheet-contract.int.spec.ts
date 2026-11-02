@@ -145,8 +145,10 @@ describe('project model sheet contract', () => {
     const admissionRow = agents
       .split('\n')
       .find((line) => line.startsWith('| Task admission, Host, WIP, PStack, command effects |'))
-    expect(admissionRow).toContain('bounded L1 first')
-    expect(admissionRow).toContain('triggered L2 sections only')
+    expect(admissionRow).toContain(
+      '[bounded L1 Admission Kernel](docs/engineering/executor-guide.md#l1-admission-kernel) first',
+    )
+    expect(admissionRow).toContain('task-triggered L2 sections before their effects')
 
     expect(guide.startsWith(`# Executor guide\n\n${l1StartMarker}`)).toBe(true)
     expect(guide.split(l1StartMarker)).toHaveLength(2)
