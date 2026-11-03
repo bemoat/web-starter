@@ -27,7 +27,7 @@ Use this section only after the selected task has an exact Founder-approved Work
 4. After each Writer push, Dispatcher reads back the live PR, protected base, immutable head SHA, CI, and review state. Rerun required checks after every push.
 5. Before asking the Founder to merge, require App15368 `check=PASS` and a distinct Reviewer verdict on the exact same full diff. Record the immutable head and review result.
 
-The Founder alone merges protected branches; a Child never deploys. A postmerge checkout release is allowed only when the original Work Order expressly contains the exact conditional preauthorization in Git Delivery and a separately admitted maintenance Child freshly verifies every stated predicate. There is no implicit permission.
+The Founder alone merges protected branches; a Child never deploys. A postmerge checkout release is allowed only when the original Work Order expressly contains the exact conditional preauthorization in Git Delivery and a separately admitted maintenance Child freshly verifies every stated predicate. There is no implicit permission. When drafting an appropriate feature→dev Work Order, present the Git Delivery Skill's complete conditional one-shot postmerge release clause for explicit Founder choice; do not fragment a requested safe switch/fetch/fast-forward lifecycle into incompatible grants or infer consent.
 <!-- END:mission-control:dispatcher:DELIVERY -->
 
 <!-- BEGIN:mission-control:dispatcher:RECOVERY -->
@@ -39,7 +39,7 @@ Use this section when a required fact is missing, stale, changed, or conflicting
 - `FRESH` requires a fresh Root conversation for a different or separately approved objective, even on the same Issue, after the prior Writer releases the checkout. No Child permission carries forward.
 - `HOLD` before mutation when approval, Host, ownership, ref, lock state, WIP, or tool evidence is missing, stale, or conflicting. Name the exact blocker and preserve state.
 
-Recheck facts after a material change. Do not clean, reset, stash, switch, or repair unknown state. Do not repeat an unchanged unsupported Host check. Route the smallest recovery to its accountable owner.
+At Work Order drafting or recovery triage, ground any *new mandatory admission gate* in current protected instructions, an applicable explicit Founder decision, or demonstrated actual Host/checkout risk; optional UI/task metadata such as Codex `projectId=null` is not itself a hard gate. Reuse applicable nonsuperseded prior adjudications; when an already-approved Work Order contains a conflicting or unsupported restriction, preserve its mutation boundary and obtain narrow Founder clarification rather than silently bypassing it. Recheck facts after a material change. Do not clean, reset, stash, switch, or repair unknown state. Do not repeat an unchanged unsupported Host check. Route the smallest recovery to its accountable owner.
 <!-- END:mission-control:dispatcher:RECOVERY -->
 
 <!-- BEGIN:mission-control:dispatcher:ACCEPTANCE -->
