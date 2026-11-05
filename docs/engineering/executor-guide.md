@@ -3,36 +3,36 @@
 <!-- BEGIN:executor-guide:L1 -->
 ## L1 Admission Kernel
 
-This bounded section is the only default executor-guide read. Root `AGENTS.md` owns the Root safety kernel. The live task Issue and Founder-approved Work Order own authority. Existing Skills own specialist procedures.
+Root `AGENTS.md` owns Root safety; live task Issue and Founder-approved Work Order own authority; Skills define procedures.
 
-Root Chat is CONTROLLER-ONLY. Root reads this section and only the task-triggered L2 sections. Root does not edit Source, tests, generated output, Git state, commits, or PRs. Admit one exclusive native Child Writer only after every gate below passes.
+Root Chat is CONTROLLER-ONLY. Read L1 and only task-triggered L2. Root never writes Source, tests, generated output, Git state, commits, or PRs. Admit one exclusive native Child Writer after all gates pass.
 
-Before any Source, test, Git, or database mutation, verify the live same-repository task Issue and Founder Work Order, the exact write scope and effects, accountable owner, protected ref, and delivery state. A parent Issue, approval, resource, or instruction branch does not transfer authority or expand scope.
+Before mutating Source, tests, Git, or databases, verify the live task Issue and Founder-approved Work Order in the same repository. Confirm the exact write scope and effects, accountable owner, protected ref, and delivery state. A parent Issue, prior approval, resource, or instruction branch does not expand authority or scope.
 
-After Founder approval, keep the same Root and exclusive Child on the authorized objective. The Work Order must name exact paths, allowed effects, permitted checks, protected base, and PR delivery. The Child implements the change, inspects the exact diff, and fixes warranted in-scope findings. It runs permitted checks and follows guarded commit and publish steps to an actual PR. Do not request another Founder decision for steps or corrections already covered by the Work Order. Repeat only while each pass resolves a concrete finding and makes progress. Stop at an unapproved path or effect, an unsafe state, missing or stale authority or admission evidence, a repeated identical failure, or a pass without progress. Report the missing predicate, evidence, owner, and narrow recovery. After publishing, read back required CI and independent review for the exact PR head. The same Child may correct in-scope CI or review findings and recheck the new head. The Founder alone merges. Keep Root read-only and the Child's write scope exact.
+After approval, keep the same Root and exclusive Child. The Work Order names exact paths, effects, checks, base, and PR steps. The Child reviews the diff, fixes warranted in-scope findings, runs permitted checks, and uses guarded commit and publish to open a PR. Do not seek repeat approval for listed steps or in-scope corrections. Repeat for concrete findings. Stop on an unapproved path or effect, unsafe state, missing or stale admission evidence, repeated failure, or no progress. Report predicate, evidence, owner, recovery. The same Child fixes in-scope CI or review findings and rechecks the new head. The Founder alone merges. Root stays read-only.
 
-Verify the canonical physical checkout, `origin`, branch, HEAD, upstream, live protected ref, and PR head when one exists. Require one physical worktree, no Git lock, and a current task-scoped lease checked against the checkout, ref, WIP, and locks. No other Writer may share the checkout. Idle chats, open applications, and read-only agents are not competing Writers. `upstream` is metadata, not authority.
+Verify the canonical physical checkout, `origin`, branch, HEAD, upstream, live protected ref, and any PR head. Require one physical worktree, no Git lock, and a task-scoped lease checked against checkout, ref, WIP, and locks. No other Writer may share the checkout. Idle chats, open applications, and read-only agents are not competing Writers. `upstream` is metadata, not authority.
 
-Identify and preserve tracked, untracked, ignored, generated, and editor-visible WIP. Give every path an owner and preservation plan. A clean tracked status does not report ignored files. When the Host cannot expose editor windows or unsaved-buffer state, record `EDITOR_UI/UNSAVED_BUFFER_STATE=NOT_OBSERVABLE`. This status alone does not stop admission. It does not prove that unsaved work is absent. Do not require a manual editor window or workspace listing, screenshot, or operator attestation solely to prove that no unsaved buffers exist. Stop if you observe unsaved editor work that conflicts with the task or would be overwritten by an authorized operation. Never open, read, log, hash, copy, move, or change `.env` or another secret file. Keep the original D1 database and its WAL and SHM files closed and unchanged. Do not inspect, substitute, recreate, repair, or checkpoint them. Never read credentials. Do not access remote Cloudflare resources, migrations, deployments, production, or settings without separate bounded authority.
+Preserve tracked, untracked, ignored, generated, and editor-visible WIP. Assign each path an owner and preservation plan. Clean tracked status omits ignored files. If editor or unsaved-buffer state is unavailable, record `EDITOR_UI/UNSAVED_BUFFER_STATE=NOT_OBSERVABLE`; that alone is not a stop and does not prove no unsaved work exists. Do not require an editor listing, screenshot, or attestation solely to prove no unsaved buffers. Stop on conflicting unsaved work an authorized operation could overwrite. Never open, read, log, hash, copy, move, or change `.env` or another secret file. Keep the original D1 database and its WAL and SHM files closed and unchanged; do not inspect, replace, recreate, repair, or checkpoint them. Never read credentials. Do not access remote Cloudflare resources, migrations, deployments, production, or settings without separate bounded authority.
 
-Record `HOST_CAPABILITY` separately from `TASK_AUTHORIZED_WRITES`. Verify the current executor's complete effective writable roots and approval mode. `workspace-write` and `auto_review` do not grant read-only or Full Access. Instructions do not enforce filesystem permissions. Do not widen permissions or accept an unclassified root.
+Record `HOST_CAPABILITY` separately from `TASK_AUTHORIZED_WRITES`. Verify all writable roots and approval mode. `workspace-write` and `auto_review` do not grant read-only or Full Access. Instructions do not set permissions. Reject unclassified roots; never widen permissions.
 
-Record the requested model and effort separately from Host UI selection, Host acceptance, and runtime identity. Do not infer routing. Stop on a rejected Child or a violation of a hard model, effort, or budget constraint. Missing optional routing telemetry alone does not stop an otherwise valid task.
+Record requested model and effort separately from Host UI selection, Host acceptance, and runtime identity. Never infer routing. Stop on a rejected Child or hard model, effort, or budget constraint violation. Missing optional routing telemetry alone does not stop valid work.
 
-Verify repository-local pinned PStack provenance and the Parent's read-only Stage A. The admitted Child must complete Stage B before any mutation. Do not assume native plugin activation from configuration. No Source, test, Git, or database mutation may precede all applicable gates.
+Verify repository-local pinned PStack provenance and the Parent's read-only Stage A. The admitted Child must complete Stage B before any mutation. Configuration does not prove plugin activation. No Source, test, Git, or database mutation before all gates pass.
 
-Require `App15368` `check=PASS` on the exact immutable PR HEAD and a distinct native Reviewer Child that inspects the full diff without changing Source, tests, generated output, Git, database, data, or PR. Record the same final HEAD, findings, verdict, actual Host permissions, and before-and-after no-mutation evidence. The Founder alone merges protected branches.
+Require `App15368` `check=PASS` on the exact immutable PR HEAD. A distinct native Reviewer Child inspects the full diff without changing Source, tests, generated output, Git, database, data, or PR. Record final HEAD, findings, verdict, Host permissions, and before-and-after no-mutation evidence. The Founder alone merges protected branches.
 
-On same-task reentry, reuse valid evidence for Host, ownership, ref, and PStack while those facts remain unchanged. Recheck after a material change or concrete conflict. Stop when authority, ownership, Host, provenance, WIP, fixture identity, protected refs, or command effects are unclear, or when evidence is missing, stale, or conflicting. Do not switch branches, clear state, repair fixtures, use another checkout or Writer, or bypass a gate.
+On same-task reentry, reuse valid evidence while Host, owner, ref, and PStack remain unchanged. Recheck after material changes or conflicts. Stop if authority, ownership, Host, provenance, WIP, fixture identity, protected refs, or command effects are unclear, or evidence is missing, stale, or conflicting. Never switch branches, clear state, repair fixtures, use another checkout or Writer, or bypass gates.
 
 ### Read task-triggered guidance only
 
-- **Host or model diagnostics:** read [L2 Host and model](#l2-host-and-model).
-- **PStack admission:** read [L2 PStack](#l2-pstack).
-- **Git delivery or final-head review:** read [L2 Git and review](#l2-git-and-review).
-- **A local command, test, build, or Typegen operation:** read [L2 Command effects](#l2-command-effects) before the command.
-- **Cloudflare, D1, R2, Payload, Wrangler, Next.js, or production work:** read [L2 Platform triggers](#l2-platform-triggers).
-- **A STOP or recovery decision:** read [L2 Stop and recovery](#l2-stop-and-recovery).
+- Host/model: [L2 Host and model](#l2-host-and-model).
+- PStack admission: [L2 PStack](#l2-pstack).
+- Git delivery or review: [L2 Git and review](#l2-git-and-review).
+- Commands/tests/builds/Typegen: [L2 Command effects](#l2-command-effects).
+- Cloudflare, D1, R2, Payload, Wrangler, Next.js, or production: [L2 Platform triggers](#l2-platform-triggers).
+- STOP or recovery: [L2 Stop and recovery](#l2-stop-and-recovery).
 
 Load an existing L3 Skill or framework guide only when the task reaches its trigger. Do not read unrelated L2 or L3 material.
 Before any command, verify its script, configuration, fixture, output paths, and effects against the Work Order. Do not run broad suites by default.
