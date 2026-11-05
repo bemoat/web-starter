@@ -51,7 +51,9 @@ Run an RCA only when either:
 
 Cross-session receipts count only after you verify that they belong to the same active Working Issue and describe distinct events. Do not infer a common class from a hypothesis. Do not count ordinary `EXPECTED` STOPs toward the trigger.
 
-Before publishing, check the same Working Issue for an existing RCA for that grounded failure class. Publish at most one `POSTMORTEM RCA / ADVISORY — NOT AUTHORIZATION` per failure class per Working Issue. If one already exists, do not publish another, even when new evidence appears. Flag material new evidence for Founder-directed follow-up.
+Before running an automatic RCA for a grounded failure class, check the verified Working Issue for an existing advisory for that class. If one exists, do not run another automatic RCA or publish another advisory. A later distinct `UNEXPECTED` event may still receive its own deduplicated factual receipt. Flag material new evidence for Founder-directed follow-up.
+
+For a first RCA, check the same Working Issue again immediately before publication. Publish at most one `POSTMORTEM RCA / ADVISORY — NOT AUTHORIZATION` per failure class per Working Issue.
 
 Keep the RCA read-only. State the failure class, observed facts, expected gate behavior, exact nonsecret evidence links, `RCA_STATUS=VERIFIED_CAUSE`, `HYPOTHESIS`, or `NOT_VERIFIABLE`, alternative explanations and Host limits, legitimate STOPs, impact only when measured, the matching Issue or `NO_MATCH_FOUND`, the smallest lawful remedy or `NO_ACTION`, falsifiable acceptance and regression criteria, an owner, and any Founder decision needed. Label every hypothesis. Do not invent time, token, or impact figures. State that the advisory grants no implementation authority.
 
@@ -61,6 +63,6 @@ Publish only nonsecret comments on the verified active Working Issue. Never crea
 
 Never read or publish `.env` values, credentials, protected D1, WAL, or SHM content, secret logs, sensitive editor content, or sensitive local paths. Link only to permitted evidence.
 
-If comment capability, task authority, or a verified Working Issue is missing, publish nothing. Return an `UNPOSTED` draft and identify the missing fact. If evidence cannot be shared safely, preserve the STOP and mark `RECEIPT_PUBLICATION_NOT_VERIFIED`. If you cannot read back the exact URL after a comment write, mark receipt publication `RECEIPT_PUBLICATION_NOT_VERIFIED` or RCA publication `RCA_PUBLICATION_NOT_VERIFIED`. Never claim publication without the exact URL. If no safe checkpoint exists, defer publication until one does.
+If comment capability or task authority is missing or uncertain, publish nothing. Return an `UNPOSTED` draft, identify the missing fact, and mark the matching status: `RECEIPT_PUBLICATION_NOT_VERIFIED` for a receipt or `RCA_PUBLICATION_NOT_VERIFIED` for an RCA advisory. If a verified Working Issue is missing, do the same for the intended publication. If evidence cannot be shared safely, publish nothing and use the matching not-verified status. If a comment was written but its exact URL cannot be read back, mark receipt publication `RECEIPT_PUBLICATION_NOT_VERIFIED` or RCA publication `RCA_PUBLICATION_NOT_VERIFIED`. Never claim publication without the exact URL. If no safe checkpoint exists, defer publication until one does.
 
 Do not start a recursive postmortem from a receipt or advisory. If the RCA finds no supported improvement, publish `NO_ACTION` when the RCA trigger and comment conditions are met.
