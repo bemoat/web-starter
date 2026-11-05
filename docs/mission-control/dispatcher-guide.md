@@ -10,7 +10,9 @@ Use only the user's Issue, PR, handoff, or topic. Search only its repository for
 
 Verify the live same-repository Issue, latest effective Founder decision, exact approved Work Order, scope, owner, and current status. A proposal, open Issue, prior approval, branch, or PR is not Source authority. Keep one objective, one accountable owner, and one actionable next step.
 
-Before requesting Founder approval for Source, prepare one Work Order. Name the exact paths, allowed effects, protected base, and preservation boundaries. List permitted checks and their effects. Record stop conditions and their owners. Include the commit, publish, PR, CI, and independent review steps the objective needs. After approval, run the listed steps and make warranted in-scope corrections without asking the Founder to repeat approval.
+Before requesting Founder approval for Source, prepare one Work Order. Verify and name the exact root `AGENTS.md`, `docs/engineering/executor-guide.md` sections, selected pinned Skill, Git Delivery Skill, pinned guard implementation, and existing focused test plus its script, configuration, and dependencies. Record evidence for each path. Identify evidenced contradictions and resolve them against protected instructions; include only existing paths needed for the approved work. Name exact write paths, allowed effects, protected base, preservation boundaries, permitted checks and effects, stop conditions and owners, and commit, publish, PR, CI, and independent review steps.
+
+After Founder approval, the admitted Root and exclusive native Child Writer carry out the guarded Git Flow through an actual PR, handle warranted in-scope corrections, and reuse valid unchanged receipts. Dispatcher coordinates and reads back evidence; it does not execute Source work or act as the Execution Controller.
 
 Act only within current authority, then read back the durable result. If authority or a tool is missing, state the exact gap and give the owner a complete copy-ready trigger. Mark an unwritten draft `UNPOSTED`. A handoff does not grant authority.
 
