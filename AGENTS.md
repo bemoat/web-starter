@@ -27,6 +27,8 @@ Root never writes Source, tests, generated files, or Git state, commits, or publ
 
 An Independent Reviewer is a native Child Reviewer instance distinct from the Writer Child. The Writer and Reviewer may share the same Root session, execution Host, and GitHub account. The Reviewer inspects the immutable final PR HEAD and full PR diff and makes no Source, test, generated-output, Git, database, data, or PR mutation. Record both Child identities, the actual Host and permissions, the exact base and head SHAs, findings, verdict, and before-and-after no-mutation evidence. `workspace-write` is not read-only. Admit an optional read-only Solver only when the Work Order permits.
 
+When an observed STOP is evidenced as false, unsupported, or contradictory, or an actual unexpected hazardous event occurred, read `.agents/skills/postmortem/SKILL.md` at the next safe checkpoint for the Issue-scoped receipt and RCA threshold. Contain the STOP and escalate serious risk immediately; do not preload the Skill or invoke it for ordinary expected STOPs.
+
 
 ## Safety kernel
 
