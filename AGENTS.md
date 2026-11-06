@@ -44,6 +44,7 @@ When an observed STOP is evidenced as false, unsupported, or contradictory, or a
 | Work | Read |
 | --- | --- |
 | Task admission, Host, WIP, PStack, command effects | [bounded L1 Admission Kernel](docs/engineering/executor-guide.md#l1-admission-kernel) first; read only task-triggered L2 sections before their effects |
+| Separately Founder-approved native engineering Work Order | At actual task start, capture T0 `ROOT_START` using the available UTC clock, or record `NOT_MEASURED` if unavailable. Read the [Native Timing Checkpoint Guide](docs/engineering/native-timing.md) before Preflight, PStack Stage A, or Child spawn. Follow its T1–T5 and later delivery checkpoints. Publish bounded receipts only through an already-authorized GitHub Connector to the owning Issue, after reconciling live authority and checking for duplicates. Read each receipt back. Timing is observation-only and nonblocking. It grants no Source authority, replaces no admission checks, and weakens no safety gate. Do not load the guide for unrelated chats or unapproved tasks. |
 | Git, refs, or PR delivery | [Git Delivery Skill](.agents/skills/git-delivery/SKILL.md) |
 | Cloudflare, D1, R2, or bindings | [Cloudflare Safety Skill](.agents/skills/cloudflare-safety/SKILL.md) |
 | Payload schema or API | [Payload Skill](.agents/skills/payload/SKILL.md) and its relevant reference |
