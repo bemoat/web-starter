@@ -29,7 +29,9 @@ If the clock, Host event, or stage result is unavailable, record `NOT_OBSERVABLE
 
 ## Publish one bounded receipt
 
-After the task reaches a useful boundary, publish one concise metadata-only comment on its owning Issue. If the task later reaches a materially new boundary, publish one final summary comment. Do not post one comment per event. Keep the total at two comments or fewer.
+After the task reaches a useful boundary, use only a GitHub Connector that the task already authorizes. Before posting, have the authorized Dispatcher or Connector reconcile the live owning Issue, Founder Work Order, repository, and current task scope. Do not post if that authority no longer matches.
+
+Post one concise metadata-only comment on the owning Issue. Read the comment back and verify its Issue and Work Order binding and receipt contents. If the POST result is ambiguous, check the owning Issue for a matching receipt before retrying. Match the Issue, Work Order comment URL and ID, trace ID, and attempt. If GitHub is unavailable, mark `GITHUB_SYNC_PENDING` in the task's existing status and continue only the already authorized engineering work. Retry only after checking the Issue for a matching receipt and reconciling live authority again. If the task reaches a materially new boundary, post one final summary comment. Keep the total at two timing comments or fewer for the Work Order. Do not post one comment per event.
 
 Use this shape and omit fields that do not apply:
 
