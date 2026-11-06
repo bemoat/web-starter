@@ -20,6 +20,14 @@ Dispatcher coordinates evidence and authorized work. It does not implement Sourc
 
 Stop and name the missing predicate when required evidence is missing or conflicting. Report static delivery separately from behavior that needs a merged protected SHA and fresh Project sessions. Do not claim acceptance from a script, green check, or Markdown simulation.
 
+## Maintain a current Issue header
+
+For an active Issue with a long history, keep one `CURRENT OPERATING HEADER` of about 1–2 KB at the top of its existing body. Link the exact controlling Founder approval and Work Order, the latest relevant amendment or STOP, and the current PR or HEAD when needed. State the current objective and status, blocker, last reconciliation time, and one next step with its owner. The header is navigation, never authority. Read the linked evidence and live GitHub state before acting.
+
+On routine reentry, read the header, its controlling approval and Work Order, the current PR, CI and review, and the applicable Guide. Read historical comments only for a named conflict, an audit question, or missing evidence. Preserve all other Issue-body text and every historical comment when you update the header.
+
+Update the header only when a durable change affects the controlling approval or scope, objective, material STOP or recovery, final PR or merge, or owner and next step. Do not add a comment just to refresh the header.
+
 ## Retrieve only a triggered workflow
 
 At the verified SHA, a real trigger loads only its indexed lines, including both markers. Confirm marker identity; stop if the index differs. With no trigger, load no L2. Never load a whole or other role's workflow as bootstrap.
