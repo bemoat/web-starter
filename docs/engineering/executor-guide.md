@@ -89,7 +89,9 @@ Set `GIT_FLOW_BIN` to the absolute path of the pinned `git-flow-next` executable
 
 Create an actual PR to the authorized protected base. After each push, read back the live PR, immutable head, required check, and review state. Require App15368 `check=PASS` on the exact final head. Then use a distinct native Reviewer Child to inspect that full immutable diff without Source, test, generated-output, Git, database, data, or PR mutation. Record both Child identities, actual Host and permissions, exact base and head SHAs, findings, verdict, and before-and-after no-mutation evidence. For `workspace-write`, record `HOST_ENFORCEMENT=workspace-write/NOT_ENFORCED`.
 
-The Founder alone merges. A post-Founder-merge checkout release is allowed only by the exact conditional preauthorization in the original Work Order and Git Delivery Skill, after the required exact-merge-SHA checks pass and a separate maintenance Child passes fresh admission. A merged PR alone does not release the checkout.
+Before merge, the Root's final delivery receipt records the immutable PR head, exact-head App15368 `check=PASS`, and the distinct Reviewer's identity, verdict, findings, Host permissions, and before-and-after no-mutation evidence. Reuse this complete receipt after GitHub readback and targeted conflict checks. Do not require a second independent-review confirmation or extra Founder or Dispatcher decision while its facts remain unchanged.
+
+The Founder alone merges. After the Founder merges, the same active Controller proceeds from the verified merge SHA and App15368 `check=PASS` on that SHA to fresh exclusive Maintenance Child admission under the original Work Order's one-shot clause. The Maintenance Child rechecks changed Host, ownership, origin, refs, locks, and all WIP before release. Stop if any required evidence is missing or changed.
 <!-- END:executor-guide:L2:git-review -->
 
 <!-- BEGIN:executor-guide:L2:command-effects -->
