@@ -12,6 +12,8 @@ Verify the live Issue in the same repository, its exact approved Work Order, the
 
 Give the Native Root a four-field WHAT handoff:
 
+For routine DELIVERY, this handoff and the Root-owned checks in this Guide govern the lifecycle; indexed workflow guidance does not transfer execution ownership to Dispatcher. Link the exact versioned Work Order and current Dispatcher attestation in the handoff.
+
 1. **OUTCOME + ACs.** State the user-visible result, stable acceptance-criterion IDs, required evidence, and any outcome that remains `NOT_VERIFIED`.
 2. **SOURCE + EFFECTS.** List the exact approved paths, allowed operations and checks, and excluded effects.
 3. **SAFETY + STOP.** State the ownership, Host, WIP, secret, data, protected-ref, and stop boundaries. Link the controlling approval instead of copying it.
