@@ -14,10 +14,18 @@ Before any Git Flow start or publish, verify all of the following in the one can
 - `origin` is `https://github.com/bemoat/web-starter-v2.git`.
 - The checkout is the known workspace, has one physical Git worktree, and has no competing writer.
 - No Git lock files are present.
+- Positive task ownership is the active Root/Child assignment bound to the canonical checkout, ref, and WIP. A Git lock is separate evidence and never proves task ownership. The guard's read-only Git diagnostics use `GIT_OPTIONAL_LOCKS=0`; this prevents optional index refreshes but is not a universal read-only guarantee.
+- If a lock appears during admission, perform at most one immediate fresh read-only lock scan. If either scan found a lock, stop this admission. Once a later fresh full admission sees no lock, continue without identifying the historic lock actor. Never delete a lock or use a polling loop.
 - Tracked, ignored, and generated WIP is identified and preserved. The known untracked `AGENTS.md` and `CLAUDE.md` files and standard generated directories are preserved; other untracked or ignored WIP stops admission.
 - A feature or release starts from protected `dev`; a hotfix starts from protected `main`.
 - Publish is allowed only for the matching `feature/*`, `release/*`, or `hotfix/*` branch.
 - The current ref matches the command. Stop on a wrong ref, wrong origin, dirty unowned WIP, or an unexpected branch.
+
+### Pinned CLI handoff
+
+Before Writer Stage B, the Root selects only a known or approved absolute `git-flow-next` candidate, without broad filesystem traversal, and verifies its canonical realpath, regular non-symlink file identity, executable access, and literal `<absolute path> version` output exactly `2.1.0 (git-flow-next)`. The Root admission receipt records `CLI_PATH_VERIFIED`, the actual literal path, and the exact version output. Pass the literal verified path to the Writer. Never assume a Child inherits the Root's process environment.
+
+The Writer independently rechecks the same path and literal version output exactly `2.1.0 (git-flow-next)` before Stage B PASS, then records its path and version readback in the Stage B receipt. It explicitly binds that path in its own scoped command environment and uses it for every guarded start or publish. An unset or unverified path, wrong version, legacy `git-flow` alias, or PATH-only lookup blocks Stage B and mutation. Reverify after a material Host or file change; reuse only unchanged valid evidence. Do not install or download a CLI or change global `PATH` or configuration to resolve missing provenance.
 
 ### Exact root .env path metadata
 
@@ -27,7 +35,7 @@ The guard accepts this entry only when the command runs at the canonical reposit
 
 Every ignored or untracked path outside the existing preserved WIP allowlists remains rejected, including `.env` variants such as `.env.local` or `.env.production`, nested paths, and other unpreserved ignored roots. The existing exact `AGENTS.md` and `CLAUDE.md` untracked files and standard generated roots listed above remain preserved. Any additional non-allowlisted status entry, tracked modification, origin/ref/upstream mismatch, Git lock, extra worktree, or other admission violation remains a STOP condition.
 
-Set `GIT_FLOW_BIN` to the absolute path of the pinned executable. Run it directly; do not rely on a shell `git flow` alias or PATH resolution. Confirm the version before use. Run the admission guard before each start or publish. Configure a local repository only after `dev` is protected:
+Set `GIT_FLOW_BIN` to the verified absolute path in the current Child's shell and explicitly include it in each guarded command environment. Run `"$GIT_FLOW_BIN"` directly; do not rely on a shell `git flow` alias, PATH resolution, or inherited process environment. Confirm the version before use. Run the admission guard before each start or publish. Configure a local repository only after `dev` is protected:
 
 ```bash
 export GIT_FLOW_BIN=/absolute/path/to/pinned/git-flow
