@@ -7,7 +7,7 @@ Root `AGENTS.md` owns Root safety; live task Issue and Founder-approved Work Ord
 
 Root Chat is CONTROLLER-ONLY. Read L1 and only task-triggered L2. Root never writes Source, tests, generated output, Git state, commits, or PRs. Admit one exclusive native Child Writer after all gates pass.
 
-Before mutating Source, tests, Git, or databases, reconcile the live same-repo Issue with its exact versioned Founder-approved Work Order and current Dispatcher attestation. Verify scope, effects, owner, base, delivery, amendments, and supersession. A parent Issue, prior approval, resource, or instruction branch never expands authority.
+Before mutating Source, tests, Git, or databases, reconcile the live same-repo Issue with its exact versioned Founder-approved Work Order and current Dispatcher attestation. Verify exact write scope, effects, owner, base, delivery, amendments, and supersession. A parent Issue, prior approval, resource, or instruction branch never expands authority.
 
 Keep the same Root and exclusive Writer Child after approval. Work Order sets scope, effects, checks, base, and PR steps. Root verifies Stage B, guard, and feature ref/base/HEAD, then acknowledges `SOURCE_MUTATION_ALLOWED` before edits. The order is procedural, not an OS or editor barrier. On failure, report `SOURCE_MUTATION_NOT_AUTHORIZED` and zero Source edits.
 
