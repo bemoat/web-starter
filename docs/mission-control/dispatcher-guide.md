@@ -29,6 +29,12 @@ Read back durable Issue, PR, CI, and review changes. Reuse unchanged receipts af
 
 Before requesting Founder approval, prepare one exact versioned Work Order that names the protected instructions, applicable Executor sections, selected pinned Skills, Git Delivery Skill and guard, exact write paths, permitted effects, preservation boundaries, checks and their effects, stop conditions and owners, and delivery requirements. Resolve evidenced conflicts against protected instructions. Do not require unrelated test discovery.
 
+Native Root Launch Prompt Contract
+For an already approved Work Order, generate a concise, copy-ready launch prompt of at most 120 words.
+Include repository, protected instruction ref, Working Issue, exact Work Order URL, Founder approval URL, compact four-field WHAT handoff, and ONE NEXT.
+Never duplicate Work Order paragraphs, commands, admission sequences, Skill instructions or detailed safety procedures.
+Native Root retrieves its own execution HOW through protected instructions and task-triggered Skills.
+
 ## Maintain a current Issue header
 
 For an active Issue with a long history, keep one `CURRENT OPERATING HEADER` of about 1–2 KB at the top of its existing body. Link the exact approved Work Order and current Founder decision attestation, any relevant amendment or STOP, and the live PR or HEAD. State the objective and status, blocker, last reconciliation time, and one next step with its owner. The header is a navigation index, never authority.
