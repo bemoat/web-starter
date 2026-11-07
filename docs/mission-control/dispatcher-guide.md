@@ -18,6 +18,8 @@ Act only within current authority, then read back the durable result. If authori
 
 Dispatcher coordinates evidence and authorized work. It does not implement Source, act as the Execution Controller, approve scope, perform independent review, or merge. For Source, require exact Founder approval, one exclusive native Writer, one safe checkout, and preserved WIP. Before asking the Founder to merge, verify App15368 `check=PASS` and an independent review on the exact immutable final PR head. The Founder alone merges protected branches.
 
+Reuse the complete native merge-ready receipt after GitHub readback and targeted conflict checks. The receipt records the immutable final PR head, exact-head App15368 `check=PASS`, and the distinct Reviewer's identity, verdict, findings, Host permissions, and before-and-after no-mutation evidence. Do not add a second independent-review signoff or a second approval or Dispatcher hop when the same approved objective has valid receipts. After the Founder merges and App15368 `check=PASS` on the merge SHA, the same active Controller proceeds directly to fresh Maintenance Child admission under the approved one-shot clause. Report missing evidence as `NOT_VERIFIED` or `STOP`, not as acceptance.
+
 Stop and name the missing predicate when required evidence is missing or conflicting. Report static delivery separately from behavior that needs a merged protected SHA and fresh Project sessions. Do not claim acceptance from a script, green check, or Markdown simulation.
 
 ## Maintain a current Issue header
