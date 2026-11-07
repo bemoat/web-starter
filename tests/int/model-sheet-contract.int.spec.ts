@@ -274,6 +274,8 @@ describe('project model sheet contract', () => {
     expect(end).toBeGreaterThan(start)
     expect(hostModel.length).toBeLessThanOrEqual(7_000)
 
+    const absenceClause = 'If the valid leaf\'s nested `.git` path is absent, record `ABSENT/NOT_APPLICABLE_REALPATH`; absence alone is not a Host failure'
+    const noReadClause = 'Never create or read that optional path'
     const positiveFixture = {
       leaf: '$CODEX_HOME/visualizations/2026/11/02/thread-id',
       ownGit: '$CODEX_HOME/visualizations/2026/11/02/thread-id/.git',
@@ -281,11 +283,21 @@ describe('project model sheet contract', () => {
         'For a Codex-managed auxiliary visualization workspace, classify its write root only when the Host identifies its purpose and effective roots',
         'canonical realpath is a single session-specific `$CODEX_HOME/visualizations/YYYY/MM/DD/<thread-id>` leaf under the user\'s Home and Codex Home',
         'The Host may list the leaf\'s own `.git` as an ambient root',
+        absenceClause,
+        noReadClause,
       ],
     }
     expect(positiveFixture.leaf).toMatch(/^\$CODEX_HOME\/visualizations\/\d{4}\/\d{2}\/\d{2}\/[^/]+$/)
     expect(positiveFixture.ownGit).toBe(`${positiveFixture.leaf}/.git`)
     for (const clause of positiveFixture.clauses) expect(hostModel).toContain(clause)
+
+    const absentPathFixture = hostModel.replace(absenceClause, absenceClause.replace('absent', 'present'))
+    expect(absentPathFixture).not.toBe(hostModel)
+    expect(absentPathFixture).not.toContain(absenceClause)
+
+    const readPathFixture = hostModel.replace(noReadClause, noReadClause.replace('Never create or read', 'Create or read'))
+    expect(readPathFixture).not.toBe(hostModel)
+    expect(readPathFixture).not.toContain(noReadClause)
 
     const negativeFixtures = [
       {

@@ -10,7 +10,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { delimiter, join, resolve } from 'node:path'
 
 import { describe, expect, it } from 'vitest'
 
@@ -18,6 +18,7 @@ import { assertGitFlowAdmission } from '../../.agents/skills/git-delivery/script
 
 const skillPath = resolve('.agents/skills/git-delivery/SKILL.md')
 const workflowPath = resolve('.github/workflows/ci.yml')
+const executorGuidePath = resolve('docs/engineering/executor-guide.md')
 
 const nativeGitFlowPath = process.env.GIT_FLOW_BIN?.trim()
 const nativeGitFlowVersion = nativeGitFlowPath
@@ -86,6 +87,27 @@ const createFixture = (initializeGitFlow: boolean) => {
 
 const hasPinnedNativeGitFlow = nativeGitFlowVersion.trim() === '2.1.0 (git-flow-next)'
 
+const rootCliProvenanceRequirements = [
+  'The Root selects only a known or approved absolute `git-flow-next` candidate, without broad filesystem traversal',
+  'verifies its canonical realpath, regular non-symlink file identity, executable access',
+  'literal `<absolute path> version` output exactly `2.1.0 (git-flow-next)`',
+  'The Root admission receipt records `CLI_PATH_VERIFIED`, the actual literal path, and the exact version output',
+  'Record `CLI_PATH_VERIFIED` or `CLI_PATH_NOT_VERIFIED`',
+  'pass the literal verified path to the Writer',
+  "Never assume a Child inherits the Root's process environment",
+]
+
+const writerCliHandoffRequirements = [
+  'The Writer independently rechecks the same path and literal version output exactly `2.1.0 (git-flow-next)` before Stage B PASS',
+  'records its path and version readback in the Stage B receipt before PASS',
+  'An unset or unverified path, wrong version, legacy `git-flow` alias, or PATH-only lookup blocks Stage B and mutation',
+  'Set `GIT_FLOW_BIN` to the verified absolute path in the current Child\'s shell and explicitly include it in each guarded command environment',
+  'Do not install or download a CLI or change global `PATH` or configuration',
+]
+
+const missingRequirements = (source: string, requirements: string[]) =>
+  requirements.filter((requirement) => !source.includes(requirement))
+
 describe('Git Flow delivery admission', () => {
   it('keeps the required check on both protected branch paths', () => {
     const workflow = readFileSync(workflowPath, 'utf8')
@@ -107,6 +129,41 @@ describe('Git Flow delivery admission', () => {
     expect(skill).toContain('release/*')
     expect(skill).toContain('hotfix/*')
     expect(skill).toContain('ordinary non-force push')
+  })
+
+  it('requires absolute verified CLI provenance from Root through guarded commands', () => {
+    const guide = readFileSync(executorGuidePath, 'utf8')
+    const skill = readFileSync(skillPath, 'utf8')
+    const without = (source: string, required: string, replacement: string) =>
+      source.replaceAll(required, replacement)
+
+    expect(missingRequirements(guide, rootCliProvenanceRequirements)).toEqual([])
+    expect(missingRequirements(skill, writerCliHandoffRequirements)).toEqual([])
+
+    const negativeFixtures: Array<[string, string[]]> = [
+      [
+        without(guide, 'without broad filesystem traversal', 'using broad filesystem traversal'),
+        rootCliProvenanceRequirements,
+      ],
+      [
+        without(guide, 'exactly `2.1.0 (git-flow-next)`', 'a compatible version'),
+        rootCliProvenanceRequirements,
+      ],
+      [
+        without(skill, 'An unset or unverified path', 'A missing path'),
+        writerCliHandoffRequirements,
+      ],
+      [
+        without(skill, 'exactly `2.1.0 (git-flow-next)`', 'a compatible version'),
+        writerCliHandoffRequirements,
+      ],
+      [without(skill, 'legacy `git-flow` alias', 'legacy alias'), writerCliHandoffRequirements],
+      [without(skill, 'or PATH-only lookup', 'or lookup'), writerCliHandoffRequirements],
+    ]
+    expect(negativeFixtures).toHaveLength(6)
+    for (const [fixture, requirements] of negativeFixtures) {
+      expect(missingRequirements(fixture, requirements).length).toBeGreaterThan(0)
+    }
   })
 
   it('makes native CLI execution or its skip reason visible', () => {
@@ -235,6 +292,59 @@ describe('Git Flow delivery admission', () => {
       )
       expect(runGit(work, ['branch', '--list', 'feature/4-wrong-ref']).trim()).toBe('')
     } finally {
+      rmSync(fixtureRoot, { recursive: true, force: true })
+    }
+  })
+
+  it('stops on a present index.lock and admits only after a fresh lock-free check', () => {
+    const { fixtureRoot, work } = createFixture(false)
+
+    try {
+      runGit(work, ['remote', 'set-url', 'origin', 'https://github.com/bemoat/web-starter-v2.git'])
+      const indexLock = join(work, '.git', 'index.lock')
+      writeFileSync(indexLock, 'fixture lock')
+      expect(() => assertGitFlowAdmission('start', 'feature', work)).toThrow('Git lock files are present')
+
+      rmSync(indexLock)
+      expect(() => assertGitFlowAdmission('start', 'feature', work)).not.toThrow()
+    } finally {
+      rmSync(fixtureRoot, { recursive: true, force: true })
+    }
+  })
+
+  it('disables optional Git index refreshes during admission diagnostics', () => {
+    const { fixtureRoot, work } = createFixture(false)
+    const wrapperDir = join(fixtureRoot, 'git-wrapper')
+    const wrapperPath = join(wrapperDir, 'git')
+    const environmentLog = join(fixtureRoot, 'git-optional-locks.log')
+    const realGit = execFileSync('which', ['git'], { encoding: 'utf8' }).trim()
+    const originalPath = process.env.PATH
+    const originalOptionalLocks = process.env.GIT_OPTIONAL_LOCKS
+    const originalLog = process.env.GIT_OPTIONAL_LOCKS_LOG
+
+    try {
+      runGit(work, ['remote', 'set-url', 'origin', 'https://github.com/bemoat/web-starter-v2.git'])
+      mkdirSync(wrapperDir)
+      writeFileSync(
+        wrapperPath,
+        `#!/bin/sh\nprintf '%s\\n' "${'${GIT_OPTIONAL_LOCKS-unset}'}" >> "${'${GIT_OPTIONAL_LOCKS_LOG}'}"\nexec "${realGit}" "$@"\n`,
+      )
+      chmodSync(wrapperPath, 0o755)
+      process.env.PATH = `${wrapperDir}${delimiter}${originalPath ?? ''}`
+      process.env.GIT_OPTIONAL_LOCKS = '1'
+      process.env.GIT_OPTIONAL_LOCKS_LOG = environmentLog
+
+      expect(() => assertGitFlowAdmission('start', 'feature', work)).not.toThrow()
+      const observed = readFileSync(environmentLog, 'utf8').trim().split(/\r?\n/)
+      expect(observed.length).toBeGreaterThan(0)
+      expect(new Set(observed)).toEqual(new Set(['0']))
+    } finally {
+      if (originalPath === undefined) delete process.env.PATH
+      else process.env.PATH = originalPath
+      if (originalOptionalLocks === undefined) delete process.env.GIT_OPTIONAL_LOCKS
+      else process.env.GIT_OPTIONAL_LOCKS = originalOptionalLocks
+      if (originalLog === undefined) delete process.env.GIT_OPTIONAL_LOCKS_LOG
+      else process.env.GIT_OPTIONAL_LOCKS_LOG = originalLog
       rmSync(fixtureRoot, { recursive: true, force: true })
     }
   })

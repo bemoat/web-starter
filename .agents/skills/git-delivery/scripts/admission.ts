@@ -40,6 +40,7 @@ const runGit = (cwd: string, args: string[]) =>
   execFileSync('git', args, {
     cwd,
     encoding: 'utf8',
+    env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' },
     maxBuffer: 50 * 1024 * 1024,
     stdio: ['ignore', 'pipe', 'pipe'],
   })
@@ -68,7 +69,7 @@ const readWorktrees = (cwd: string) =>
     .filter((line) => line.startsWith('worktree '))
     .map((line) => realpathSync(line.slice('worktree '.length)))
 
-const readGitLocks = (cwd: string) => {
+const readGitLocksOnce = (cwd: string) => {
   const gitDirs = [
     runGit(cwd, ['rev-parse', '--git-dir']).trim(),
     runGit(cwd, ['rev-parse', '--git-common-dir']).trim(),
@@ -102,6 +103,14 @@ const readGitLocks = (cwd: string) => {
   }
 
   return [...locks]
+}
+
+const readGitLocks = (cwd: string) => {
+  const locks = readGitLocksOnce(cwd)
+  if (locks.length === 0) return locks
+
+  const recheckedLocks = readGitLocksOnce(cwd)
+  return recheckedLocks.length > 0 ? recheckedLocks : locks
 }
 
 const hasSafeRootEnvMetadata = (workspace: string, cwd: string): boolean => {
