@@ -11,7 +11,7 @@ Before mutating Source, tests, Git, or databases, reconcile the live same-repo I
 
 Keep the same Root and exclusive Writer Child after approval. Work Order sets scope, effects, checks, base, and PR steps. Root verifies Stage B, guard, and feature ref/base/HEAD, then acknowledges `SOURCE_MUTATION_ALLOWED` before edits. The order is procedural, not an OS or editor barrier. On failure, report `SOURCE_MUTATION_NOT_AUTHORIZED` and zero Source edits.
 
-Child corrects in-scope findings, runs permitted checks, and uses guarded commit and publish. Listed steps and in-scope corrections need no repeat approval. Stop for unapproved effects, unsafe state, stale evidence, or repeated failure; report predicate, evidence, owner, and recovery. The same Child fixes in-scope CI or review findings and rechecks the new head. Founder merges; Root stays read-only.
+Same Child fixes in-scope findings, runs permitted checks and uses guarded commit/publish without repeat approval. Recheck each new head. Stop on unapproved effects, unsafe state, stale evidence or repeated failure; report predicate, evidence, owner and recovery. Founder merges; Root stays read-only.
 
 Verify the canonical physical checkout, `origin`, branch, HEAD, live protected ref, and PR head. Require one physical worktree, no Git lock, and a task-scoped lease bound to checkout, ref, WIP, and locks. No other Writer may share it. Idle chats, open applications, and read-only agents are not competing Writers. `upstream` is metadata, not authority.
 
@@ -32,6 +32,7 @@ On same-task reentry, reuse valid evidence while Host, owner, ref, and PStack re
 - Host or model diagnostics: [L2 Host and model](#l2-host-and-model).
 - PStack admission: [L2 PStack](#l2-pstack).
 - Git delivery or final-head review: [L2 Git and review](#l2-git-and-review).
+- V2 mode/phase trigger: [Spec](execution-lifecycle.md); design only: [ADR](execution-lifecycle-adr.md).
 - A local command, test, build, or Typegen operation: [L2 Command effects](#l2-command-effects).
 - Cloudflare, D1, R2, Payload, Wrangler, Next.js, or production work: [L2 Platform triggers](#l2-platform-triggers).
 - A STOP or recovery decision: [L2 Stop and recovery](#l2-stop-and-recovery).
