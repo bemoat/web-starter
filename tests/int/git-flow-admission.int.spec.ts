@@ -154,6 +154,14 @@ const validateCiExecutionGraph = (source: string) => {
   if ([checkoutIndex, pnpmIndex, nodeIndex, installIndex, checkIndex].some((index) => index < 0)) {
     return false
   }
+  const checkoutStep = executionSteps[checkoutIndex]
+  if (!checkoutStep) return false
+  if ('with' in checkoutStep) {
+    const checkoutInputs = checkoutStep.with
+    if (!isRecord(checkoutInputs) || ['ref', 'repository', 'path'].some((input) => input in checkoutInputs)) {
+      return false
+    }
+  }
   return combinedBuildArtifactIndex >= 0 ||
     (separateBuildIndex >= 0 && separateArtifactIndex > separateBuildIndex)
 }
@@ -272,7 +280,24 @@ describe('Git Flow delivery admission', () => {
       )
     expect(validateCiExecutionGraph(explicitSafeRunDefaults)).toBe(true)
 
+    const checkoutInputMutants = [
+      workflow.replace(
+        '        uses: actions/checkout@v4',
+        '        uses: actions/checkout@v4\n        with:\n          ref: main',
+      ),
+      workflow.replace(
+        '        uses: actions/checkout@v4',
+        '        uses: actions/checkout@v4\n        with:\n          repository: bemoat/alternate-repository',
+      ),
+      workflow.replace(
+        '        uses: actions/checkout@v4',
+        '        uses: actions/checkout@v4\n        with:\n          path: nested/repository',
+      ),
+    ]
+    expect(checkoutInputMutants.every((fixture) => fixture !== workflow)).toBe(true)
+
     const negativeGraphs = [
+      ...checkoutInputMutants,
       workflow.replace('      - dev\n  push:', '  push:'),
       workflow.replace('      - main\n      - dev\n\npermissions:', '      - dev\n\npermissions:'),
       workflow.replace('branches:\n      - main\n      - dev', "branches: [main, dev, '!dev']"),

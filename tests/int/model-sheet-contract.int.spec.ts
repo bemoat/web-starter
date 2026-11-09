@@ -248,12 +248,27 @@ describe('project model sheet contract', () => {
     expect(hasExecutorNavigationContract(agents, harmlessReflow)).toBe(true)
 
     const l1Target = '[L1 Admission Kernel](docs/engineering/executor-guide.md#l1-admission-kernel)'
-    const replaceSecondL1Link = (source: string, replacement: string) => {
-      const firstLink = source.indexOf(l1Target)
-      const secondLink = source.indexOf(l1Target, firstLink + l1Target.length)
-      return secondLink < 0
-        ? source
-        : `${source.slice(0, secondLink)}${replacement}${source.slice(secondLink + l1Target.length)}`
+    const replaceSecondL1Target = (source: string, target: string) => {
+      let matchedTargets = 0
+      return source.replace(
+        /(\[[^\]]+\])\((docs\/engineering\/executor-guide\.md#[^)]+)\)/g,
+        (link, label: string, currentTarget: string) => {
+          if (currentTarget !== 'docs/engineering/executor-guide.md#l1-admission-kernel') return link
+          matchedTargets += 1
+          return matchedTargets === 2 ? `${label}(${target})` : link
+        },
+      )
+    }
+    const replaceSecondL1Label = (source: string, label: string) => {
+      let matchedTargets = 0
+      return source.replace(
+        /(\[[^\]]+\])\((docs\/engineering\/executor-guide\.md#[^)]+)\)/g,
+        (link, _currentLabel: string, currentTarget: string) => {
+          if (currentTarget !== 'docs/engineering/executor-guide.md#l1-admission-kernel') return link
+          matchedTargets += 1
+          return matchedTargets === 2 ? `[${label}](${currentTarget})` : link
+        },
+      )
     }
     const firstMissingAnchor = agents.replace(
       l1Target,
@@ -263,21 +278,21 @@ describe('project model sheet contract', () => {
       l1Target,
       '[L1 Admission Kernel](docs/engineering/executor-guide.md#executor-guide)',
     )
-    const secondMissingAnchor = replaceSecondL1Link(
+    const secondMissingAnchor = replaceSecondL1Target(
       agents,
-      '[L1 Admission Kernel](docs/engineering/executor-guide.md#missing-kernel)',
+      'docs/engineering/executor-guide.md#missing-kernel',
     )
-    const secondWrongExistingAnchor = replaceSecondL1Link(
+    const secondWrongExistingAnchor = replaceSecondL1Target(
       agents,
-      '[L1 Admission Kernel](docs/engineering/executor-guide.md#executor-guide)',
+      'docs/engineering/executor-guide.md#executor-guide',
     )
     expect(
       localMarkdownTargetExists('AGENTS.md', 'docs/engineering/executor-guide.md#executor-guide'),
     ).toBe(true)
     const rewordedLinkLabel = agents.replace(l1Target, '[Root admission kernel](docs/engineering/executor-guide.md#l1-admission-kernel)')
-    const rewordedSecondLinkLabel = replaceSecondL1Link(
+    const rewordedSecondLinkLabel = replaceSecondL1Label(
       agents,
-      '[Bounded admission guide](docs/engineering/executor-guide.md#l1-admission-kernel)',
+      'Bounded admission guide',
     )
     const missingAnchorInGuide = guide.replace('## L1 Admission Kernel', '## Admission Kernel')
     const brokenRoute = guide.replace('executor/admission.md', 'executor/missing.md')
@@ -292,6 +307,11 @@ describe('project model sheet contract', () => {
       '<!-- BEGIN:executor-guide:L2:implementation -->\n<!-- END:executor-guide:L2:admission -->',
     )
     const wrongHeading = admission.replace('## Admission', '## Admission procedure')
+    expect(firstMissingAnchor).not.toBe(agents)
+    expect(firstWrongExistingAnchor).not.toBe(agents)
+    expect(secondMissingAnchor).not.toBe(agents)
+    expect(secondWrongExistingAnchor).not.toBe(agents)
+    expect(rewordedSecondLinkLabel).not.toBe(agents)
     expect(hasExecutorNavigationContract(firstMissingAnchor, guide)).toBe(false)
     expect(hasExecutorNavigationContract(firstWrongExistingAnchor, guide)).toBe(false)
     expect(hasExecutorNavigationContract(secondMissingAnchor, guide)).toBe(false)
