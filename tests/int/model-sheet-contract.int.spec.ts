@@ -301,7 +301,7 @@ describe('project model sheet contract', () => {
     expect(read('docs/engineering/executor/admission.md')).toContain('PSTACK_SOURCE_MODE=FILE_DIRECT_PINNED_LOCAL')
     const review = read('docs/engineering/executor/review.md')
     expect(review).toContain('HOST_ENFORCEMENT=workspace-write/NOT_ENFORCED')
-    expect(review).toContain('distinct native Reviewer Child')
+    expect(review).toContain('A Reviewer is a distinct native Child, never the Writer.')
   })
 
   it('routes the canonical Reviewer Acceptance contract only from final-HEAD review', () => {
@@ -346,7 +346,13 @@ describe('project model sheet contract', () => {
       [acceptance, review.replace(acceptanceLink, '[Reviewer acceptance contract](../../reviewer-acceptance.md)')],
       [acceptance, review.replace(acceptanceLink, '')],
       [acceptance, review.replace(acceptanceLink, `${acceptanceLink} ${acceptanceLink}`)],
-      [acceptance, review.replace('Candidate PASS is candidate-scoped', `${acceptanceLink}. Candidate PASS is candidate-scoped`)],
+      [
+        acceptance,
+        review.replace(
+          '### Optional committed-candidate route\n',
+          `### Optional committed-candidate route\n${acceptanceLink}\n`,
+        ),
+      ],
     ] as const
     for (const [acceptanceFixture, reviewFixture] of invalidFixtures) {
       expect(hasCanonicalFinalHeadRoute(acceptanceFixture, reviewFixture)).toBe(false)
