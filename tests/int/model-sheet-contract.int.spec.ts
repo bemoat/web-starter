@@ -538,7 +538,7 @@ describe('project model sheet contract', () => {
         `[${label}](${target === 'executor/admission.md' ? 'executor/review.md' : 'executor/admission.md'})`,
     )
     const routeBulletLines = [
-      ...guide.matchAll(/^\s*-\s*[^:\n]+:\s*\[[^\]]+\]\(executor\/[^)]+\)\.?\s*$/gm),
+      ...guide.matchAll(/^[ \t]*-\s*[^:\n]+:\s*\[[^\]]+\]\(executor\/[^)]+\)\.?\s*$/gm),
     ].map(([line]) => line)
     const routeBulletBlock = routeBulletLines.join('\n')
     if (routeBulletLines.length !== l2Routes.length || !guide.includes(routeBulletBlock)) {
