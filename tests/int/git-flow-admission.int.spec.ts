@@ -206,7 +206,7 @@ describe('Git Flow delivery admission', () => {
       delivery.replace('Never invoke Git Flow publish again on this already-published branch.', ''),
       delivery.replace('before creating the actual PR', 'after PR creation'),
       delivery.replace('Any new H invalidates old-H CI', 'Any new H preserves old-H CI'),
-      delivery.replace(laterPush, laterPush.replace('run the matching publish guard and ', '')),
+      delivery.replace(laterPush, laterPush.replace('run the matching publish guard, then ', '')),
     ]
     expect(invalidFixtures).toHaveLength(6)
     for (const fixture of invalidFixtures) {
