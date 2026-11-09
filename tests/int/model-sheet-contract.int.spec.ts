@@ -67,7 +67,6 @@ const hasExecutorNavigationContract = (
   const l1 = guide.slice(l1Start, l1End + l1Finish.length)
   const links = [...l1.matchAll(/\]\(([^)]+)\)/g)].map(([, target]) => target)
   const expectedTargets = l2Routes.map(([, path]) => path)
-  const l1Link = [...agents.matchAll(/\[L1 Admission Kernel\]\(([^)]+)\)/g)].map(([, target]) => target)
   const proceduresAreValid = l2Routes.every(([name, path, heading]) => {
     const procedure = procedureOverrides.get(path) ?? read(`docs/engineering/${path}`)
     const startMarker = `<!-- BEGIN:executor-guide:L2:${name} -->`
@@ -77,14 +76,41 @@ const hasExecutorNavigationContract = (
     const markers = [...procedure.matchAll(/<!-- (BEGIN|END):executor-guide:L2:([^ ]+) -->/g)]
       .map(([, edge, activity]) => `${edge}:${activity}`)
     return markers.length === 2 && markers[0] === `BEGIN:${name}` && markers[1] === `END:${name}` &&
-      start >= 0 && end > start && procedure.slice(start, end).includes(`## ${heading}`)
+      start >= 0 && end > start && procedure.slice(start, end).split(/\r?\n/).includes(`## ${heading}`)
   })
 
-  return l1IsValid && proceduresAreValid && l1Link.length === 1 &&
-    localMarkdownTargetExists('AGENTS.md', l1Link[0]) &&
+  const canonicalL1Target = 'docs/engineering/executor-guide.md#l1-admission-kernel'
+  const l1Links = [...agents.matchAll(/\[[^\]]+\]\(([^)]+)\)/g)]
+    .map(([, target]) => target)
+    .filter((target) => target === canonicalL1Target || target.startsWith('docs/engineering/executor-guide.md#'))
+
+  return l1IsValid && proceduresAreValid &&
+    l1Links.length === 1 && l1Links[0] === canonicalL1Target &&
+    localMarkdownTargetExists('AGENTS.md', canonicalL1Target) &&
     expectedTargets.every((target) => links.filter((link) => link === target).length === 1) &&
     links.filter((link) => link.startsWith('executor/')).length === expectedTargets.length &&
     expectedTargets.every((target) => localMarkdownTargetExists('docs/engineering/executor-guide.md', target))
+}
+
+const hasAgentsStructuralContract = (source: string) => {
+  const requiredHeadings = [
+    '## Root Chat is CONTROLLER-ONLY',
+    '## Safety kernel',
+    '## Delivery',
+  ]
+  const headings = source.match(/^#{1,6} .+$/gm) ?? []
+  const markers = [...source.matchAll(/<!-- (BEGIN|END):nextjs-agent-rules -->/g)]
+    .map(([, edge]) => edge)
+  const modelSheetTargets = [...source.matchAll(/\[[^\]]+\]\(([^)]+)\)/g)]
+    .map(([, target]) => target)
+    .filter((target) => target === '.agents/pstack-models.md')
+
+  return requiredHeadings.every((heading) => headings.filter((actual) => actual === heading).length === 1) &&
+    JSON.stringify(markers) === JSON.stringify(['BEGIN', 'END']) &&
+    modelSheetTargets.length === 1 &&
+    localMarkdownTargetExists('AGENTS.md', '.agents/pstack-models.md') &&
+    existsSync(resolve('plugins/pstack/skills/poteto-mode/SKILL.md')) &&
+    existsSync(resolve('plugins/pstack/skills/poteto-mode/references/codex-tools.md'))
 }
 
 const expectedProfiles = {
@@ -205,6 +231,7 @@ describe('project model sheet contract', () => {
     const agents = read('AGENTS.md')
     const guide = read('docs/engineering/executor-guide.md')
     expect(hasExecutorNavigationContract(agents, guide)).toBe(true)
+    expect(hasAgentsStructuralContract(agents)).toBe(true)
 
     const harmlessReflow = guide.replace('Root Chat is CONTROLLER-ONLY.', 'Root Chat is controller-only.')
     expect(hasExecutorNavigationContract(agents, harmlessReflow)).toBe(true)
@@ -214,6 +241,14 @@ describe('project model sheet contract', () => {
       l1Target,
       '[L1 Admission Kernel](docs/engineering/executor-guide.md#missing-kernel)',
     )
+    const wrongExistingAnchor = agents.replace(
+      l1Target,
+      '[L1 Admission Kernel](docs/engineering/executor-guide.md#executor-guide)',
+    )
+    expect(
+      localMarkdownTargetExists('AGENTS.md', 'docs/engineering/executor-guide.md#executor-guide'),
+    ).toBe(true)
+    const rewordedLinkLabel = agents.replace(l1Target, '[Root admission kernel](docs/engineering/executor-guide.md#l1-admission-kernel)')
     const brokenRoute = guide.replace('executor/admission.md', 'executor/missing.md')
     const admissionPath = 'executor/admission.md'
     const admission = read(`docs/engineering/${admissionPath}`)
@@ -227,6 +262,8 @@ describe('project model sheet contract', () => {
     )
     const wrongHeading = admission.replace('## Admission', '## Admission procedure')
     expect(hasExecutorNavigationContract(brokenAnchor, guide)).toBe(false)
+    expect(hasExecutorNavigationContract(wrongExistingAnchor, guide)).toBe(false)
+    expect(hasExecutorNavigationContract(rewordedLinkLabel, guide)).toBe(true)
     expect(hasExecutorNavigationContract(agents, brokenRoute)).toBe(false)
     expect(
       hasExecutorNavigationContract(agents, guide, new Map([[admissionPath, duplicateMarker]])),
@@ -237,6 +274,22 @@ describe('project model sheet contract', () => {
     expect(
       hasExecutorNavigationContract(agents, guide, new Map([[admissionPath, wrongHeading]])),
     ).toBe(false)
+
+    const wrongModelSheetTarget = agents.replace(
+      '](.agents/pstack-models.md)',
+      '](.agents/missing-model-sheet.md)',
+    )
+    const duplicateNextMarker = agents.replace(
+      '<!-- END:nextjs-agent-rules -->',
+      '<!-- END:nextjs-agent-rules -->\n<!-- END:nextjs-agent-rules -->',
+    )
+    const missingSafetyHeading = agents.replace('## Safety kernel', '## Safety policy')
+    const harmlessAgentsReflow = agents.replace('Root never writes Source', 'Root does not write Source')
+    expect(hasAgentsStructuralContract(wrongModelSheetTarget)).toBe(false)
+    expect(hasAgentsStructuralContract(duplicateNextMarker)).toBe(false)
+    expect(hasAgentsStructuralContract(missingSafetyHeading)).toBe(false)
+    expect(harmlessAgentsReflow).not.toBe(agents)
+    expect(hasAgentsStructuralContract(harmlessAgentsReflow)).toBe(true)
   })
 
   it('routes the canonical Reviewer Acceptance contract only from final-HEAD review', () => {
@@ -301,14 +354,18 @@ describe('project model sheet contract', () => {
     expect(hasCanonicalPstackPinLink(sheet)).toBe(true)
 
     const commit = '356c6e0f978df729eb16f227d795f34d221c5aad'
-    const canonicalLink = `[michael-denyer/pstack-claude@${commit}](https://github.com/michael-denyer/pstack-claude/tree/${commit})`
+    const canonicalLink =
+      '[`michael-denyer/pstack-claude@' + commit + '`](https://github.com/michael-denyer/pstack-claude/tree/' + commit + ')'
     const invalidPinLinks = [
       sheet.replace(canonicalLink, ''),
-      sheet.replace(canonicalLink, canonicalLink.replace('michael-denyer/pstack-claude/tree', 'someone-else/pstack-claude/tree')),
+      sheet.replace(canonicalLink, canonicalLink.replace('github.com/michael-denyer/pstack-claude/tree', 'github.com/someone-else/pstack-claude/tree')),
       sheet.replace(canonicalLink, canonicalLink.replace(`/tree/${commit}`, `/tree/${commit.slice(0, -1)}0`)),
       sheet.replace(canonicalLink, `${canonicalLink} ${canonicalLink}`),
     ]
-    for (const fixture of invalidPinLinks) expect(hasCanonicalPstackPinLink(fixture)).toBe(false)
+    for (const fixture of invalidPinLinks) {
+      expect(fixture).not.toBe(sheet)
+      expect(hasCanonicalPstackPinLink(fixture)).toBe(false)
+    }
 
     const proseReflow = sheet.replace(
       'The repository-local PStack package is generic HOW.',

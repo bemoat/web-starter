@@ -44,7 +44,15 @@ const validateCiExecutionGraph = (source: string) => {
     const trigger = triggers[triggerName]
     if (!isRecord(trigger)) return false
     const branches = stringList(trigger.branches)
-    if (!branches || !['main', 'dev'].every((branch) => branches.includes(branch))) return false
+    const excludesProtectedBranch = branches?.some((branch) => branch.startsWith('!')) ?? false
+    if (
+      !branches ||
+      !['main', 'dev'].every((branch) => branches.includes(branch)) ||
+      excludesProtectedBranch ||
+      'branches-ignore' in trigger ||
+      'paths' in trigger ||
+      'paths-ignore' in trigger
+    ) return false
   }
 
   const jobs = workflow.jobs
@@ -52,16 +60,36 @@ const validateCiExecutionGraph = (source: string) => {
   const job = jobs.check
   if (
     ('if' in job && job.if !== true) ||
-    ('continue-on-error' in job && job['continue-on-error'] !== false)
+    ('continue-on-error' in job && job['continue-on-error'] !== false) ||
+    'needs' in job
   ) return false
+  const runners = job['runs-on']
+  const hasRunner =
+    (typeof runners === 'string' && runners.trim().length > 0) ||
+    (Array.isArray(runners) && runners.length > 0 &&
+      runners.every((runner: unknown) => typeof runner === 'string' && runner.trim().length > 0))
+  if (!hasRunner) return false
+
+  const pullRequestTrigger = triggers.pull_request
+  if (!isRecord(pullRequestTrigger)) return false
+  if ('types' in pullRequestTrigger) {
+    const pullRequestTypes = stringList(pullRequestTrigger.types)
+    if (!pullRequestTypes || !['opened', 'synchronize', 'reopened'].every((type) => pullRequestTypes.includes(type))) {
+      return false
+    }
+  }
+
   const steps = job.steps
   if (!Array.isArray(steps) || !steps.every(isRecord)) return false
   const executionSteps = steps.filter(isRecord)
+  if (executionSteps.some((step) => 'uses' in step && 'run' in step)) return false
   const isReachable = (step: Record<string, unknown>) =>
     (!('if' in step) || step.if === true) &&
     (!('continue-on-error' in step) || step['continue-on-error'] === false)
-  const scriptLines = (step: Record<string, unknown>) =>
-    typeof step.run === 'string' ? step.run.split(/\r?\n/).map((line) => line.trim()) : []
+  const script = (step: Record<string, unknown>) =>
+    typeof step.run === 'string' ? step.run.trim() : undefined
+  const commandLines = (step: Record<string, unknown>) =>
+    typeof step.run === 'string' ? step.run.split(/\r?\n/).map((line) => line.trim()).filter(Boolean) : []
   const findReachableStep = (
     predicate: (step: Record<string, unknown>) => boolean,
     afterIndex = -1,
@@ -79,36 +107,33 @@ const validateCiExecutionGraph = (source: string) => {
     return step.with['node-version-file'] === '.node-version' && step.with.cache === 'pnpm'
   }, pnpmIndex)
   const installIndex = findReachableStep(
-    (step) => scriptLines(step).includes('pnpm install --frozen-lockfile'),
+    (step) => script(step) === 'pnpm install --frozen-lockfile',
     nodeIndex,
   )
   const checkIndex = findReachableStep(
-    (step) => scriptLines(step).includes('pnpm run check'),
+    (step) => script(step) === 'pnpm run check',
     installIndex,
   )
-  const buildIndex = findReachableStep(
-    (step) => scriptLines(step).includes('pnpm exec opennextjs-cloudflare build --env=dev'),
+  const buildCommand = 'pnpm exec opennextjs-cloudflare build --env=dev'
+  const artifactCommand = 'test -s .open-next/worker.js'
+  const combinedBuildArtifactIndex = findReachableStep(
+    (step) => {
+      const lines = commandLines(step)
+      return lines.length === 2 && lines[0] === buildCommand && lines[1] === artifactCommand
+    },
     checkIndex,
   )
-  const artifactIndex = findReachableStep(
-    (step) => scriptLines(step).includes('test -s .open-next/worker.js'),
-    buildIndex,
-    true,
+  const separateBuildIndex = findReachableStep((step) => script(step) === buildCommand, checkIndex)
+  const separateArtifactIndex = findReachableStep(
+    (step) => script(step) === artifactCommand,
+    separateBuildIndex,
   )
 
-  if ([checkoutIndex, pnpmIndex, nodeIndex, installIndex, checkIndex, buildIndex, artifactIndex].some((index) => index < 0)) {
+  if ([checkoutIndex, pnpmIndex, nodeIndex, installIndex, checkIndex].some((index) => index < 0)) {
     return false
   }
-  if (artifactIndex === buildIndex) {
-    const run = executionSteps[buildIndex].run
-    const lines = typeof run === 'string' ? run.split(/\r?\n/).map((line) => line.trim()) : []
-    const buildLine = lines.indexOf('pnpm exec opennextjs-cloudflare build --env=dev')
-    const artifactLine = lines.indexOf('test -s .open-next/worker.js')
-    if (buildLine < 0 || artifactLine <= buildLine) {
-      return false
-    }
-  }
-  return true
+  return combinedBuildArtifactIndex >= 0 ||
+    (separateBuildIndex >= 0 && separateArtifactIndex > separateBuildIndex)
 }
 
 const nativeGitFlowPath = process.env.GIT_FLOW_BIN?.trim()
@@ -200,6 +225,11 @@ describe('Git Flow delivery admission', () => {
       .replace('name: CI', '# existing workflow name\nname: CI')
       .replace('branches:\n      - main\n      - dev', 'branches: [main, dev]')
     expect(validateCiExecutionGraph(harmlessReformat)).toBe(true)
+    const reorderedBranches = workflow.replace(
+      'branches:\n      - main\n      - dev',
+      'branches: [dev, main]',
+    )
+    expect(validateCiExecutionGraph(reorderedBranches)).toBe(true)
     const separateArtifactStep = workflow.replace(
       '        run: |\n          pnpm exec opennextjs-cloudflare build --env=dev\n          test -s .open-next/worker.js',
       '        run: pnpm exec opennextjs-cloudflare build --env=dev\n      - name: Verify worker artifact\n        run: test -s .open-next/worker.js',
@@ -209,31 +239,80 @@ describe('Git Flow delivery admission', () => {
     const negativeGraphs = [
       workflow.replace('      - dev\n  push:', '  push:'),
       workflow.replace('      - main\n      - dev\n\npermissions:', '      - dev\n\npermissions:'),
+      workflow.replace('branches:\n      - main\n      - dev', "branches: [main, dev, '!dev']"),
+      workflow.replace(
+        '  pull_request:\n',
+        '  pull_request:\n    branches-ignore:\n      - dev\n',
+      ),
+      workflow.replace(
+        '  pull_request:\n',
+        '  pull_request:\n    types: [closed]\n',
+      ),
+      workflow.replace(
+        '  pull_request:\n',
+        '  pull_request:\n    paths:\n      - docs/**\n',
+      ),
+      workflow.replace(
+        '  push:\n',
+        '  push:\n    paths-ignore:\n      - tests/**\n',
+      ),
+      workflow.replace('  check:\n    runs-on:', '  check:\n    needs: [prepare]\n    runs-on:'),
+      workflow.replace('    runs-on: ubuntu-latest\n', ''),
       workflow.replace('  check:\n    runs-on:', '  check:\n    if: false\n    runs-on:'),
       workflow.replace('  check:\n    runs-on:', '  check:\n    continue-on-error: "false"\n    runs-on:'),
-      workflow.replace('  check:\n    runs-on:', '  check:\n    continue-on-error: ${{ false }}\n    runs-on:'),
+      workflow.replace('  check:\n    runs-on:', "  check:\n    continue-on-error: '${{ false }}'\n    runs-on:"),
       workflow.replace('          version: 10.34.5', '          version: 10.34.4'),
       workflow.replace('          node-version-file: .node-version', '          node-version-file: .nvmrc'),
       workflow.replace('          cache: pnpm', '          cache: npm'),
       workflow.replace('      - name: Setup pnpm', '      - name: Setup pnpm\n        if: false'),
       workflow.replace('      - name: Build native OpenNext Worker with local bindings', '      - name: Build native OpenNext Worker with local bindings\n        continue-on-error: true'),
       workflow.replace('      - name: Install dependencies', '      - name: Install dependencies\n        continue-on-error: "false"'),
-      workflow.replace('      - name: Install dependencies', '      - name: Install dependencies\n        continue-on-error: ${{ false }}'),
+      workflow.replace(
+        '      - name: Install dependencies',
+        "      - name: Install dependencies\n        continue-on-error: '${{ false }}'",
+      ),
       workflow.replace('        run: pnpm install --frozen-lockfile', '        run: pnpm install'),
       workflow.replace('        run: pnpm install --frozen-lockfile', '        run: echo "pnpm install --frozen-lockfile"'),
+      workflow.replace(
+        '        run: pnpm install --frozen-lockfile',
+        '        run: pnpm install --frozen-lockfile && echo skipped',
+      ),
       workflow.replace('        run: pnpm run check', '        run: pnpm run lint'),
       workflow.replace('        run: pnpm run check', '        run: echo "pnpm run check"'),
+      workflow.replace('        run: pnpm run check', '        run: pnpm run check && echo skipped'),
+      workflow.replace(
+        '        run: pnpm run check',
+        '        run: |\n          exit 0\n          pnpm run check',
+      ),
       workflow.replace(
         '          pnpm exec opennextjs-cloudflare build --env=dev',
         '          echo "pnpm exec opennextjs-cloudflare build --env=dev"',
       ),
+      workflow.replace(
+        '          pnpm exec opennextjs-cloudflare build --env=dev',
+        '          pnpm exec opennextjs-cloudflare build --env=dev && echo skipped',
+      ),
       workflow.replace('          test -s .open-next/worker.js', '          echo "test -s .open-next/worker.js"'),
+      workflow.replace(
+        '          test -s .open-next/worker.js',
+        '          test -s .open-next/worker.js && echo skipped',
+      ),
+      workflow.replace(
+        '        run: |\n          pnpm exec opennextjs-cloudflare build --env=dev',
+        '        run: |\n          exit 0\n          pnpm exec opennextjs-cloudflare build --env=dev',
+      ),
       workflow.replace('          test -s .open-next/worker.js\n', ''),
       workflow.replace(
         '          pnpm exec opennextjs-cloudflare build --env=dev\n          test -s .open-next/worker.js',
         '          test -s .open-next/worker.js\n          pnpm exec opennextjs-cloudflare build --env=dev',
       ),
       workflow.replace('      - name: Setup Node', '      - name: Setup Node\n        run: pnpm run check'),
+      workflow
+        .replace('        run: pnpm run check', '        run: pnpm run lint')
+        .replace(
+          'jobs:\n  check:',
+          'jobs:\n  irrelevant:\n    runs-on: ubuntu-latest\n    steps:\n      - run: pnpm run check\n  check:',
+        ),
     ]
     for (const fixture of negativeGraphs) {
       expect(() => parseWorkflow(fixture)).not.toThrow()
