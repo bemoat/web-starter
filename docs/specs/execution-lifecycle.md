@@ -15,9 +15,7 @@ A task enters an admitted lifecycle only with current, exact authority, scope, e
 
 ## 2. IMPLEMENT ↔ CANDIDATE REVIEW
 
-The selected Work Order determines whether candidate review is authorized. Under committed-candidate mode, the Writer produces committed H0 and a distinct Reviewer must establish complete current B0/G0/H0 diff visibility, material oracle/fixture/Host inputs, actual permissions, and before/after no-mutation evidence before candidate PASS. A finding may be corrected only by the same Writer within scope; a new committed Hn requires renewed candidate evidence. Missing or changed evidence yields `CANDIDATE_REVIEW=NOT_VERIFIED`. Candidate PASS is candidate-scoped and never substitutes for independent final-PR-HEAD `REVIEW_PASS`.
-
-An authorized Work Order may select `PR_FIRST_FINAL_HEAD` instead. This V1.4.1 restructuring uses that route and does not activate candidate review. Candidate-mode details and no-mutation procedures belong to `docs/engineering/executor/review.md`.
+The selected Work Order determines whether optional candidate review is authorized. This V1.4.1 restructuring uses `PR_FIRST_FINAL_HEAD` and does not activate candidate review. In committed-candidate mode, implementation yields committed H0 before candidate review. The rules below define lifecycle boundaries; `docs/engineering/executor/review.md` owns their procedure and evidence equivalence. Candidate PASS is scoped to Hn and never substitutes for independent final-PR-HEAD `REVIEW_PASS`.
 
 - An actual distinct native Reviewer Child, not Writer, must positively verify complete locally committed candidate diff visibility, actual Host/permissions and before/after no-Source/test/generated/Git/DB/data/PR-mutation evidence. Serialized read-only Git probe HOW belongs to Executor L2 and the existing Git Delivery Skill; `workspace-write` does not enforce read-only. Findings → `PRE_PR_REVIEW_FAIL`; only the same Writer may correct within the approved scope, produce Hn and renew candidate review when a credible safe next action exists. No fixed retries or hidden approval.
 

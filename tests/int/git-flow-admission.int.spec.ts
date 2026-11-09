@@ -110,6 +110,16 @@ const writerCliHandoffRequirements = [
 const missingRequirements = (source: string, requirements: string[]) =>
   requirements.filter((requirement) => !source.includes(requirement))
 
+const appearsInOrder = (source: string, requirements: string[]) => {
+  let previous = -1
+  for (const requirement of requirements) {
+    const position = source.indexOf(requirement, previous + 1)
+    if (position < 0) return false
+    previous = position
+  }
+  return true
+}
+
 describe('Git Flow delivery admission', () => {
   it('keeps the required check on both protected branch paths', () => {
     const workflow = readFileSync(workflowPath, 'utf8')
@@ -179,12 +189,14 @@ describe('Git Flow delivery admission', () => {
     ]
     const laterPushRequirements = [
       'For later same-Writer in-scope corrections',
-      'use an ordinary non-force push to the verified origin upstream',
+      'run the matching publish guard, then use an ordinary non-force push to the verified origin upstream',
       'Then read back the existing PR, current H/base, required check, and review.',
       'Any new H invalidates old-H CI, Reviewer, receipt, and current-base evidence',
     ]
     expect(missingRequirements(delivery, initialPublishRequirements)).toEqual([])
     expect(missingRequirements(delivery, laterPushRequirements)).toEqual([])
+    expect(appearsInOrder(delivery, initialPublishRequirements)).toBe(true)
+    expect(appearsInOrder(delivery, laterPushRequirements)).toBe(true)
 
     const initialPublish = initialPublishRequirements[0]
     const laterPush = laterPushRequirements[1]
@@ -194,13 +206,21 @@ describe('Git Flow delivery admission', () => {
       delivery.replace('Never invoke Git Flow publish again on this already-published branch.', ''),
       delivery.replace('before creating the actual PR', 'after PR creation'),
       delivery.replace('Any new H invalidates old-H CI', 'Any new H preserves old-H CI'),
+      delivery.replace(laterPush, laterPush.replace('run the matching publish guard and ', '')),
     ]
-    expect(invalidFixtures).toHaveLength(5)
+    expect(invalidFixtures).toHaveLength(6)
     for (const fixture of invalidFixtures) {
       expect(
         missingRequirements(fixture, [...initialPublishRequirements, ...laterPushRequirements]).length,
       ).toBeGreaterThan(0)
     }
+
+    const firstReadback = initialPublishRequirements[3]
+    const outOfOrder = delivery
+      .replace(initialPublish, '__INITIAL_PUBLISH__')
+      .replace(firstReadback, initialPublish)
+      .replace('__INITIAL_PUBLISH__', firstReadback)
+    expect(appearsInOrder(outOfOrder, initialPublishRequirements)).toBe(false)
   })
 
   it('makes native CLI execution or its skip reason visible', () => {

@@ -49,6 +49,8 @@ type Host = keyof typeof expectedProfiles
 
 const modelIdPattern = /^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*$/
 const effortPattern = /^(low|medium|high|xhigh|max|session)$/
+const recursiveL2PreloadPattern =
+  /\b(?:load|read|preload)\b[^.!?\n]{0,100}\b(?:all|every|each|six)\b[^.!?\n]{0,50}\bL2\b/i
 
 const validateProfile = (source: string, host: Host) => {
   const heading = `## ${host} preferences`
@@ -209,9 +211,6 @@ describe('project model sheet contract', () => {
       ['recovery', 'docs/engineering/executor/recovery.md'],
     ] as const
     expect(new Set(l2Files.map(([name]) => name)).size).toBe(6)
-    const l2Documents = l2Files.map(([, path]) => read(path))
-    const l2Corpus = l2Documents.join('\n')
-    expect(l2Corpus.match(/<!-- (?:BEGIN|END):executor-guide:L2:[^ ]+ -->/g)).toHaveLength(12)
 
     for (const [name, path] of l2Files) {
       const procedure = read(path)
@@ -219,18 +218,21 @@ describe('project model sheet contract', () => {
       const endMarker = `<!-- END:executor-guide:L2:${name} -->`
       const start = procedure.indexOf(startMarker)
       const end = procedure.indexOf(endMarker)
+      const markers = [...procedure.matchAll(/<!-- (BEGIN|END):executor-guide:L2:([^ ]+) -->/g)].map(
+        ([, edge, activity]) => [edge, activity],
+      )
 
       expect(procedure.split(startMarker), `${name} start marker must be unique`).toHaveLength(2)
       expect(procedure.split(endMarker), `${name} end marker must be unique`).toHaveLength(2)
+      expect(markers, `${name} must contain only its own ordered marker pair`).toEqual([
+        ['BEGIN', name],
+        ['END', name],
+      ])
       expect(start, `${name} start marker must exist`).toBeGreaterThanOrEqual(0)
       expect(end, `${name} end marker must follow its start`).toBeGreaterThan(start)
+      expect(procedure.length, `${name} must fit its per-file character limit`).toBeLessThanOrEqual(7_000)
       expect(end + endMarker.length, `${name} must remain bounded`).toBeLessThanOrEqual(7_000)
-      for (const marker of l2Files.flatMap(([other]) => [
-        `<!-- BEGIN:executor-guide:L2:${other} -->`,
-        `<!-- END:executor-guide:L2:${other} -->`,
-      ])) {
-        expect(l2Corpus.split(marker), `${marker} must have one real destination`).toHaveLength(2)
-      }
+      expect(recursiveL2PreloadPattern.test(procedure), `${name} must not preload all L2 procedures`).toBe(false)
     }
 
     for (const marker of [
@@ -276,7 +278,13 @@ describe('project model sheet contract', () => {
       l1.replace(`${firstRoute}\n`, `${firstRoute}\n${firstRoute}\n`),
     ]
     for (const fixture of invalidRouteFixtures) expect(hasExactDirectRoutes(fixture)).toBe(false)
-    expect(l1).not.toContain('old embedded L2')
+    expect(l1).not.toContain('<!-- BEGIN:executor-guide:L2:')
+    expect(recursiveL2PreloadPattern.test(l1)).toBe(false)
+    const recursivePreloadFixture = l1.replace(
+      '### Read task-triggered guidance only',
+      'Before every task, preload all six Executor L2 files.\n\n### Read task-triggered guidance only',
+    )
+    expect(recursiveL2PreloadPattern.test(recursivePreloadFixture)).toBe(true)
     expect(l1).toContain('Load an existing L3 Skill or framework guide only when the task reaches its trigger')
     expect(read('docs/engineering/executor/implementation.md')).toContain(
       'L3 Skills and framework guides load only on a real task trigger',

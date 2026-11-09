@@ -7,13 +7,15 @@ Read before a guarded Git Flow start or publish, PR delivery, or final delivery 
 
 Before Writer Stage B, Root selects a known/approved absolute Git Flow candidate without broad traversal and verifies canonical realpath, regular non-symlink identity, executable access, and exact `<absolute path> version` output `2.1.0 (git-flow-next)`. The Root admission receipt records `CLI_PATH_VERIFIED`, the literal path, and exact version output; on failure, record `CLI_PATH_NOT_VERIFIED`. Root passes the literal path to the Writer. The Writer independently verifies the same path/version before Stage B PASS, records its readback, and binds it as `GIT_FLOW_BIN` in its scoped shell. Wrong/missing version, alias, or PATH-only lookup blocks mutation.
 
+Before every checkout transition—including feature start, conditional acquisition, and postmerge release—compare expected tracked-path replacements with actual Host capability and the Work Order. Stop before the transition if any path may be unsafe. Read back command errors, branch, HEAD, status, and tracked-path effects; zero exit alone does not prove success.
+
 For each start or publish, set `GIT_FLOW_BIN` in that command's environment, invoke `"$GIT_FLOW_BIN"`, and run the matching admission guard immediately before it. A feature starts only from verified protected `dev` using `--no-fetch --no-worktree`. For a Source task, the sequence is `STAGE_B_PASS → PINNED_GUARD_START_PASS → GIT_FLOW_FEATURE_START_PASS → EXPECTED_FEATURE_REF+BASE+HEAD_VERIFIED → SOURCE_MUTATION_ALLOWED → FIRST_SOURCE_EDIT`. Root validates the start readback and acknowledges the logical Source gate. It is procedural, not an OS or editor barrier. Verify command result, branch, HEAD, status, and expected path effects; zero exit alone is insufficient.
 
 ### First publish, PR, and later pushes
 
 On an unpublished authorized feature, run the matching publish guard, then one pinned `git-flow feature publish`. This first publish creates the remote topic ref. Read back the remote branch, correct `origin` upstream, and pushed immutable H before creating the actual PR to protected `dev`. Read back PR number, base, H, required check, and review state after PR creation; a pending check is not PASS. Never invoke Git Flow publish again on this already-published branch.
 
-For later same-Writer in-scope corrections, read the current owner, Host, WIP, refs, and locks as required; run the matching publish guard and use an ordinary non-force push to the verified origin upstream. Then read back the existing PR, current H/base, required check, and review. Any new H invalidates old-H CI, Reviewer, receipt, and current-base evidence; obtain the required fresh evidence.
+For later same-Writer in-scope corrections, read the current owner, Host, WIP, refs, and locks as required; run the matching publish guard, then use an ordinary non-force push to the verified origin upstream. Then read back the existing PR, current H/base, required check, and review. Any new H invalidates old-H CI, Reviewer, receipt, and current-base evidence; obtain the required fresh evidence.
 
 ### Final head and current base
 
