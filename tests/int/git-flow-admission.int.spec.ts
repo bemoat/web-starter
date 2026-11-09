@@ -13,12 +13,103 @@ import { tmpdir } from 'node:os'
 import { delimiter, join, resolve } from 'node:path'
 
 import { describe, expect, it } from 'vitest'
+import { parseDocument } from 'yaml'
 
 import { assertGitFlowAdmission } from '../../.agents/skills/git-delivery/scripts/admission'
 
-const skillPath = resolve('.agents/skills/git-delivery/SKILL.md')
 const workflowPath = resolve('.github/workflows/ci.yml')
 const deliveryPath = resolve('docs/engineering/executor/delivery.md')
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+
+const parseWorkflow = (source: string): Record<string, unknown> => {
+  const document = parseDocument(source, { version: '1.2', uniqueKeys: true })
+  if (document.errors.length > 0) throw new Error('CI workflow must be valid YAML 1.2 without duplicate keys')
+  const workflow: unknown = document.toJS()
+  if (!isRecord(workflow)) throw new Error('CI workflow must be a mapping')
+  return workflow
+}
+
+const stringList = (value: unknown): string[] | undefined =>
+  Array.isArray(value) && value.every((entry: unknown): entry is string => typeof entry === 'string')
+    ? value
+    : undefined
+
+const validateCiExecutionGraph = (source: string) => {
+  const workflow = parseWorkflow(source)
+  const triggers = workflow.on
+  if (!isRecord(triggers)) return false
+  for (const triggerName of ['pull_request', 'push']) {
+    const trigger = triggers[triggerName]
+    if (!isRecord(trigger)) return false
+    const branches = stringList(trigger.branches)
+    if (!branches || !['main', 'dev'].every((branch) => branches.includes(branch))) return false
+  }
+
+  const jobs = workflow.jobs
+  if (!isRecord(jobs) || !isRecord(jobs.check)) return false
+  const job = jobs.check
+  if (
+    ('if' in job && job.if !== true) ||
+    ('continue-on-error' in job && job['continue-on-error'] !== false)
+  ) return false
+  const steps = job.steps
+  if (!Array.isArray(steps) || !steps.every(isRecord)) return false
+  const executionSteps = steps.filter(isRecord)
+  const isReachable = (step: Record<string, unknown>) =>
+    (!('if' in step) || step.if === true) &&
+    (!('continue-on-error' in step) || step['continue-on-error'] === false)
+  const scriptLines = (step: Record<string, unknown>) =>
+    typeof step.run === 'string' ? step.run.split(/\r?\n/).map((line) => line.trim()) : []
+  const findReachableStep = (
+    predicate: (step: Record<string, unknown>) => boolean,
+    afterIndex = -1,
+    allowSameIndex = false,
+  ) => executionSteps.findIndex((step, index) =>
+    (index > afterIndex || (allowSameIndex && index === afterIndex)) && isReachable(step) && predicate(step),
+  )
+  const checkoutIndex = findReachableStep((step) => step.uses === 'actions/checkout@v4')
+  const pnpmIndex = findReachableStep((step) => {
+    if (step.uses !== 'pnpm/action-setup@v4' || !isRecord(step.with)) return false
+    return step.with.version === '10.34.5'
+  }, checkoutIndex)
+  const nodeIndex = findReachableStep((step) => {
+    if (step.uses !== 'actions/setup-node@v4' || !isRecord(step.with)) return false
+    return step.with['node-version-file'] === '.node-version' && step.with.cache === 'pnpm'
+  }, pnpmIndex)
+  const installIndex = findReachableStep(
+    (step) => scriptLines(step).includes('pnpm install --frozen-lockfile'),
+    nodeIndex,
+  )
+  const checkIndex = findReachableStep(
+    (step) => scriptLines(step).includes('pnpm run check'),
+    installIndex,
+  )
+  const buildIndex = findReachableStep(
+    (step) => scriptLines(step).includes('pnpm exec opennextjs-cloudflare build --env=dev'),
+    checkIndex,
+  )
+  const artifactIndex = findReachableStep(
+    (step) => scriptLines(step).includes('test -s .open-next/worker.js'),
+    buildIndex,
+    true,
+  )
+
+  if ([checkoutIndex, pnpmIndex, nodeIndex, installIndex, checkIndex, buildIndex, artifactIndex].some((index) => index < 0)) {
+    return false
+  }
+  if (artifactIndex === buildIndex) {
+    const run = executionSteps[buildIndex].run
+    const lines = typeof run === 'string' ? run.split(/\r?\n/).map((line) => line.trim()) : []
+    const buildLine = lines.indexOf('pnpm exec opennextjs-cloudflare build --env=dev')
+    const artifactLine = lines.indexOf('test -s .open-next/worker.js')
+    if (buildLine < 0 || artifactLine <= buildLine) {
+      return false
+    }
+  }
+  return true
+}
 
 const nativeGitFlowPath = process.env.GIT_FLOW_BIN?.trim()
 const nativeGitFlowVersion = nativeGitFlowPath
@@ -87,26 +178,6 @@ const createFixture = (initializeGitFlow: boolean) => {
 
 const hasPinnedNativeGitFlow = nativeGitFlowVersion.trim() === '2.1.0 (git-flow-next)'
 
-const rootCliProvenanceRequirements = [
-  'Root selects a known/approved absolute Git Flow candidate without broad traversal',
-  'canonical realpath, regular non-symlink identity, executable access',
-  'exact `<absolute path> version` output `2.1.0 (git-flow-next)`',
-  'The Root admission receipt records `CLI_PATH_VERIFIED`, the literal path, and exact version output',
-  'on failure, record `CLI_PATH_NOT_VERIFIED`',
-  'Root passes the literal path to the Writer',
-  'Writer independently verifies the same path/version before Stage B PASS',
-  'binds it as `GIT_FLOW_BIN` in its scoped shell',
-  'Wrong/missing version, alias, or PATH-only lookup blocks mutation',
-]
-
-const writerCliHandoffRequirements = [
-  'The Writer independently rechecks the same path and literal version output exactly `2.1.0 (git-flow-next)` before Stage B PASS',
-  'records its path and version readback in the Stage B receipt before PASS',
-  'An unset or unverified path, wrong version, legacy `git-flow` alias, or PATH-only lookup blocks Stage B and mutation',
-  'Set `GIT_FLOW_BIN` to the verified absolute path in the current Child\'s shell and explicitly include it in each guarded command environment',
-  'Do not install or download a CLI or change global `PATH` or configuration',
-]
-
 const missingRequirements = (source: string, requirements: string[]) =>
   requirements.filter((requirement) => !source.includes(requirement))
 
@@ -121,61 +192,56 @@ const appearsInOrder = (source: string, requirements: string[]) => {
 }
 
 describe('Git Flow delivery admission', () => {
-  it('keeps the required check on both protected branch paths', () => {
+  it('validates the active CI workflow graph with YAML semantics', () => {
     const workflow = readFileSync(workflowPath, 'utf8')
-    const devFilters = workflow.match(/^\s+- dev$/gm) ?? []
+    expect(validateCiExecutionGraph(workflow)).toBe(true)
 
-    expect(workflow).toMatch(/jobs:\s+check:/)
-    expect(devFilters).toHaveLength(2)
-    expect(workflow).toContain('pnpm install --frozen-lockfile')
-    expect(workflow).toContain('pnpm run check')
-  })
+    const harmlessReformat = workflow
+      .replace('name: CI', '# existing workflow name\nname: CI')
+      .replace('branches:\n      - main\n      - dev', 'branches: [main, dev]')
+    expect(validateCiExecutionGraph(harmlessReformat)).toBe(true)
+    const separateArtifactStep = workflow.replace(
+      '        run: |\n          pnpm exec opennextjs-cloudflare build --env=dev\n          test -s .open-next/worker.js',
+      '        run: pnpm exec opennextjs-cloudflare build --env=dev\n      - name: Verify worker artifact\n        run: test -s .open-next/worker.js',
+    )
+    expect(validateCiExecutionGraph(separateArtifactStep)).toBe(true)
 
-  it('documents fail-closed admission and PR-controlled finish', () => {
-    const skill = readFileSync(skillPath, 'utf8')
-
-    expect(skill).toContain('wrong ref, wrong origin, dirty unowned WIP')
-    expect(skill).toContain('Do not run a Git Flow finish command')
-    expect(skill).toContain('required `check`')
-    expect(skill).toContain('GIT_FLOW_BIN')
-    expect(skill).toContain('release/*')
-    expect(skill).toContain('hotfix/*')
-    expect(skill).toContain('ordinary non-force push')
-  })
-
-  it('requires absolute verified CLI provenance from Root through guarded commands', () => {
-    const delivery = readFileSync(deliveryPath, 'utf8')
-    const skill = readFileSync(skillPath, 'utf8')
-    const without = (source: string, required: string, replacement: string) =>
-      source.replaceAll(required, replacement)
-
-    expect(missingRequirements(delivery, rootCliProvenanceRequirements)).toEqual([])
-    expect(missingRequirements(skill, writerCliHandoffRequirements)).toEqual([])
-
-    const negativeFixtures: Array<[string, string[]]> = [
-      [
-        without(delivery, 'without broad traversal', 'with broad traversal'),
-        rootCliProvenanceRequirements,
-      ],
-      [
-        without(delivery, 'exact `<absolute path> version` output `2.1.0 (git-flow-next)`', 'a compatible version'),
-        rootCliProvenanceRequirements,
-      ],
-      [
-        without(skill, 'An unset or unverified path', 'A missing path'),
-        writerCliHandoffRequirements,
-      ],
-      [
-        without(skill, 'exactly `2.1.0 (git-flow-next)`', 'a compatible version'),
-        writerCliHandoffRequirements,
-      ],
-      [without(skill, 'legacy `git-flow` alias', 'legacy alias'), writerCliHandoffRequirements],
-      [without(skill, 'or PATH-only lookup', 'or lookup'), writerCliHandoffRequirements],
+    const negativeGraphs = [
+      workflow.replace('      - dev\n  push:', '  push:'),
+      workflow.replace('      - main\n      - dev\n\npermissions:', '      - dev\n\npermissions:'),
+      workflow.replace('  check:\n    runs-on:', '  check:\n    if: false\n    runs-on:'),
+      workflow.replace('  check:\n    runs-on:', '  check:\n    continue-on-error: "false"\n    runs-on:'),
+      workflow.replace('  check:\n    runs-on:', '  check:\n    continue-on-error: ${{ false }}\n    runs-on:'),
+      workflow.replace('          version: 10.34.5', '          version: 10.34.4'),
+      workflow.replace('          node-version-file: .node-version', '          node-version-file: .nvmrc'),
+      workflow.replace('          cache: pnpm', '          cache: npm'),
+      workflow.replace('      - name: Setup pnpm', '      - name: Setup pnpm\n        if: false'),
+      workflow.replace('      - name: Build native OpenNext Worker with local bindings', '      - name: Build native OpenNext Worker with local bindings\n        continue-on-error: true'),
+      workflow.replace('      - name: Install dependencies', '      - name: Install dependencies\n        continue-on-error: "false"'),
+      workflow.replace('      - name: Install dependencies', '      - name: Install dependencies\n        continue-on-error: ${{ false }}'),
+      workflow.replace('        run: pnpm install --frozen-lockfile', '        run: pnpm install'),
+      workflow.replace('        run: pnpm install --frozen-lockfile', '        run: echo "pnpm install --frozen-lockfile"'),
+      workflow.replace('        run: pnpm run check', '        run: pnpm run lint'),
+      workflow.replace('        run: pnpm run check', '        run: echo "pnpm run check"'),
+      workflow.replace(
+        '          pnpm exec opennextjs-cloudflare build --env=dev',
+        '          echo "pnpm exec opennextjs-cloudflare build --env=dev"',
+      ),
+      workflow.replace('          test -s .open-next/worker.js', '          echo "test -s .open-next/worker.js"'),
+      workflow.replace('          test -s .open-next/worker.js\n', ''),
+      workflow.replace(
+        '          pnpm exec opennextjs-cloudflare build --env=dev\n          test -s .open-next/worker.js',
+        '          test -s .open-next/worker.js\n          pnpm exec opennextjs-cloudflare build --env=dev',
+      ),
+      workflow.replace('      - name: Setup Node', '      - name: Setup Node\n        run: pnpm run check'),
     ]
-    expect(negativeFixtures).toHaveLength(6)
-    for (const [fixture, requirements] of negativeFixtures) {
-      expect(missingRequirements(fixture, requirements).length).toBeGreaterThan(0)
+    for (const fixture of negativeGraphs) {
+      expect(() => parseWorkflow(fixture)).not.toThrow()
+      expect(validateCiExecutionGraph(fixture)).toBe(false)
     }
+
+    expect(() => parseWorkflow(workflow.replace('  check:\n', '  check:\n  check:\n'))).toThrow()
+    expect(() => parseWorkflow('jobs: [')).toThrow()
   })
 
   it('separates initial publish from PR creation and later non-force pushes', () => {

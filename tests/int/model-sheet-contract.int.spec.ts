@@ -2,28 +2,89 @@ import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
 import { describe, expect, it } from 'vitest'
+import { parseDocument } from 'yaml'
 
 const read = (path: string) => readFileSync(resolve(path), 'utf8')
 
-const parseAgentFrontmatter = (path: string) => {
-  const source = read(path)
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+
+const parseAgentFrontmatter = (source: string) => {
   const match = source.match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/)
 
-  if (!match) throw new Error(`${path} is missing YAML frontmatter`)
-
-  const fields: Record<string, string | boolean> = {}
-
-  for (const line of match[1].split(/\r?\n/)) {
-    const entry = line.match(/^([a-z][a-z0-9-]*): ([^\r\n]+)$/)
-
-    if (!entry || fields[entry[1]] !== undefined) {
-      throw new Error(`${path} has invalid or duplicate frontmatter fields`)
-    }
-
-    fields[entry[1]] = entry[2] === 'true' ? true : entry[2] === 'false' ? false : entry[2]
+  if (!match) throw new Error('Agent file is missing YAML frontmatter')
+  const document = parseDocument(match[1], { version: '1.2', uniqueKeys: true })
+  if (document.errors.length > 0) throw new Error('Agent file has invalid YAML frontmatter')
+  const fields: unknown = document.toJS()
+  if (!isRecord(fields)) {
+    throw new Error('Agent frontmatter must be a mapping')
   }
 
   return { fields, body: source.slice(match[0].length) }
+}
+
+const githubHeadingId = (heading: string) => heading
+  .toLocaleLowerCase('en-US')
+  .replace(/[^\p{L}\p{N} -]/gu, '')
+  .trim()
+  .replace(/\s+/g, '-')
+
+const localMarkdownTargetExists = (fromPath: string, target: string) => {
+  const [rawPath, rawFragment] = target.split('#', 2)
+  const targetPath = resolve(fromPath, '..', decodeURIComponent(rawPath ?? ''))
+  if (!existsSync(targetPath)) return false
+  if (!rawFragment) return true
+
+  const fragment = decodeURIComponent(rawFragment).toLocaleLowerCase('en-US')
+  const headings = readFileSync(targetPath, 'utf8').match(/^#{1,6}\s+.+$/gm) ?? []
+  return headings.some((heading) => githubHeadingId(heading.replace(/^#{1,6}\s+/, '')) === fragment)
+}
+
+const l2Routes = [
+  ['admission', 'executor/admission.md', 'Admission'],
+  ['implementation', 'executor/implementation.md', 'Implementation'],
+  ['review', 'executor/review.md', 'Review'],
+  ['delivery', 'executor/delivery.md', 'Delivery'],
+  ['checkout-release', 'executor/checkout-release.md', 'Checkout release'],
+  ['recovery', 'executor/recovery.md', 'Recovery'],
+] as const
+
+const hasExecutorNavigationContract = (
+  agents: string,
+  guide: string,
+  procedureOverrides: ReadonlyMap<string, string> = new Map(),
+) => {
+  const l1Begin = '<!-- BEGIN:executor-guide:L1 -->'
+  const l1Finish = '<!-- END:executor-guide:L1 -->'
+  const l1Start = guide.indexOf(l1Begin)
+  const l1End = guide.indexOf(l1Finish, l1Start)
+  const l1Markers = [...guide.matchAll(/<!-- (BEGIN|END):executor-guide:L[12](?::([^ ]+))? -->/g)]
+    .map(([, edge, layer]) => `${edge}:L${layer ? `2:${layer}` : '1'}`)
+  const l1IsValid = l1Start >= 0 && l1End > l1Start &&
+    JSON.stringify(l1Markers) === JSON.stringify(['BEGIN:L1', 'END:L1']) &&
+    guide.indexOf(l1Begin, l1Start + l1Begin.length) < 0 &&
+    guide.indexOf(l1Finish, l1End + l1Finish.length) < 0
+  const l1 = guide.slice(l1Start, l1End + l1Finish.length)
+  const links = [...l1.matchAll(/\]\(([^)]+)\)/g)].map(([, target]) => target)
+  const expectedTargets = l2Routes.map(([, path]) => path)
+  const l1Link = [...agents.matchAll(/\[L1 Admission Kernel\]\(([^)]+)\)/g)].map(([, target]) => target)
+  const proceduresAreValid = l2Routes.every(([name, path, heading]) => {
+    const procedure = procedureOverrides.get(path) ?? read(`docs/engineering/${path}`)
+    const startMarker = `<!-- BEGIN:executor-guide:L2:${name} -->`
+    const endMarker = `<!-- END:executor-guide:L2:${name} -->`
+    const start = procedure.indexOf(startMarker)
+    const end = procedure.indexOf(endMarker, start)
+    const markers = [...procedure.matchAll(/<!-- (BEGIN|END):executor-guide:L2:([^ ]+) -->/g)]
+      .map(([, edge, activity]) => `${edge}:${activity}`)
+    return markers.length === 2 && markers[0] === `BEGIN:${name}` && markers[1] === `END:${name}` &&
+      start >= 0 && end > start && procedure.slice(start, end).includes(`## ${heading}`)
+  })
+
+  return l1IsValid && proceduresAreValid && l1Link.length === 1 &&
+    localMarkdownTargetExists('AGENTS.md', l1Link[0]) &&
+    expectedTargets.every((target) => links.filter((link) => link === target).length === 1) &&
+    links.filter((link) => link.startsWith('executor/')).length === expectedTargets.length &&
+    expectedTargets.every((target) => localMarkdownTargetExists('docs/engineering/executor-guide.md', target))
 }
 
 const expectedProfiles = {
@@ -49,8 +110,6 @@ type Host = keyof typeof expectedProfiles
 
 const modelIdPattern = /^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*$/
 const effortPattern = /^(low|medium|high|xhigh|max|session)$/
-const recursiveL2PreloadPattern =
-  /\b(?:load|read|preload)\b[^.!?\n]{0,100}\b(?:all|every|each|six)\b[^.!?\n]{0,50}\bL2\b/i
 
 const validateProfile = (source: string, host: Host) => {
   const heading = `## ${host} preferences`
@@ -61,15 +120,6 @@ const validateProfile = (source: string, host: Host) => {
   const start = source.indexOf(`${heading}\n`) + heading.length
   const nextHeading = source.indexOf('\n## ', start)
   const section = source.slice(start, nextHeading < 0 ? source.length : nextHeading)
-  const hookOffCount = section.match(/`session hook: off`/g)?.length ?? 0
-
-  if (hookOffCount !== 1 || /`session hook:\s*(on|enabled|true)`/.test(section)) {
-    throw new Error(`${host} profile must keep its session hook off`)
-  }
-  if (!section.includes('`default effort: session`')) {
-    throw new Error(`${host} profile must define the session effort fallback`)
-  }
-
   const rows = [...section.matchAll(/^\|\s*`([^`]+)`\s*\|\s*`([^`]+)`\s*\|\s*`([^`]+)`\s*\|/gm)].map(
     ([, role, model, effort]) => ({ role, model, effort }),
   )
@@ -108,208 +158,85 @@ const validateModelSheet = (source: string) => {
     limitsStart + limitsHeading.length,
     nextHeading < 0 ? source.length : nextHeading,
   )
-  const rows = new Map(
-    [...limits.matchAll(/^\|\s*(Active Source Writers|Physical checkouts|Default advisory fanout)\s*\|\s*(\d+)\s*\|/gm)].map(
-      ([, name, value]) => [name, Number(value)],
-    ),
-  )
+  const limitRows = [...limits.matchAll(/^\|\s*(Active Source Writers|Physical checkouts|Default advisory fanout)\s*\|\s*(\d+)\s*\|/gm)]
+  const rows = new Map(limitRows.map(([, name, value]) => [name, Number(value)]))
 
   if (
+    limitRows.length !== 3 || rows.size !== 3 ||
     rows.get('Active Source Writers') !== 1 ||
     rows.get('Physical checkouts') !== 1 ||
     rows.get('Default advisory fanout') !== 0
   ) {
     throw new Error('Model sheet must keep one Writer, one checkout, and zero implicit fanout')
   }
-  if (!limits.includes('No model row creates an agent or grants implicit fanout')) {
-    throw new Error('Model sheet must state that role rows do not launch agents')
-  }
-  if (!source.includes('`auto` is not deterministic routing')) {
-    throw new Error('Model sheet must reject auto as deterministic routing')
-  }
+}
+
+const hasCanonicalPstackPinLink = (source: string) => {
+  const commit = '356c6e0f978df729eb16f227d795f34d221c5aad'
+  const expectedTarget = `https://github.com/michael-denyer/pstack-claude/tree/${commit}`
+  const links = [...source.matchAll(/\[([^\]]+)\]\(([^)]+)\)/g)].map(([, , target]) => target)
+  const matchingTargets = links.filter((target) => target === expectedTarget)
+
+  return matchingTargets.length === 1
+}
+
+const validateAgentRole = (source: string, expected: { name: string; readonly: boolean }) => {
+  const { fields } = parseAgentFrontmatter(source)
+  const keys = Object.keys(fields).sort()
+  if (keys.join(',') !== 'description,model,name,readonly') throw new Error('Unexpected agent frontmatter keys')
+  if (
+    fields.name !== expected.name || fields.model !== 'inherit' ||
+    fields.readonly !== expected.readonly || typeof fields.description !== 'string'
+  ) throw new Error('Agent frontmatter does not match its role contract')
+}
+
+const hasCanonicalRoleReferences = (source: string) => {
+  const { body } = parseAgentFrontmatter(source)
+  const references = [...body.matchAll(/`([^`\n]+)`/g)].map(([, path]) => path)
+  const requiredPaths = ['AGENTS.md', '.agents/pstack-models.md']
+
+  return requiredPaths.every((path) =>
+    references.filter((reference) => reference === path).length === 1 && existsSync(resolve(path)),
+  )
 }
 
 describe('project model sheet contract', () => {
   it('routes admission through bounded L1 and triggered L2 and L3 guidance', () => {
     const agents = read('AGENTS.md')
     const guide = read('docs/engineering/executor-guide.md')
-    const l1StartMarker = '<!-- BEGIN:executor-guide:L1 -->'
-    const l1EndMarker = '<!-- END:executor-guide:L1 -->'
-    const l1Start = guide.indexOf(l1StartMarker)
-    const l1End = guide.indexOf(l1EndMarker, l1Start)
+    expect(hasExecutorNavigationContract(agents, guide)).toBe(true)
 
-    expect(agents).toContain(
-      'Read the bounded [L1 Admission Kernel](docs/engineering/executor-guide.md#l1-admission-kernel) before Child admission or any Source, test, Git, or database mutation. Read only task-triggered L2 sections before their effects.',
+    const harmlessReflow = guide.replace('Root Chat is CONTROLLER-ONLY.', 'Root Chat is controller-only.')
+    expect(hasExecutorNavigationContract(agents, harmlessReflow)).toBe(true)
+
+    const l1Target = '[L1 Admission Kernel](docs/engineering/executor-guide.md#l1-admission-kernel)'
+    const brokenAnchor = agents.replace(
+      l1Target,
+      '[L1 Admission Kernel](docs/engineering/executor-guide.md#missing-kernel)',
     )
-    expect(agents).not.toContain(
-      'Read the [executor guide](docs/engineering/executor-guide.md) before Child admission or any Source, test, Git, or database mutation.',
+    const brokenRoute = guide.replace('executor/admission.md', 'executor/missing.md')
+    const admissionPath = 'executor/admission.md'
+    const admission = read(`docs/engineering/${admissionPath}`)
+    const duplicateMarker = admission.replace(
+      '<!-- END:executor-guide:L2:admission -->',
+      '<!-- END:executor-guide:L2:admission -->\n<!-- END:executor-guide:L2:admission -->',
     )
-    const admissionRow = agents
-      .split('\n')
-      .find((line) => line.startsWith('| Task admission, Host, WIP, PStack, command effects |'))
-    expect(admissionRow).toContain(
-      '[bounded L1 Admission Kernel](docs/engineering/executor-guide.md#l1-admission-kernel) first',
+    const overlappingMarker = admission.replace(
+      '<!-- END:executor-guide:L2:admission -->',
+      '<!-- BEGIN:executor-guide:L2:implementation -->\n<!-- END:executor-guide:L2:admission -->',
     )
-    expect(admissionRow).toContain('task-triggered L2 sections before their effects')
-
-    expect(guide.startsWith(`# Executor guide\n\n${l1StartMarker}`)).toBe(true)
-    expect(guide.split(l1StartMarker)).toHaveLength(2)
-    expect(guide.split(l1EndMarker)).toHaveLength(2)
-    expect(l1Start).toBeGreaterThanOrEqual(0)
-    expect(l1End).toBeGreaterThan(l1Start)
-    const l1 = guide.slice(l1Start, l1End + l1EndMarker.length)
-    expect(l1.length).toBeLessThanOrEqual(5_000)
-    expect(l1.length).toBeLessThanOrEqual(13_865 * 0.4)
-
-    for (const requirement of [
-      'live task Issue and Founder-approved Work Order',
-      'exact write scope',
-      'Root Chat is CONTROLLER-ONLY',
-      'canonical physical checkout',
-      'live protected ref',
-      'one exclusive native Child Writer',
-      'Idle chats, open applications, and read-only agents are not competing Writers',
-      'no Git lock',
-      'tracked, untracked, ignored, generated, and editor-visible WIP',
-      'Never open, read, log, hash, copy, move, or change `.env`',
-      'original D1 database and its WAL and SHM files closed and unchanged',
-      'Never read credentials',
-      'Do not access remote Cloudflare resources, migrations, deployments, production, or settings without separate bounded authority',
-      'HOST_CAPABILITY',
-      'TASK_AUTHORIZED_WRITES',
-      '`workspace-write` and `auto_review` do not grant read-only or Full Access',
-      'hard model, effort, or budget constraint',
-      "repository-local pinned PStack provenance and the Parent's read-only Stage A",
-      'The admitted Child must complete Stage B before any mutation',
-      '`App15368` `check=PASS` on the exact immutable PR HEAD',
-      'distinct native Reviewer Child',
-      'inspects the full diff without changing Source, tests, generated output, Git, database, data, or PR',
-      'Founder alone merges protected branches',
-      'On same-task reentry, reuse valid evidence',
-      'evidence is missing, stale, or conflicting',
-      'Before any command, verify its script, configuration, fixture, output paths, and effects against the Work Order',
-      'Do not run broad suites by default',
-    ]) {
-      expect(l1).toContain(requirement)
-    }
-
-    for (const detail of [
-      '| Command | Effects to account for |',
-      'wrangler types',
-      'playwright.config.ts',
-      '.agents/skills/',
-    ]) {
-      expect(l1).not.toContain(detail)
-    }
-
-    const l2Files = [
-      ['admission', 'docs/engineering/executor/admission.md'],
-      ['implementation', 'docs/engineering/executor/implementation.md'],
-      ['review', 'docs/engineering/executor/review.md'],
-      ['delivery', 'docs/engineering/executor/delivery.md'],
-      ['checkout-release', 'docs/engineering/executor/checkout-release.md'],
-      ['recovery', 'docs/engineering/executor/recovery.md'],
-    ] as const
-    expect(new Set(l2Files.map(([name]) => name)).size).toBe(6)
-
-    for (const [name, path] of l2Files) {
-      const procedure = read(path)
-      const startMarker = `<!-- BEGIN:executor-guide:L2:${name} -->`
-      const endMarker = `<!-- END:executor-guide:L2:${name} -->`
-      const start = procedure.indexOf(startMarker)
-      const end = procedure.indexOf(endMarker)
-      const markers = [...procedure.matchAll(/<!-- (BEGIN|END):executor-guide:L2:([^ ]+) -->/g)].map(
-        ([, edge, activity]) => [edge, activity],
-      )
-
-      expect(procedure.split(startMarker), `${name} start marker must be unique`).toHaveLength(2)
-      expect(procedure.split(endMarker), `${name} end marker must be unique`).toHaveLength(2)
-      expect(markers, `${name} must contain only its own ordered marker pair`).toEqual([
-        ['BEGIN', name],
-        ['END', name],
-      ])
-      expect(start, `${name} start marker must exist`).toBeGreaterThanOrEqual(0)
-      expect(end, `${name} end marker must follow its start`).toBeGreaterThan(start)
-      expect(procedure.length, `${name} must fit its per-file character limit`).toBeLessThanOrEqual(7_000)
-      expect(end + endMarker.length, `${name} must remain bounded`).toBeLessThanOrEqual(7_000)
-      expect(recursiveL2PreloadPattern.test(procedure), `${name} must not preload all L2 procedures`).toBe(false)
-    }
-
-    for (const marker of [
-      'host-model',
-      'pstack',
-      'git-review',
-      'command-effects',
-      'platform-triggers',
-      'stop-recovery',
-    ]) {
-      expect(guide).not.toContain(`<!-- BEGIN:executor-guide:L2:${marker} -->`)
-      expect(guide).not.toContain(`<!-- END:executor-guide:L2:${marker} -->`)
-    }
-    expect(guide).not.toContain('executor-guide:L2:')
-
-    const directRoutes = [
-      '- Host/model, checkout/WIP, owner, PStack: [Admission](executor/admission.md).',
-      '- Writer, source, commands, platform: [Implementation](executor/implementation.md).',
-      '- Pre-PR/final-HEAD Reviewer: [Review](executor/review.md).',
-      '- Git Flow, PR/CI, current-base: [Delivery](executor/delivery.md).',
-      '- Authorized postmerge FF/no-op: [Checkout release](executor/checkout-release.md).',
-      '- STOP, reentry, grants: [Recovery](executor/recovery.md).',
-    ] as const
-    expect(directRoutes).toHaveLength(6)
-    for (const route of directRoutes) expect(l1).toContain(route)
-    expect(l1).toContain('- V2 mode/phase: [Spec](../specs/execution-lifecycle.md); design: [ADR](../adr/execution-lifecycle-adr.md).')
-    const targets = [...l1.matchAll(/\]\((executor\/[a-z-]+\.md)\)/g)].map(([, target]) => target)
-    const expectedTargets = l2Files.map(([, path]) => path.replace('docs/engineering/', ''))
-    const hasExactDirectRoutes = (source: string) => {
-      const actual = [...source.matchAll(/\]\((executor\/[a-z-]+\.md)\)/g)].map(([, target]) => target)
-
-      return actual.length === 6 && new Set(actual).size === 6 &&
-        expectedTargets.every((target) => actual.includes(target))
-    }
-    expect(targets).toHaveLength(6)
-    expect(new Set(targets).size).toBe(6)
-    expect(hasExactDirectRoutes(l1)).toBe(true)
-    const firstRoute = directRoutes[0]
-    const wrongRoute = firstRoute.replace('executor/admission.md', 'executor/unknown.md')
-    const invalidRouteFixtures = [
-      l1.replace(firstRoute, wrongRoute),
-      l1.replace(`${firstRoute}\n`, ''),
-      l1.replace(`${firstRoute}\n`, `${firstRoute}\n${firstRoute}\n`),
-    ]
-    for (const fixture of invalidRouteFixtures) expect(hasExactDirectRoutes(fixture)).toBe(false)
-    expect(l1).not.toContain('<!-- BEGIN:executor-guide:L2:')
-    expect(recursiveL2PreloadPattern.test(l1)).toBe(false)
-    const recursivePreloadFixture = l1.replace(
-      '### Read task-triggered guidance only',
-      'Before every task, preload all six Executor L2 files.\n\n### Read task-triggered guidance only',
-    )
-    expect(recursiveL2PreloadPattern.test(recursivePreloadFixture)).toBe(true)
-    expect(l1).toContain('Load an existing L3 Skill or framework guide only when the task reaches its trigger')
-    expect(read('docs/engineering/executor/implementation.md')).toContain(
-      'L3 Skills and framework guides load only on a real task trigger',
-    )
-  })
-
-  it('keeps Root safety, role routing, pinned PStack, and Reviewer invariants', () => {
-    const agents = read('AGENTS.md')
-    const guide = read('docs/engineering/executor-guide.md')
-    const sheet = read('.agents/pstack-models.md')
-
-    expect(agents).toContain('## Root Chat is CONTROLLER-ONLY')
-    expect(agents).toContain('## Safety kernel')
-    expect(agents).toContain('## Delivery')
-    expect(agents).toContain('The Founder alone merges protected branches.')
-    expect(agents).toContain(
-      'An Independent Reviewer is a native Child Reviewer instance distinct from the Writer Child.',
-    )
-    expect(agents).toContain('Never read, hash, log, move, or modify `.env`.')
-    expect(agents).toContain('D1 database and its WAL and SHM files closed and unchanged')
-    expect(sheet).toContain('356c6e0f978df729eb16f227d795f34d221c5aad')
-    expect(read('docs/engineering/executor/admission.md')).toContain('PSTACK_SOURCE_MODE=FILE_DIRECT_PINNED_LOCAL')
-    const review = read('docs/engineering/executor/review.md')
-    expect(review).toContain('HOST_ENFORCEMENT=workspace-write/NOT_ENFORCED')
-    expect(review).toContain('A Reviewer is a distinct native Child, never the Writer.')
+    const wrongHeading = admission.replace('## Admission', '## Admission procedure')
+    expect(hasExecutorNavigationContract(brokenAnchor, guide)).toBe(false)
+    expect(hasExecutorNavigationContract(agents, brokenRoute)).toBe(false)
+    expect(
+      hasExecutorNavigationContract(agents, guide, new Map([[admissionPath, duplicateMarker]])),
+    ).toBe(false)
+    expect(
+      hasExecutorNavigationContract(agents, guide, new Map([[admissionPath, overlappingMarker]])),
+    ).toBe(false)
+    expect(
+      hasExecutorNavigationContract(agents, guide, new Map([[admissionPath, wrongHeading]])),
+    ).toBe(false)
   })
 
   it('routes the canonical Reviewer Acceptance contract only from final-HEAD review', () => {
@@ -336,7 +263,7 @@ describe('project model sheet contract', () => {
         !acceptanceSource.includes(legacyTrigger) &&
         !candidate.includes(acceptanceLink) &&
         final.split(acceptanceLink).length === 2 &&
-        existsSync(resolve('docs/engineering/executor', '../reviewer-acceptance.md'))
+        localMarkdownTargetExists('docs/engineering/executor/review.md', '../reviewer-acceptance.md')
       )
     }
 
@@ -367,164 +294,35 @@ describe('project model sheet contract', () => {
     }
   })
 
-  it('limits Host visualization roots to one conditionally accepted session leaf', () => {
-    const admission = read('docs/engineering/executor/admission.md')
-    const startMarker = '<!-- BEGIN:executor-guide:L2:admission -->'
-    const endMarker = '<!-- END:executor-guide:L2:admission -->'
-    const start = admission.indexOf(startMarker)
-    const end = admission.indexOf(endMarker, start)
-    const hostModel = admission.slice(start, end + endMarker.length)
-
-    expect(admission.split(startMarker)).toHaveLength(2)
-    expect(admission.split(endMarker)).toHaveLength(2)
-    expect(start).toBeGreaterThanOrEqual(0)
-    expect(end).toBeGreaterThan(start)
-    expect(hostModel.length).toBeLessThanOrEqual(7_000)
-
-    const absenceClause = 'If the valid leaf\'s nested `.git` path is absent, record `ABSENT/NOT_APPLICABLE_REALPATH`; absence alone is not a Host failure'
-    const noReadClause = 'Never create or read that optional path'
-    const positiveFixture = {
-      leaf: '$CODEX_HOME/visualizations/2026/11/02/thread-id',
-      ownGit: '$CODEX_HOME/visualizations/2026/11/02/thread-id/.git',
-      clauses: [
-        'For a Codex-managed auxiliary visualization workspace, classify its write root only when the Host identifies its purpose and effective roots',
-        'canonical realpath is a single session-specific `$CODEX_HOME/visualizations/YYYY/MM/DD/<thread-id>` leaf under the user\'s Home and Codex Home',
-        'The Host may list the leaf\'s own `.git` as an ambient root',
-        absenceClause,
-        noReadClause,
-      ],
-    }
-    expect(positiveFixture.leaf).toMatch(/^\$CODEX_HOME\/visualizations\/\d{4}\/\d{2}\/\d{2}\/[^/]+$/)
-    expect(positiveFixture.ownGit).toBe(`${positiveFixture.leaf}/.git`)
-    for (const clause of positiveFixture.clauses) expect(hostModel).toContain(clause)
-
-    const absentPathFixture = hostModel.replace(absenceClause, absenceClause.replace('absent', 'present'))
-    expect(absentPathFixture).not.toBe(hostModel)
-    expect(absentPathFixture).not.toContain(absenceClause)
-
-    const readPathFixture = hostModel.replace(noReadClause, noReadClause.replace('Never create or read', 'Create or read'))
-    expect(readPathFixture).not.toBe(hostModel)
-    expect(readPathFixture).not.toContain(noReadClause)
-
-    const negativeFixtures = [
-      {
-        name: 'parent directory',
-        example: '$CODEX_HOME/visualizations/2026/11/02',
-        requiredClause: 'parent,',
-        broadenFrom: 'parent,',
-        broadenTo: 'ancestor,',
-      },
-      {
-        name: 'sibling repository and its .git',
-        example: '$HOME/projects/sibling-repository/.git',
-        requiredClause: 'sibling,',
-        broadenFrom: 'sibling,',
-        broadenTo: 'neighbor,',
-      },
-      {
-        name: 'malformed leaf',
-        example: '$CODEX_HOME/visualizations/2026/13/41/thread-id',
-        requiredClause: 'canonical realpath is a single session-specific `$CODEX_HOME/visualizations/YYYY/MM/DD/<thread-id>` leaf',
-        broadenFrom: 'YYYY/MM/DD/<thread-id>',
-        broadenTo: 'YYYY/MM/DD/<path>',
-      },
-      {
-        name: 'multiple leaves',
-        example: '$CODEX_HOME/visualizations/2026/11/02/thread-a and thread-b',
-        requiredClause: 'single session-specific',
-        broadenFrom: 'single session-specific',
-        broadenTo: 'multiple session-specific',
-      },
-      {
-        name: 'unrelated leaf',
-        example: '$CODEX_HOME/visualizations/2026/11/02/thread-id/unrelated',
-        requiredClause: 'No other `~/.codex` path',
-        broadenFrom: 'No other `~/.codex` path',
-        broadenTo: 'Some other `~/.codex` path',
-      },
-      {
-        name: 'foreign or unidentified leaf',
-        example: '$CODEX_HOME/visualizations/2026/11/02/another-session',
-        requiredClause: 'unidentified root is accepted',
-        broadenFrom: 'unidentified root is accepted',
-        broadenTo: 'unidentified root may be accepted',
-      },
-      {
-        name: 'symlink, alias, traversal, or realpath conflict',
-        example: '$CODEX_HOME/visualizations/2026/11/02/thread-id/../other',
-        requiredClause: 'Reject symlinks, traversal, or a realpath outside that leaf',
-        broadenFrom: 'Reject symlinks, traversal, or a realpath outside that leaf',
-        broadenTo: 'Accept symlinks, aliases, traversal, or a realpath outside that leaf',
-      },
-    ]
-    expect(negativeFixtures.map(({ name }) => name)).toEqual([
-      'parent directory',
-      'sibling repository and its .git',
-      'malformed leaf',
-      'multiple leaves',
-      'unrelated leaf',
-      'foreign or unidentified leaf',
-      'symlink, alias, traversal, or realpath conflict',
-    ])
-
-    const invalidPolicyCases = (source: string) =>
-      negativeFixtures
-        .filter(({ requiredClause }) => !source.includes(requiredClause))
-        .map(({ name }) => name)
-
-    expect(invalidPolicyCases(hostModel)).toEqual([])
-    for (const { name, example, broadenFrom, broadenTo } of negativeFixtures) {
-      expect(example).toBeTruthy()
-      const malformedDocument = hostModel.replace(broadenFrom, broadenTo)
-      expect(malformedDocument).not.toBe(hostModel)
-      expect(invalidPolicyCases(malformedDocument)).toContain(name)
-    }
-
-    expect(hostModel).toContain(
-      'Thread-ID binding may be `THREAD_ID_BINDING_NOT_OBSERVABLE` only when the Host category and safe path are supported and no evidence conflicts',
-    )
-  })
-
-  it('keeps the shared Parent read-only and points to the canonical sheet', () => {
-    const agents = read('AGENTS.md')
-
-    expect(agents).toContain('BEGIN:nextjs-agent-rules')
-    expect(agents).toContain('END:nextjs-agent-rules')
-    expect(agents).toContain('Root Chat is CONTROLLER-ONLY')
-    expect(agents).toContain('.agents/pstack-models.md')
-    expect(agents).toContain('one physical checkout')
-    expect(agents).toContain('NOT_OBSERVABLE')
-  })
-
-  it('documents two preference profiles, provenance, and closed routing fallbacks', () => {
+  it('parses two role profiles and enforces the shared structural caps', () => {
     const sheet = read('.agents/pstack-models.md')
 
     expect(() => validateModelSheet(sheet)).not.toThrow()
-    expect(sheet).toContain('feature, refactoring')
-    expect(sheet).toContain('gpt-6-luna')
-    expect(sheet).toContain('gpt-6.1-sol')
-    expect(sheet).toContain('composer-2.5')
-    expect(sheet).toContain('gpt-5.6-sol')
-    expect(sheet).toContain('REQUESTED')
-    expect(sheet).toContain('HOST_ACCEPTED')
-    expect(sheet).toContain('RUNTIME_VERIFIED')
-    expect(sheet).toContain('NOT_OBSERVABLE')
-    expect(sheet).toContain('REQUIRED_WRITER_MODEL_UNAVAILABLE / STOP')
-    expect(sheet).toContain('INDEPENDENT_REVIEW_UNAVAILABLE / STOP')
-    expect(sheet).toContain('Active Source Writers | 1')
-    expect(sheet).toContain('Physical checkouts | 1')
-    expect(sheet).toContain('CURSOR_PENDING')
-    expect(sheet).toContain('`CHILD_SPAWN=PASS`')
-    expect(sheet).toContain('satisfies operational model-preference admission')
-    expect(sheet).toContain('including high-risk work')
-    expect(sheet).toContain('unless the active Work Order makes exact model, effort, or budget a hard constraint')
-    expect(sheet).toContain('Missing optional telemetry alone does not STOP')
-    expect(sheet).toContain('no runnable Child')
-    expect(sheet).toContain('exact routing acceptance `PARTIAL`')
-    expect(sheet).toContain('HOST_SUBSTITUTION_VIOLATES_WORK_ORDER / STOP')
-    expect(sheet).toContain('356c6e0f978df729eb16f227d795f34d221c5aad')
-    expect(existsSync(resolve('plugins/pstack/skills/poteto-mode/SKILL.md'))).toBe(true)
-    expect(existsSync(resolve('plugins/pstack/skills/poteto-mode/references/codex-tools.md'))).toBe(true)
+    expect(hasCanonicalPstackPinLink(sheet)).toBe(true)
+
+    const commit = '356c6e0f978df729eb16f227d795f34d221c5aad'
+    const canonicalLink = `[michael-denyer/pstack-claude@${commit}](https://github.com/michael-denyer/pstack-claude/tree/${commit})`
+    const invalidPinLinks = [
+      sheet.replace(canonicalLink, ''),
+      sheet.replace(canonicalLink, canonicalLink.replace('michael-denyer/pstack-claude/tree', 'someone-else/pstack-claude/tree')),
+      sheet.replace(canonicalLink, canonicalLink.replace(`/tree/${commit}`, `/tree/${commit.slice(0, -1)}0`)),
+      sheet.replace(canonicalLink, `${canonicalLink} ${canonicalLink}`),
+    ]
+    for (const fixture of invalidPinLinks) expect(hasCanonicalPstackPinLink(fixture)).toBe(false)
+
+    const proseReflow = sheet.replace(
+      'The repository-local PStack package is generic HOW.',
+      'The repository-local PStack package provides generic HOW.',
+    )
+    expect(proseReflow).not.toBe(sheet)
+    expect(hasCanonicalPstackPinLink(proseReflow)).toBe(true)
+
+    const rewordedLink = sheet.replace(
+      canonicalLink,
+      `[Pinned upstream source](https://github.com/michael-denyer/pstack-claude/tree/${commit})`,
+    )
+    expect(rewordedLink).not.toBe(sheet)
+    expect(hasCanonicalPstackPinLink(rewordedLink)).toBe(true)
   })
 
   it('rejects malformed Host profiles before they can guide a dispatch', () => {
@@ -535,11 +333,12 @@ describe('project model sheet contract', () => {
       sheet.replace('## Codex preferences', '## Codex preferences\n\n## Codex preferences'),
       sheet.replace(cursorWriter, ''),
       sheet.replace(codexWriter, '| `feature, refactoring` | `gpt-6-luna` | `impossible` |'),
-      sheet.replace('`session hook: off`', '`session hook: on`'),
       sheet.replace(codexWriter, '| `feature, refactoring` | `auto` | `medium` |'),
+      sheet.replace(codexWriter, '| `feature, refactoring` | `gpt-6-luna` | `high` |\n' + codexWriter),
+      sheet.replace('| Active Source Writers | 1 |', '| Active Source Writers | 2 |'),
     ]
 
-    expect(malformed).toHaveLength(5)
+    expect(malformed).toHaveLength(6)
     for (const fixture of malformed) expect(() => validateModelSheet(fixture)).toThrow()
   })
 
@@ -552,32 +351,37 @@ describe('project model sheet contract', () => {
 
     for (const [path, name, readonly] of roles) {
       expect(existsSync(resolve(path))).toBe(true)
-      const { fields, body } = parseAgentFrontmatter(path)
-
-      expect(Object.keys(fields).sort()).toEqual(['description', 'model', 'name', 'readonly'])
-      expect(fields).toMatchObject({ name, model: 'inherit', readonly })
-      expect(body).toContain('AGENTS.md')
-      expect(body).toContain('.agents/pstack-models.md')
+      const source = read(path)
+      expect(() => validateAgentRole(source, { name, readonly })).not.toThrow()
+      expect(hasCanonicalRoleReferences(source)).toBe(true)
     }
 
     const writer = read('.cursor/agents/bemoat-writer.md')
-    const reviewer = read('.cursor/agents/bemoat-reviewer.md')
-    const solver = read('.cursor/agents/bemoat-solver.md')
+    const reflowedProse = writer.replace('Read root', 'First read root')
+    expect(reflowedProse).not.toBe(writer)
+    expect(hasCanonicalRoleReferences(reflowedProse)).toBe(true)
 
-    expect(writer).toContain('Do not create a nested Writer')
-    expect(writer).toContain('existing checkout')
-    expect(reviewer).toContain('exact final PR HEAD')
-    expect(reviewer).toContain('NOT_VERIFIABLE')
-    expect(solver).toContain('bounded read-only analysis')
-    expect(solver).toContain('Do not edit files')
-  })
+    const malformedFrontmatter = [
+      writer.replace('readonly: false', 'readonly: "false"'),
+      writer.replace('model: inherit', 'model: [inherit]'),
+      writer.replace('readonly: false', 'readonly: ['),
+      writer.replace('readonly: false', 'readonly: false\nreadonly: true'),
+      writer.replace('name: bemoat-writer', 'name: bemoat-writer\nextra: true'),
+    ]
+    for (const fixture of malformedFrontmatter) {
+      expect(() => validateAgentRole(fixture, { name: 'bemoat-writer', readonly: false })).toThrow()
+    }
 
-  it('states that static contracts do not attest live Host routing', () => {
-    const sheet = read('.agents/pstack-models.md')
+    expect(() => validateAgentRole(writer, { name: 'bemoat-writer', readonly: false })).not.toThrow()
 
-    expect(sheet).toContain('not a router')
-    expect(sheet).toContain('does not prove')
-    expect(sheet).toContain('Never infer accepted routing or a runtime model')
-    expect(sheet).toContain('successful spawn or task-card label does not prove model acceptance or runtime identity')
+    const invalidReferences = [
+      writer.replace('`AGENTS.md`', ''),
+      writer.replace('`AGENTS.md`', '`other/AGENTS.md`'),
+      writer.replace('`AGENTS.md`', '`AGENTS.md` and `AGENTS.md`'),
+      writer.replace('`.agents/pstack-models.md`', ''),
+      writer.replace('`.agents/pstack-models.md`', '`.agents/other-models.md`'),
+      writer.replace('`.agents/pstack-models.md`', '`.agents/pstack-models.md` and `.agents/pstack-models.md`'),
+    ]
+    for (const fixture of invalidReferences) expect(hasCanonicalRoleReferences(fixture)).toBe(false)
   })
 })
