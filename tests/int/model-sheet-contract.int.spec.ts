@@ -67,6 +67,7 @@ const hasExecutorNavigationContract = (
   const l1 = guide.slice(l1Start, l1End + l1Finish.length)
   const links = [...l1.matchAll(/\]\(([^)]+)\)/g)].map(([, target]) => target)
   const expectedTargets = l2Routes.map(([, path]) => path)
+  const activityTargets = links.filter((target) => target.startsWith('executor/'))
   const proceduresAreValid = l2Routes.every(([name, path, heading]) => {
     const procedure = procedureOverrides.get(path) ?? read(`docs/engineering/${path}`)
     const startMarker = `<!-- BEGIN:executor-guide:L2:${name} -->`
@@ -98,8 +99,7 @@ const hasExecutorNavigationContract = (
     secondEntryTargets.length === 1 && secondEntryTargets[0] === canonicalL1Target &&
     l1Targets(agents).length === 2 &&
     localMarkdownTargetExists('AGENTS.md', canonicalL1Target, guide) &&
-    expectedTargets.every((target) => links.filter((link) => link === target).length === 1) &&
-    links.filter((link) => link.startsWith('executor/')).length === expectedTargets.length &&
+    JSON.stringify(activityTargets) === JSON.stringify(expectedTargets) &&
     expectedTargets.every((target) => localMarkdownTargetExists('docs/engineering/executor-guide.md', target))
 }
 
@@ -157,26 +157,77 @@ const validateProfile = (source: string, host: Host) => {
   const start = source.indexOf(`${heading}\n`) + heading.length
   const nextHeading = source.indexOf('\n## ', start)
   const section = source.slice(start, nextHeading < 0 ? source.length : nextHeading)
-  const rows = [...section.matchAll(/^\|\s*`([^`]+)`\s*\|\s*`([^`]+)`\s*\|\s*`([^`]+)`\s*\|/gm)].map(
-    ([, role, model, effort]) => ({ role, model, effort }),
+  const lines = section.split(/\r?\n/)
+  const firstTableLine = lines.findIndex((line) => line.includes('|'))
+  const lastTableLine = lines.reduce(
+    (last, line, index) => line.includes('|') ? index : last,
+    -1,
   )
-  const expected = expectedProfiles[host]
+  const expectedColumns = ['PStack role', 'Preferred model', 'Preferred effort', 'Use']
+  const expectedSeparator = /^:?-{3,}:?$/
 
-  if (rows.length !== expected.length) throw new Error(`${host} profile must define six role rows`)
-  if (new Set(rows.map(({ role }) => role)).size !== expected.length) {
-    throw new Error(`${host} profile roles must be unique`)
+  if (firstTableLine < 0 || lastTableLine < firstTableLine) {
+    throw new Error(`${host} profile table is missing`)
   }
 
+  const tableLines = lines.slice(firstTableLine, lastTableLine + 1)
+  if (tableLines.some((line) => !line.trim().startsWith('|') || !line.trim().endsWith('|'))) {
+    throw new Error(`${host} profile table contains a malformed row`)
+  }
+
+  const tableRows = tableLines.map((line) =>
+    line.trim().slice(1, -1).split('|').map((value) => {
+      const cell = value.trim()
+      return cell.startsWith('`') && cell.endsWith('`') ? cell.slice(1, -1).trim() : cell
+    }),
+  )
+  const header = tableRows[0] ?? []
+  const separator = tableRows[1] ?? []
+  const dataRows = tableRows.slice(2)
+
+  if (
+    header.length !== expectedColumns.length ||
+    JSON.stringify(header) !== JSON.stringify(expectedColumns)
+  ) {
+    throw new Error(`${host} profile table has an invalid header`)
+  }
+  if (
+    separator.length !== expectedColumns.length ||
+    !separator.every((cell) => expectedSeparator.test(cell))
+  ) {
+    throw new Error(`${host} profile table has an invalid separator`)
+  }
+
+  const expected = expectedProfiles[host]
+  const expectedByRole = new Map<string, { model: string; effort: string }>()
+  for (const { role, model, effort } of expected) expectedByRole.set(role, { model, effort })
+
+  if (dataRows.length !== expected.length) throw new Error(`${host} profile must define six role rows`)
+  if (dataRows.some((row) => row.length !== expectedColumns.length)) {
+    throw new Error(`${host} profile contains a row with invalid columns`)
+  }
+
+  const rows = dataRows.map(([role, model, effort, use]) => {
+    if (!role || !model || !effort || !use) throw new Error(`${host} profile contains an empty cell`)
+    return { role, model, effort }
+  })
+
+  const seenRoles = new Set<string>()
+
   for (const { role, model, effort } of rows) {
+    if (seenRoles.has(role)) throw new Error(`${host} profile roles must be unique`)
+    seenRoles.add(role)
+
+    const expectedProfile = expectedByRole.get(role)
+    if (!expectedProfile) throw new Error(`${host} profile has an unknown role`)
     if (!modelIdPattern.test(model)) throw new Error(`${host} profile has invalid model syntax`)
     if (!effortPattern.test(effort)) throw new Error(`${host} profile has invalid effort syntax`)
+    if (model !== expectedProfile.model || effort !== expectedProfile.effort) {
+      throw new Error(`${host} profile role does not match its approved model and effort`)
+    }
     if (['feature, refactoring', 'bug-fix', 'reviewer'].includes(role) && model === 'auto') {
       throw new Error(`${host} required roles cannot use auto routing`)
     }
-  }
-
-  if (JSON.stringify(rows) !== JSON.stringify(expected)) {
-    throw new Error(`${host} profile role rows do not match the approved preference contract`)
   }
 }
 
@@ -212,9 +263,11 @@ const hasCanonicalPstackPinLink = (source: string) => {
   const commit = '356c6e0f978df729eb16f227d795f34d221c5aad'
   const expectedTarget = `https://github.com/michael-denyer/pstack-claude/tree/${commit}`
   const links = [...source.matchAll(/\[([^\]]+)\]\(([^)]+)\)/g)].map(([, , target]) => target)
-  const matchingTargets = links.filter((target) => target === expectedTarget)
+  const pstackTargets = links.filter((target) =>
+    /^https:\/\/github\.com\/michael-denyer\/pstack-claude(?:\/|$)/.test(target),
+  )
 
-  return matchingTargets.length === 1
+  return pstackTargets.length === 1 && pstackTargets[0] === expectedTarget
 }
 
 const validateAgentRole = (source: string, expected: { name: string; readonly: boolean }) => {
@@ -296,6 +349,15 @@ describe('project model sheet contract', () => {
     )
     const missingAnchorInGuide = guide.replace('## L1 Admission Kernel', '## Admission Kernel')
     const brokenRoute = guide.replace('executor/admission.md', 'executor/missing.md')
+    const swappedRoutes = guide.replace(
+      /\[([^\]]+)\]\((executor\/(?:admission|review)\.md)\)/g,
+      (_link: string, label: string, target: string) =>
+        `[${label}](${target === 'executor/admission.md' ? 'executor/review.md' : 'executor/admission.md'})`,
+    )
+    const rewordedRouteLabels = guide.replace(
+      /\[[^\]]+\]\((executor\/[^)]+)\)/g,
+      (_link: string, target: string) => `[Relevant procedure](${target})`,
+    )
     const admissionPath = 'executor/admission.md'
     const admission = read(`docs/engineering/${admissionPath}`)
     const duplicateMarker = admission.replace(
@@ -320,6 +382,10 @@ describe('project model sheet contract', () => {
     expect(hasExecutorNavigationContract(rewordedSecondLinkLabel, guide)).toBe(true)
     expect(hasExecutorNavigationContract(agents, missingAnchorInGuide)).toBe(false)
     expect(hasExecutorNavigationContract(agents, brokenRoute)).toBe(false)
+    expect(swappedRoutes).not.toBe(guide)
+    expect(hasExecutorNavigationContract(agents, swappedRoutes)).toBe(false)
+    expect(rewordedRouteLabels).not.toBe(guide)
+    expect(hasExecutorNavigationContract(agents, rewordedRouteLabels)).toBe(true)
     expect(
       hasExecutorNavigationContract(agents, guide, new Map([[admissionPath, duplicateMarker]])),
     ).toBe(false)
@@ -435,6 +501,14 @@ describe('project model sheet contract', () => {
     )
     expect(rewordedLink).not.toBe(sheet)
     expect(hasCanonicalPstackPinLink(rewordedLink)).toBe(true)
+
+    const unrelatedExternalLink = '[Unrelated project](https://github.com/example/project/tree/main)'
+    const rewordedWithExternalLink = `${rewordedLink}\n\n${unrelatedExternalLink}`
+    expect(hasCanonicalPstackPinLink(rewordedWithExternalLink)).toBe(true)
+
+    const contradictoryPstackLink =
+      `[Conflicting PStack source](https://github.com/michael-denyer/pstack-claude/tree/${commit.slice(0, -1)}0)`
+    expect(hasCanonicalPstackPinLink(`${rewordedWithExternalLink}\n\n${contradictoryPstackLink}`)).toBe(false)
   })
 
   it('rejects malformed Host profiles before they can guide a dispatch', () => {
@@ -447,11 +521,36 @@ describe('project model sheet contract', () => {
       sheet.replace(codexWriter, '| `feature, refactoring` | `gpt-6-luna` | `impossible` |'),
       sheet.replace(codexWriter, '| `feature, refactoring` | `auto` | `medium` |'),
       sheet.replace(codexWriter, '| `feature, refactoring` | `gpt-6-luna` | `high` |\n' + codexWriter),
+      sheet.replace(
+        codexWriter,
+        `${codexWriter}\n| feature, refactoring | gpt-6-luna | high | Duplicate without optional backticks. |`,
+      ),
+      sheet.replace(codexWriter, `${codexWriter}\n| unexpected | malformed | extra |`),
+      sheet.replace(
+        '| PStack role | Preferred model | Preferred effort | Use |',
+        '| PStack role | Preferred model | Preferred effort |',
+      ),
+      sheet.replace(
+        '| PStack role | Preferred model | Preferred effort | Use |',
+        '| PStack role | Preferred model | Preferred effort | Use | Extra |',
+      ),
+      sheet.replace(codexWriter, '| `feature, refactoring` | `not a model` | `high` |'),
       sheet.replace('| Active Source Writers | 1 |', '| Active Source Writers | 2 |'),
     ]
 
-    expect(malformed).toHaveLength(6)
     for (const fixture of malformed) expect(() => validateModelSheet(fixture)).toThrow()
+
+    const formattingEquivalent = sheet
+      .replace(
+        '| `controller` | `gpt-6-luna` | `xhigh` | Parent selection only. It grants no Source permission. |',
+        '|   controller   |  gpt-6-luna | xhigh  | Parent selection only. It grants no Source permission. |',
+      )
+      .replace(
+        '| `controller` | `composer-2.5` | `session` | Parent picker candidate only. It grants no Source permission. |',
+        '| controller | composer-2.5 | session | Parent picker candidate only. It grants no Source permission. |',
+      )
+    expect(formattingEquivalent).not.toBe(sheet)
+    expect(() => validateModelSheet(formattingEquivalent)).not.toThrow()
   })
 
   it('declares exactly one writable Cursor role and two read-only roles', () => {
