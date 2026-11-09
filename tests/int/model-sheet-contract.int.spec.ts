@@ -41,12 +41,21 @@ const localMarkdownTargetExists = (fromPath: string, target: string, sourceOverr
 }
 
 const l2Routes = [
-  ['admission', 'executor/admission.md', 'Admission'],
-  ['implementation', 'executor/implementation.md', 'Implementation'],
-  ['review', 'executor/review.md', 'Review'],
-  ['delivery', 'executor/delivery.md', 'Delivery'],
-  ['checkout-release', 'executor/checkout-release.md', 'Checkout release'],
-  ['recovery', 'executor/recovery.md', 'Recovery'],
+  [
+    'admission', 'executor/admission.md', 'Admission',
+    ['Host/model', 'checkout/WIP', 'owner', 'PStack'],
+  ],
+  [
+    'implementation', 'executor/implementation.md', 'Implementation',
+    ['Writer', 'source', 'commands', 'platform'],
+  ],
+  ['review', 'executor/review.md', 'Review', ['Pre-PR/final-HEAD Reviewer']],
+  ['delivery', 'executor/delivery.md', 'Delivery', ['Git Flow', 'PR/CI', 'current-base']],
+  [
+    'checkout-release', 'executor/checkout-release.md', 'Checkout release',
+    ['Authorized postmerge FF/no-op'],
+  ],
+  ['recovery', 'executor/recovery.md', 'Recovery', ['STOP', 'reentry', 'grants']],
 ] as const
 
 const hasExecutorNavigationContract = (
@@ -67,7 +76,29 @@ const hasExecutorNavigationContract = (
   const l1 = guide.slice(l1Start, l1End + l1Finish.length)
   const links = [...l1.matchAll(/\]\(([^)]+)\)/g)].map(([, target]) => target)
   const expectedTargets = l2Routes.map(([, path]) => path)
-  const activityTargets = links.filter((target) => target.startsWith('executor/'))
+  const routeRows = [
+    ...l1.matchAll(/^\s*-\s*([^:\n]+):\s*\[([^\]]+)\]\(([^)]+)\)\.?\s*$/gm),
+  ]
+  const routeTargetsByActivity = new Map<string, string>()
+  let routeContextsAreValid = routeRows.length === l2Routes.length
+  for (const [, cues, , target] of routeRows) {
+    const cueParts = cues.split(',').map((cue) => cue.trim())
+    const activities = l2Routes.filter(([, , , identityCues]) =>
+      identityCues.length === cueParts.length && identityCues.every((cue) => cueParts.includes(cue)),
+    )
+    const activity = activities[0]?.[0]
+    if (activities.length !== 1 || activity === undefined) {
+      routeContextsAreValid = false
+      continue
+    }
+
+    if (routeTargetsByActivity.has(activity)) routeContextsAreValid = false
+    routeTargetsByActivity.set(activity, target)
+  }
+  const activityMappingsAreValid = routeContextsAreValid &&
+    links.filter((target) => target.startsWith('executor/')).length === routeRows.length &&
+    routeTargetsByActivity.size === l2Routes.length &&
+    l2Routes.every(([activity, path]) => routeTargetsByActivity.get(activity) === path)
   const proceduresAreValid = l2Routes.every(([name, path, heading]) => {
     const procedure = procedureOverrides.get(path) ?? read(`docs/engineering/${path}`)
     const startMarker = `<!-- BEGIN:executor-guide:L2:${name} -->`
@@ -99,7 +130,7 @@ const hasExecutorNavigationContract = (
     secondEntryTargets.length === 1 && secondEntryTargets[0] === canonicalL1Target &&
     l1Targets(agents).length === 2 &&
     localMarkdownTargetExists('AGENTS.md', canonicalL1Target, guide) &&
-    JSON.stringify(activityTargets) === JSON.stringify(expectedTargets) &&
+    activityMappingsAreValid &&
     expectedTargets.every((target) => localMarkdownTargetExists('docs/engineering/executor-guide.md', target))
 }
 
@@ -158,8 +189,27 @@ const validateProfile = (source: string, host: Host) => {
   const nextHeading = source.indexOf('\n## ', start)
   const section = source.slice(start, nextHeading < 0 ? source.length : nextHeading)
   const lines = section.split(/\r?\n/)
-  const firstTableLine = lines.findIndex((line) => line.includes('|'))
-  const lastTableLine = lines.reduce(
+  let activeFence: { character: string; length: number } | null = null
+  const renderedLines = lines.filter((line) => {
+    const openingFence = line.match(/^ {0,3}(`{3,}|~{3,})/)
+    const openingDelimiter = openingFence?.[1]
+    if (activeFence) {
+      const closingFence = line.match(/^ {0,3}(`+|~+)[ \t]*$/)
+      const closingDelimiter = closingFence?.[1]
+      if (
+        closingDelimiter && closingDelimiter[0] === activeFence.character &&
+        closingDelimiter.length >= activeFence.length
+      ) activeFence = null
+      return false
+    }
+    if (openingDelimiter) {
+      activeFence = { character: openingDelimiter[0], length: openingDelimiter.length }
+      return false
+    }
+    return true
+  })
+  const firstTableLine = renderedLines.findIndex((line) => line.includes('|'))
+  const lastTableLine = renderedLines.reduce(
     (last, line, index) => line.includes('|') ? index : last,
     -1,
   )
@@ -175,7 +225,7 @@ const validateProfile = (source: string, host: Host) => {
     throw new Error(`${host} profile table is missing`)
   }
 
-  const tableLines = lines.slice(firstTableLine, lastTableLine + 1)
+  const tableLines = renderedLines.slice(firstTableLine, lastTableLine + 1)
   if (tableLines.some((line) => !line.trim().startsWith('|') || !line.trim().endsWith('|'))) {
     throw new Error(`${host} profile table contains a malformed row`)
   }
@@ -359,6 +409,28 @@ describe('project model sheet contract', () => {
       (_link: string, label: string, target: string) =>
         `[${label}](${target === 'executor/admission.md' ? 'executor/review.md' : 'executor/admission.md'})`,
     )
+    const routeContextRows = [
+      ...guide.matchAll(/^\s*-\s*([^:\n]+):\s*\[([^\]]+)\]\((executor\/(?:admission|review)\.md)\)\.?\s*$/gm),
+    ]
+    const admissionRoute = routeContextRows.find((route) => route[3] === 'executor/admission.md')
+    const reviewRoute = routeContextRows.find((route) => route[3] === 'executor/review.md')
+    const swappedActivityContexts = (() => {
+      const admissionCue = admissionRoute?.[1]
+      const admissionLabel = admissionRoute?.[2]
+      const admissionTarget = admissionRoute?.[3]
+      const reviewCue = reviewRoute?.[1]
+      const reviewLabel = reviewRoute?.[2]
+      const reviewTarget = reviewRoute?.[3]
+
+      if (
+        !admissionRoute || !reviewRoute || !admissionCue || !admissionLabel || !admissionTarget ||
+        !reviewCue || !reviewLabel || !reviewTarget
+      ) return guide
+
+      return guide
+        .replace(admissionRoute[0], `- ${reviewCue}: [${admissionLabel}](${admissionTarget}).`)
+        .replace(reviewRoute[0], `- ${admissionCue}: [${reviewLabel}](${reviewTarget}).`)
+    })()
     const rewordedRouteLabels = guide.replace(
       /\[[^\]]+\]\((executor\/[^)]+)\)/g,
       (_link: string, target: string) => `[Relevant procedure](${target})`,
@@ -389,6 +461,8 @@ describe('project model sheet contract', () => {
     expect(hasExecutorNavigationContract(agents, brokenRoute)).toBe(false)
     expect(swappedRoutes).not.toBe(guide)
     expect(hasExecutorNavigationContract(agents, swappedRoutes)).toBe(false)
+    expect(swappedActivityContexts).not.toBe(guide)
+    expect(hasExecutorNavigationContract(agents, swappedActivityContexts)).toBe(false)
     expect(rewordedRouteLabels).not.toBe(guide)
     expect(hasExecutorNavigationContract(agents, rewordedRouteLabels)).toBe(true)
     expect(
@@ -518,19 +592,32 @@ describe('project model sheet contract', () => {
 
   it('rejects malformed Host profiles before they can guide a dispatch', () => {
     const sheet = read('.agents/pstack-models.md')
-    const codexWriter = '| `feature, refactoring` | `gpt-6-luna` | `high` |'
-    const cursorWriter = '| `feature, refactoring` | `composer-2.5` | `session` |'
+    const codexWriter =
+      '| `feature, refactoring` | `gpt-6-luna` | `high` | One native Child Writer for an admitted scope. |'
+    const cursorWriter =
+      '| `feature, refactoring` | `composer-2.5` | `session` | One native Child Writer for an admitted scope. |'
+    const cursorTableHeader = '| PStack role | Preferred model candidate | Preferred effort | Use |'
+    const cursorTableStart = sheet.indexOf(cursorTableHeader)
+    const cursorTableEnd = sheet.indexOf('\n\n', cursorTableStart)
+
+    if (cursorTableStart < 0 || cursorTableEnd <= cursorTableStart) {
+      throw new Error('Cursor profile table fixture is unavailable')
+    }
+
+    const cursorTable = sheet.slice(cursorTableStart, cursorTableEnd)
+    const fencedCursorTable = sheet.replace(cursorTable, `\`\`\`markdown\n${cursorTable}\n\`\`\``)
     const malformed = [
       sheet.replace('## Codex preferences', '## Codex preferences\n\n## Codex preferences'),
       sheet.replace(cursorWriter, ''),
-      sheet.replace(codexWriter, '| `feature, refactoring` | `gpt-6-luna` | `impossible` |'),
-      sheet.replace(codexWriter, '| `feature, refactoring` | `auto` | `medium` |'),
-      sheet.replace(codexWriter, '| `feature, refactoring` | `gpt-6-luna` | `high` |\n' + codexWriter),
+      sheet.replace(codexWriter, codexWriter.replace('`high`', '`impossible`')),
+      sheet.replace(codexWriter, codexWriter.replace('`gpt-6-luna`', '`auto`')),
+      sheet.replace(codexWriter, `${codexWriter}\n${codexWriter}`),
       sheet.replace(
         codexWriter,
         `${codexWriter}\n| feature, refactoring | gpt-6-luna | high | Duplicate without optional backticks. |`,
       ),
       sheet.replace(codexWriter, `${codexWriter}\n| unexpected | malformed | extra |`),
+      sheet.replace(codexWriter, '| `feature, refactoring` | `gpt-6-luna` | `high` |'),
       sheet.replace(
         '| PStack role | Preferred model | Preferred effort | Use |',
         '| PStack role | Preferred model | Preferred effort |',
@@ -539,11 +626,13 @@ describe('project model sheet contract', () => {
         '| PStack role | Preferred model | Preferred effort | Use |',
         '| PStack role | Preferred model | Preferred effort | Use | Extra |',
       ),
+      sheet.replace(cursorTableHeader, '| PStack role | Preferred model | Preferred effort | Use |'),
       sheet.replace(
         '| PStack role | Preferred model candidate | Preferred effort | Use |',
         '| PStack role | Preferred model | Preferred effort | Use |',
       ),
-      sheet.replace(codexWriter, '| `feature, refactoring` | `not a model` | `high` |'),
+      sheet.replace(codexWriter, codexWriter.replace('`gpt-6-luna`', '`not a model`')),
+      fencedCursorTable,
       sheet.replace('| Active Source Writers | 1 |', '| Active Source Writers | 2 |'),
     ]
 
