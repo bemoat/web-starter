@@ -36,8 +36,26 @@ const stringList = (value: unknown): string[] | undefined =>
     ? value
     : undefined
 
+const isSafeRunShell = (shell: unknown) =>
+  shell === undefined || shell === 'bash' || shell === 'bash --noprofile --norc -e -o pipefail {0}'
+
+const isSafeWorkingDirectory = (workingDirectory: unknown) =>
+  workingDirectory === undefined || workingDirectory === '.'
+
+const hasSafeRunDefaults = (scope: Record<string, unknown>) => {
+  if (!('defaults' in scope)) return true
+  if (!isRecord(scope.defaults)) return false
+  const defaults = scope.defaults
+  if (!('run' in defaults)) return true
+  if (!isRecord(defaults.run)) return false
+
+  return isSafeRunShell(defaults.run.shell) &&
+    isSafeWorkingDirectory(defaults.run['working-directory'])
+}
+
 const validateCiExecutionGraph = (source: string) => {
   const workflow = parseWorkflow(source)
+  if (!hasSafeRunDefaults(workflow)) return false
   const triggers = workflow.on
   if (!isRecord(triggers)) return false
   for (const triggerName of ['pull_request', 'push']) {
@@ -61,7 +79,8 @@ const validateCiExecutionGraph = (source: string) => {
   if (
     ('if' in job && job.if !== true) ||
     ('continue-on-error' in job && job['continue-on-error'] !== false) ||
-    'needs' in job
+    'needs' in job ||
+    !hasSafeRunDefaults(job)
   ) return false
   const runners = job['runs-on']
   const hasRunner =
@@ -83,9 +102,12 @@ const validateCiExecutionGraph = (source: string) => {
   if (!Array.isArray(steps) || !steps.every(isRecord)) return false
   const executionSteps = steps.filter(isRecord)
   if (executionSteps.some((step) => 'uses' in step && 'run' in step)) return false
+  const hasSafeStepRunContext = (step: Record<string, unknown>) =>
+    isSafeRunShell(step.shell) && isSafeWorkingDirectory(step['working-directory'])
   const isReachable = (step: Record<string, unknown>) =>
     (!('if' in step) || step.if === true) &&
-    (!('continue-on-error' in step) || step['continue-on-error'] === false)
+    (!('continue-on-error' in step) || step['continue-on-error'] === false) &&
+    (!('run' in step) || hasSafeStepRunContext(step))
   const script = (step: Record<string, unknown>) =>
     typeof step.run === 'string' ? step.run.trim() : undefined
   const commandLines = (step: Record<string, unknown>) =>
@@ -235,6 +257,20 @@ describe('Git Flow delivery admission', () => {
       '        run: pnpm exec opennextjs-cloudflare build --env=dev\n      - name: Verify worker artifact\n        run: test -s .open-next/worker.js',
     )
     expect(validateCiExecutionGraph(separateArtifactStep)).toBe(true)
+    const explicitSafeRunDefaults = workflow
+      .replace(
+        'name: CI\n',
+        'name: CI\ndefaults:\n  run:\n    shell: bash\n    working-directory: .\n',
+      )
+      .replace(
+        '  check:\n    runs-on:',
+        '  check:\n    defaults:\n      run:\n        shell: bash\n        working-directory: .\n    runs-on:',
+      )
+      .replace(
+        '      - name: Install dependencies\n',
+        '      - name: Install dependencies\n        shell: bash\n        working-directory: .\n',
+      )
+    expect(validateCiExecutionGraph(explicitSafeRunDefaults)).toBe(true)
 
     const negativeGraphs = [
       workflow.replace('      - dev\n  push:', '  push:'),
@@ -255,6 +291,30 @@ describe('Git Flow delivery admission', () => {
       workflow.replace(
         '  push:\n',
         '  push:\n    paths-ignore:\n      - tests/**\n',
+      ),
+      workflow.replace(
+        'name: CI\n',
+        'name: CI\ndefaults:\n  run:\n    shell: echo {0}\n',
+      ),
+      workflow.replace(
+        '  check:\n    runs-on:',
+        '  check:\n    defaults:\n      run:\n        shell: echo {0}\n    runs-on:',
+      ),
+      workflow.replace(
+        '      - name: Install dependencies\n',
+        '      - name: Install dependencies\n        shell: echo {0}\n',
+      ),
+      workflow.replace(
+        'name: CI\n',
+        'name: CI\ndefaults:\n  run:\n    working-directory: packages/app\n',
+      ),
+      workflow.replace(
+        '  check:\n    runs-on:',
+        '  check:\n    defaults:\n      run:\n        working-directory: packages/app\n    runs-on:',
+      ),
+      workflow.replace(
+        '      - name: Install dependencies\n',
+        '      - name: Install dependencies\n        working-directory: packages/app\n',
       ),
       workflow.replace('  check:\n    runs-on:', '  check:\n    needs: [prepare]\n    runs-on:'),
       workflow.replace('    runs-on: ubuntu-latest\n', ''),
