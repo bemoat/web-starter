@@ -87,6 +87,7 @@ const hasExecutorNavigationContract = (
       return ''
     }
     if (!insideHtmlComment) {
+      if (/^(?: {4,}|\t)/.test(line)) return ''
       const openingFence = line.match(/^ {0,3}(`{3,}|~{3,})/)
       const openingDelimiter = openingFence?.[1]
       if (openingDelimiter) {
@@ -250,6 +251,7 @@ const validateProfile = (source: string, host: Host) => {
       return ''
     }
     if (!insideHtmlComment) {
+      if (/^(?: {4,}|\t)/.test(line)) return ''
       const openingFence = line.match(/^ {0,3}(`{3,}|~{3,})/)
       const openingDelimiter = openingFence?.[1]
       if (openingDelimiter) {
@@ -509,6 +511,10 @@ describe('project model sheet contract', () => {
       `\`\`\`markdown\n${routeBulletBlock}\n\`\`\``,
     )
     const commentedRoutes = guide.replace(routeBulletBlock, `<!--\n${routeBulletBlock}\n-->`)
+    const indentedRoutes = guide.replace(
+      routeBulletBlock,
+      `\n${routeBulletLines.map((line) => `    ${line}`).join('\n')}`,
+    )
     const routeContextRows = [
       ...guide.matchAll(/^\s*-\s*([^:\n]+):\s*\[([^\]]+)\]\((executor\/(?:admission|review)\.md)\)\.?\s*$/gm),
     ]
@@ -565,6 +571,8 @@ describe('project model sheet contract', () => {
     expect(hasExecutorNavigationContract(agents, fencedRoutes)).toBe(false)
     expect(commentedRoutes).not.toBe(guide)
     expect(hasExecutorNavigationContract(agents, commentedRoutes)).toBe(false)
+    expect(indentedRoutes).not.toBe(guide)
+    expect(hasExecutorNavigationContract(agents, indentedRoutes)).toBe(false)
     expect(swappedActivityContexts).not.toBe(guide)
     expect(hasExecutorNavigationContract(agents, swappedActivityContexts)).toBe(false)
     expect(rewordedRouteLabels).not.toBe(guide)
@@ -711,6 +719,10 @@ describe('project model sheet contract', () => {
     const cursorTable = sheet.slice(cursorTableStart, cursorTableEnd)
     const fencedCursorTable = sheet.replace(cursorTable, `\`\`\`markdown\n${cursorTable}\n\`\`\``)
     const commentedCursorTable = sheet.replace(cursorTable, `<!--\n${cursorTable}\n-->`)
+    const indentedCursorTable = sheet.replace(
+      cursorTable,
+      cursorTable.split('\n').map((line) => `    ${line}`).join('\n'),
+    )
     const nonadjacentCursorSeparator = sheet.replace(
       `${cursorTableHeader}\n| --- | --- | --- | --- |`,
       `${cursorTableHeader}\n\`\`\`markdown\nhidden table gap\n\`\`\`\n| --- | --- | --- | --- |`,
@@ -743,6 +755,7 @@ describe('project model sheet contract', () => {
       sheet.replace(codexWriter, codexWriter.replace('`gpt-6-luna`', '`not a model`')),
       fencedCursorTable,
       commentedCursorTable,
+      indentedCursorTable,
       nonadjacentCursorSeparator,
       sheet.replace('| Active Source Writers | 1 |', '| Active Source Writers | 2 |'),
     ]
