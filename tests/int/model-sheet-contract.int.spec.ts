@@ -163,7 +163,12 @@ const validateProfile = (source: string, host: Host) => {
     (last, line, index) => line.includes('|') ? index : last,
     -1,
   )
-  const expectedColumns = ['PStack role', 'Preferred model', 'Preferred effort', 'Use']
+  const expectedColumns = [
+    'PStack role',
+    host === 'Codex' ? 'Preferred model' : 'Preferred model candidate',
+    'Preferred effort',
+    'Use',
+  ]
   const expectedSeparator = /^:?-{3,}:?$/
 
   if (firstTableLine < 0 || lastTableLine < firstTableLine) {
@@ -533,6 +538,10 @@ describe('project model sheet contract', () => {
       sheet.replace(
         '| PStack role | Preferred model | Preferred effort | Use |',
         '| PStack role | Preferred model | Preferred effort | Use | Extra |',
+      ),
+      sheet.replace(
+        '| PStack role | Preferred model candidate | Preferred effort | Use |',
+        '| PStack role | Preferred model | Preferred effort | Use |',
       ),
       sheet.replace(codexWriter, '| `feature, refactoring` | `not a model` | `high` |'),
       sheet.replace('| Active Source Writers | 1 |', '| Active Source Writers | 2 |'),
