@@ -18,7 +18,7 @@ import { assertGitFlowAdmission } from '../../.agents/skills/git-delivery/script
 
 const skillPath = resolve('.agents/skills/git-delivery/SKILL.md')
 const workflowPath = resolve('.github/workflows/ci.yml')
-const executorGuidePath = resolve('docs/engineering/executor-guide.md')
+const deliveryPath = resolve('docs/engineering/executor/delivery.md')
 
 const nativeGitFlowPath = process.env.GIT_FLOW_BIN?.trim()
 const nativeGitFlowVersion = nativeGitFlowPath
@@ -88,13 +88,15 @@ const createFixture = (initializeGitFlow: boolean) => {
 const hasPinnedNativeGitFlow = nativeGitFlowVersion.trim() === '2.1.0 (git-flow-next)'
 
 const rootCliProvenanceRequirements = [
-  'The Root selects only a known or approved absolute `git-flow-next` candidate, without broad filesystem traversal',
-  'verifies its canonical realpath, regular non-symlink file identity, executable access',
-  'literal `<absolute path> version` output exactly `2.1.0 (git-flow-next)`',
-  'The Root admission receipt records `CLI_PATH_VERIFIED`, the actual literal path, and the exact version output',
-  'Record `CLI_PATH_VERIFIED` or `CLI_PATH_NOT_VERIFIED`',
-  'pass the literal verified path to the Writer',
-  "Never assume a Child inherits the Root's process environment",
+  'Root selects a known/approved absolute Git Flow candidate without broad traversal',
+  'canonical realpath, regular non-symlink identity, executable access',
+  'exact `<absolute path> version` output `2.1.0 (git-flow-next)`',
+  'The Root admission receipt records `CLI_PATH_VERIFIED`, the literal path, and exact version output',
+  'on failure, record `CLI_PATH_NOT_VERIFIED`',
+  'Root passes the literal path to the Writer',
+  'Writer independently verifies the same path/version before Stage B PASS',
+  'binds it as `GIT_FLOW_BIN` in its scoped shell',
+  'Wrong/missing version, alias, or PATH-only lookup blocks mutation',
 ]
 
 const writerCliHandoffRequirements = [
@@ -107,6 +109,16 @@ const writerCliHandoffRequirements = [
 
 const missingRequirements = (source: string, requirements: string[]) =>
   requirements.filter((requirement) => !source.includes(requirement))
+
+const appearsInOrder = (source: string, requirements: string[]) => {
+  let previous = -1
+  for (const requirement of requirements) {
+    const position = source.indexOf(requirement, previous + 1)
+    if (position < 0) return false
+    previous = position
+  }
+  return true
+}
 
 describe('Git Flow delivery admission', () => {
   it('keeps the required check on both protected branch paths', () => {
@@ -132,21 +144,21 @@ describe('Git Flow delivery admission', () => {
   })
 
   it('requires absolute verified CLI provenance from Root through guarded commands', () => {
-    const guide = readFileSync(executorGuidePath, 'utf8')
+    const delivery = readFileSync(deliveryPath, 'utf8')
     const skill = readFileSync(skillPath, 'utf8')
     const without = (source: string, required: string, replacement: string) =>
       source.replaceAll(required, replacement)
 
-    expect(missingRequirements(guide, rootCliProvenanceRequirements)).toEqual([])
+    expect(missingRequirements(delivery, rootCliProvenanceRequirements)).toEqual([])
     expect(missingRequirements(skill, writerCliHandoffRequirements)).toEqual([])
 
     const negativeFixtures: Array<[string, string[]]> = [
       [
-        without(guide, 'without broad filesystem traversal', 'using broad filesystem traversal'),
+        without(delivery, 'without broad traversal', 'with broad traversal'),
         rootCliProvenanceRequirements,
       ],
       [
-        without(guide, 'exactly `2.1.0 (git-flow-next)`', 'a compatible version'),
+        without(delivery, 'exact `<absolute path> version` output `2.1.0 (git-flow-next)`', 'a compatible version'),
         rootCliProvenanceRequirements,
       ],
       [
@@ -164,6 +176,51 @@ describe('Git Flow delivery admission', () => {
     for (const [fixture, requirements] of negativeFixtures) {
       expect(missingRequirements(fixture, requirements).length).toBeGreaterThan(0)
     }
+  })
+
+  it('separates initial publish from PR creation and later non-force pushes', () => {
+    const delivery = readFileSync(deliveryPath, 'utf8')
+    const initialPublishRequirements = [
+      'On an unpublished authorized feature, run the matching publish guard, then one pinned `git-flow feature publish`.',
+      'This first publish creates the remote topic ref.',
+      'Read back the remote branch, correct `origin` upstream, and pushed immutable H before creating the actual PR',
+      'Read back PR number, base, H, required check, and review state after PR creation',
+      'Never invoke Git Flow publish again on this already-published branch.',
+    ]
+    const laterPushRequirements = [
+      'For later same-Writer in-scope corrections',
+      'run the matching publish guard, then use an ordinary non-force push to the verified origin upstream',
+      'Then read back the existing PR, current H/base, required check, and review.',
+      'Any new H invalidates old-H CI, Reviewer, receipt, and current-base evidence',
+    ]
+    expect(missingRequirements(delivery, initialPublishRequirements)).toEqual([])
+    expect(missingRequirements(delivery, laterPushRequirements)).toEqual([])
+    expect(appearsInOrder(delivery, initialPublishRequirements)).toBe(true)
+    expect(appearsInOrder(delivery, laterPushRequirements)).toBe(true)
+
+    const initialPublish = initialPublishRequirements[0]
+    const laterPush = laterPushRequirements[1]
+    const invalidFixtures = [
+      delivery.replace(initialPublish, initialPublish.replace('one pinned', 'two pinned')),
+      delivery.replace(laterPush, laterPush.replace('ordinary non-force', 'force')),
+      delivery.replace('Never invoke Git Flow publish again on this already-published branch.', ''),
+      delivery.replace('before creating the actual PR', 'after PR creation'),
+      delivery.replace('Any new H invalidates old-H CI', 'Any new H preserves old-H CI'),
+      delivery.replace(laterPush, laterPush.replace('run the matching publish guard, then ', '')),
+    ]
+    expect(invalidFixtures).toHaveLength(6)
+    for (const fixture of invalidFixtures) {
+      expect(
+        missingRequirements(fixture, [...initialPublishRequirements, ...laterPushRequirements]).length,
+      ).toBeGreaterThan(0)
+    }
+
+    const firstReadback = initialPublishRequirements[3]
+    const outOfOrder = delivery
+      .replace(initialPublish, '__INITIAL_PUBLISH__')
+      .replace(firstReadback, initialPublish)
+      .replace('__INITIAL_PUBLISH__', firstReadback)
+    expect(appearsInOrder(outOfOrder, initialPublishRequirements)).toBe(false)
   })
 
   it('makes native CLI execution or its skip reason visible', () => {

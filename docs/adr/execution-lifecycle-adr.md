@@ -1,12 +1,12 @@
 # ADR — Execution Lifecycle V2: gated Codex candidate review
 
-Status: PROPOSED / NON-OPERATIVE. Date: 2026-11-08. Decision owner: Founder. Source issue: #70.
-Related normative proposal: execution-lifecycle.md. This ADR records WHY and rollout conditions, not the operative procedural HOW. Merging this ADR alone does not activate a mode.
+Status: PROPOSED / NON-OPERATIVE / TASK-GATED CODEX PILOT DESIGN (NOT GENERAL ROLLOUT). Proposal date: 2026-11-08. Decision owner: Founder. Source issue: #70. This ADR records rationale only; any Founder adoption/effects authority must come from an exact current decision and separately approved Work Order. This ADR grants none.
+Related normative lifecycle proposal: [execution-lifecycle.md](../specs/execution-lifecycle.md). This ADR records WHY and rollout conditions, not operative procedural HOW. Merging this ADR alone grants no task or Host authority.
 
 ## Context
 The current PR-first workflow provides exact-final-head CI and independent final-HEAD review, but repeated Writer/Reviewer/CI handoffs can delay bounded correction and create excess ChatGPT coordination. A pre-PR local Reviewer may catch issues earlier, yet positive Host capability, immutable candidate diff, current-base integration and Reviewer independence are not established by policy text or CI alone. #76 already owns AC/DoD/proof/receipt semantics.
 
-## Decision proposed
+## Decision proposed — task-gated Codex pilot
 Prefer a **Codex-native, capability-gated** locally committed Writer <-> distinct Reviewer candidate loop before PR creation, followed by guarded publish, existing automatic PR CI, verified immutable-final-head review/equivalence, current-base integration proof, Founder-only merge and issue-scoped exact-M/release. Preserve a PR-first fallback **only if separately authorized by the exact task Work Order**. The six stages are logical checkpoints with one same-Writer evidence-driven correction loop; no new orchestration engine, hook, worktree, status service or mandatory additional approval.
 
 ## Considered alternatives
@@ -24,7 +24,7 @@ Prefer a **Codex-native, capability-gated** locally committed Writer <-> distinc
 
 ## Adoption / rollback decision points
 1. Phase 1: independent design review -> Dispatcher exact three-path docs-only Work Order -> separate Founder Source grant -> ordinary guarded PR/CI/independent review/Founder merge, **only after #76 local postmerge release PASS**. Result remains PROPOSED/NON-OPERATIVE.
-2. Founder independently decides to adopt V2 lifecycle semantics. Phase 2 requires a distinct exact-path compatible implementation Work Order, checking AGENTS, Executor L1/L2 bounds, Git Delivery literals/guard, Dispatcher handoff, Cursor final-HEAD policy and existing contract tests. Do not assume the historic five-path estimate is authorized.
+2. Founder V2 adoption requires a separately approved exact-path Phase-2 Source delivery that preserves WHAT/WHY/HOW ownership: Spec in `docs/specs/`, ADR in `docs/adr/`, bounded safety/routing in Executor L1, and six triggered activity procedures under `docs/engineering/executor/`. Before each real pilot, verify AGENTS/Root safety, Executor limits, Git Delivery guard, Reviewer, Dispatcher handoff, Cursor final-HEAD policy, and existing contract tests. The historic five-path estimate grants no additional Source scope; only a separate Founder-approved real Native pilot establishes operational proof.
 3. Only a safe, separately approved Codex real-native pilot with B/G/H local Reviewer visibility, actual correction/equivalence, PR automatic CI, base-drift refusal, full adopted AC receipt, negative Host/WIP refusal and applicable exact-M/postmerge readbacks can establish operational acceptance. Otherwise mark NOT_VERIFIED.
 4. On unavailable/unsafe local mode, fail closed; an explicitly authorized PR-first fallback may be used without claiming PRE_PR_REVIEW_PASS. Rollback/change of the operative policy requires its own Founder-controlled compatibility/revert decision; a Markdown re-label is not a policy rollback.
 

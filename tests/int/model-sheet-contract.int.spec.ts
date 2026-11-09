@@ -49,6 +49,8 @@ type Host = keyof typeof expectedProfiles
 
 const modelIdPattern = /^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*$/
 const effortPattern = /^(low|medium|high|xhigh|max|session)$/
+const recursiveL2PreloadPattern =
+  /\b(?:load|read|preload)\b[^.!?\n]{0,100}\b(?:all|every|each|six)\b[^.!?\n]{0,50}\bL2\b/i
 
 const validateProfile = (source: string, host: Host) => {
   const heading = `## ${host} preferences`
@@ -200,44 +202,93 @@ describe('project model sheet contract', () => {
       expect(l1).not.toContain(detail)
     }
 
-    const l2Sections = [
-      ['host-model', '<!-- BEGIN:executor-guide:L2:host-model -->', '<!-- END:executor-guide:L2:host-model -->'],
-      ['pstack', '<!-- BEGIN:executor-guide:L2:pstack -->', '<!-- END:executor-guide:L2:pstack -->'],
-      ['git-review', '<!-- BEGIN:executor-guide:L2:git-review -->', '<!-- END:executor-guide:L2:git-review -->'],
-      ['command-effects', '<!-- BEGIN:executor-guide:L2:command-effects -->', '<!-- END:executor-guide:L2:command-effects -->'],
-      ['platform-triggers', '<!-- BEGIN:executor-guide:L2:platform-triggers -->', '<!-- END:executor-guide:L2:platform-triggers -->'],
-      ['stop-recovery', '<!-- BEGIN:executor-guide:L2:stop-recovery -->', '<!-- END:executor-guide:L2:stop-recovery -->'],
-    ]
-    expect(new Set(l2Sections.map(([name]) => name)).size).toBe(l2Sections.length)
+    const l2Files = [
+      ['admission', 'docs/engineering/executor/admission.md'],
+      ['implementation', 'docs/engineering/executor/implementation.md'],
+      ['review', 'docs/engineering/executor/review.md'],
+      ['delivery', 'docs/engineering/executor/delivery.md'],
+      ['checkout-release', 'docs/engineering/executor/checkout-release.md'],
+      ['recovery', 'docs/engineering/executor/recovery.md'],
+    ] as const
+    expect(new Set(l2Files.map(([name]) => name)).size).toBe(6)
 
-    let previousSectionEnd = l1End + l1EndMarker.length
-    for (const [name, startMarker, endMarker] of l2Sections) {
-      expect(guide.split(startMarker), `${name} start marker must be unique`).toHaveLength(2)
-      expect(guide.split(endMarker), `${name} end marker must be unique`).toHaveLength(2)
-      const start = guide.indexOf(startMarker)
-      const end = guide.indexOf(endMarker)
-      expect(start, `${name} must follow the previous section`).toBeGreaterThan(previousSectionEnd)
-      expect(end, `${name} end must follow its start`).toBeGreaterThan(start)
-      expect(end - start + endMarker.length, `${name} must remain bounded`).toBeLessThanOrEqual(7_000)
-      previousSectionEnd = end + endMarker.length
+    for (const [name, path] of l2Files) {
+      const procedure = read(path)
+      const startMarker = `<!-- BEGIN:executor-guide:L2:${name} -->`
+      const endMarker = `<!-- END:executor-guide:L2:${name} -->`
+      const start = procedure.indexOf(startMarker)
+      const end = procedure.indexOf(endMarker)
+      const markers = [...procedure.matchAll(/<!-- (BEGIN|END):executor-guide:L2:([^ ]+) -->/g)].map(
+        ([, edge, activity]) => [edge, activity],
+      )
+
+      expect(procedure.split(startMarker), `${name} start marker must be unique`).toHaveLength(2)
+      expect(procedure.split(endMarker), `${name} end marker must be unique`).toHaveLength(2)
+      expect(markers, `${name} must contain only its own ordered marker pair`).toEqual([
+        ['BEGIN', name],
+        ['END', name],
+      ])
+      expect(start, `${name} start marker must exist`).toBeGreaterThanOrEqual(0)
+      expect(end, `${name} end marker must follow its start`).toBeGreaterThan(start)
+      expect(procedure.length, `${name} must fit its per-file character limit`).toBeLessThanOrEqual(7_000)
+      expect(end + endMarker.length, `${name} must remain bounded`).toBeLessThanOrEqual(7_000)
+      expect(recursiveL2PreloadPattern.test(procedure), `${name} must not preload all L2 procedures`).toBe(false)
     }
 
-    for (const [trigger, target] of [
-      ['Host or model diagnostics', '[L2 Host and model](#l2-host-and-model)'],
-      ['PStack admission', '[L2 PStack](#l2-pstack)'],
-      ['Git delivery or final-head review', '[L2 Git and review](#l2-git-and-review)'],
-      ['A local command, test, build, or Typegen operation', '[L2 Command effects](#l2-command-effects)'],
-      [
-        'Cloudflare, D1, R2, Payload, Wrangler, Next.js, or production work',
-        '[L2 Platform triggers](#l2-platform-triggers)',
-      ],
-      ['A STOP or recovery decision', '[L2 Stop and recovery](#l2-stop-and-recovery)'],
+    for (const marker of [
+      'host-model',
+      'pstack',
+      'git-review',
+      'command-effects',
+      'platform-triggers',
+      'stop-recovery',
     ]) {
-      expect(l1).toContain(trigger)
-      expect(l1).toContain(target)
+      expect(guide).not.toContain(`<!-- BEGIN:executor-guide:L2:${marker} -->`)
+      expect(guide).not.toContain(`<!-- END:executor-guide:L2:${marker} -->`)
     }
+    expect(guide).not.toContain('executor-guide:L2:')
+
+    const directRoutes = [
+      '- Host/model, checkout/WIP, owner, PStack: [Admission](executor/admission.md).',
+      '- Writer, source, commands, platform: [Implementation](executor/implementation.md).',
+      '- Pre-PR/final-HEAD Reviewer: [Review](executor/review.md).',
+      '- Git Flow, PR/CI, current-base: [Delivery](executor/delivery.md).',
+      '- Authorized postmerge FF/no-op: [Checkout release](executor/checkout-release.md).',
+      '- STOP, reentry, grants: [Recovery](executor/recovery.md).',
+    ] as const
+    expect(directRoutes).toHaveLength(6)
+    for (const route of directRoutes) expect(l1).toContain(route)
+    expect(l1).toContain('- V2 mode/phase: [Spec](../specs/execution-lifecycle.md); design: [ADR](../adr/execution-lifecycle-adr.md).')
+    const targets = [...l1.matchAll(/\]\((executor\/[a-z-]+\.md)\)/g)].map(([, target]) => target)
+    const expectedTargets = l2Files.map(([, path]) => path.replace('docs/engineering/', ''))
+    const hasExactDirectRoutes = (source: string) => {
+      const actual = [...source.matchAll(/\]\((executor\/[a-z-]+\.md)\)/g)].map(([, target]) => target)
+
+      return actual.length === 6 && new Set(actual).size === 6 &&
+        expectedTargets.every((target) => actual.includes(target))
+    }
+    expect(targets).toHaveLength(6)
+    expect(new Set(targets).size).toBe(6)
+    expect(hasExactDirectRoutes(l1)).toBe(true)
+    const firstRoute = directRoutes[0]
+    const wrongRoute = firstRoute.replace('executor/admission.md', 'executor/unknown.md')
+    const invalidRouteFixtures = [
+      l1.replace(firstRoute, wrongRoute),
+      l1.replace(`${firstRoute}\n`, ''),
+      l1.replace(`${firstRoute}\n`, `${firstRoute}\n${firstRoute}\n`),
+    ]
+    for (const fixture of invalidRouteFixtures) expect(hasExactDirectRoutes(fixture)).toBe(false)
+    expect(l1).not.toContain('<!-- BEGIN:executor-guide:L2:')
+    expect(recursiveL2PreloadPattern.test(l1)).toBe(false)
+    const recursivePreloadFixture = l1.replace(
+      '### Read task-triggered guidance only',
+      'Before every task, preload all six Executor L2 files.\n\n### Read task-triggered guidance only',
+    )
+    expect(recursiveL2PreloadPattern.test(recursivePreloadFixture)).toBe(true)
     expect(l1).toContain('Load an existing L3 Skill or framework guide only when the task reaches its trigger')
-    expect(guide).toContain('L3 Skills and framework guides load only on a real task trigger')
+    expect(read('docs/engineering/executor/implementation.md')).toContain(
+      'L3 Skills and framework guides load only on a real task trigger',
+    )
   })
 
   it('keeps Root safety, role routing, pinned PStack, and Reviewer invariants', () => {
@@ -255,21 +306,77 @@ describe('project model sheet contract', () => {
     expect(agents).toContain('Never read, hash, log, move, or modify `.env`.')
     expect(agents).toContain('D1 database and its WAL and SHM files closed and unchanged')
     expect(sheet).toContain('356c6e0f978df729eb16f227d795f34d221c5aad')
-    expect(guide).toContain('PSTACK_SOURCE_MODE=FILE_DIRECT_PINNED_LOCAL')
-    expect(guide).toContain('HOST_ENFORCEMENT=workspace-write/NOT_ENFORCED')
-    expect(guide).toContain('distinct native Reviewer Child')
+    expect(read('docs/engineering/executor/admission.md')).toContain('PSTACK_SOURCE_MODE=FILE_DIRECT_PINNED_LOCAL')
+    const review = read('docs/engineering/executor/review.md')
+    expect(review).toContain('HOST_ENFORCEMENT=workspace-write/NOT_ENFORCED')
+    expect(review).toContain('A Reviewer is a distinct native Child, never the Writer.')
+  })
+
+  it('routes the canonical Reviewer Acceptance contract only from final-HEAD review', () => {
+    const acceptance = read('docs/engineering/reviewer-acceptance.md')
+    const review = read('docs/engineering/executor/review.md')
+    const legacyTrigger =
+      'Load this document only when the L2 Git and review route admits an independent final-head Reviewer for an authorized Source task.'
+    const currentTrigger =
+      'Load this document only when `docs/engineering/executor/review.md` admits an independent final-head Reviewer for an authorized Source task.'
+    const acceptanceLink = '[Reviewer acceptance contract](../reviewer-acceptance.md)'
+    const candidateStart = review.indexOf('### Optional committed-candidate route')
+    const finalHeadStart = review.indexOf('### Independent immutable final-HEAD route')
+    const candidateRoute = review.slice(candidateStart, finalHeadStart)
+    const finalHeadRoute = review.slice(finalHeadStart)
+    const hasCanonicalFinalHeadRoute = (acceptanceSource: string, reviewSource: string) => {
+      const candidate = reviewSource.slice(
+        reviewSource.indexOf('### Optional committed-candidate route'),
+        reviewSource.indexOf('### Independent immutable final-HEAD route'),
+      )
+      const final = reviewSource.slice(reviewSource.indexOf('### Independent immutable final-HEAD route'))
+
+      return (
+        acceptanceSource.split(currentTrigger).length === 2 &&
+        !acceptanceSource.includes(legacyTrigger) &&
+        !candidate.includes(acceptanceLink) &&
+        final.split(acceptanceLink).length === 2 &&
+        existsSync(resolve('docs/engineering/executor', '../reviewer-acceptance.md'))
+      )
+    }
+
+    expect(candidateStart).toBeGreaterThanOrEqual(0)
+    expect(finalHeadStart).toBeGreaterThan(candidateStart)
+    expect(acceptance.split(currentTrigger)).toHaveLength(2)
+    expect(acceptance).not.toContain(legacyTrigger)
+    expect(candidateRoute).not.toContain(acceptanceLink)
+    expect(finalHeadRoute.split(acceptanceLink)).toHaveLength(2)
+    expect(hasCanonicalFinalHeadRoute(acceptance, review)).toBe(true)
+
+    const invalidFixtures = [
+      [acceptance.replace(currentTrigger, legacyTrigger), review],
+      [acceptance.replace(currentTrigger, ''), review],
+      [acceptance, review.replace(acceptanceLink, '[Reviewer acceptance contract](../../reviewer-acceptance.md)')],
+      [acceptance, review.replace(acceptanceLink, '')],
+      [acceptance, review.replace(acceptanceLink, `${acceptanceLink} ${acceptanceLink}`)],
+      [
+        acceptance,
+        review.replace(
+          '### Optional committed-candidate route\n',
+          `### Optional committed-candidate route\n${acceptanceLink}\n`,
+        ),
+      ],
+    ] as const
+    for (const [acceptanceFixture, reviewFixture] of invalidFixtures) {
+      expect(hasCanonicalFinalHeadRoute(acceptanceFixture, reviewFixture)).toBe(false)
+    }
   })
 
   it('limits Host visualization roots to one conditionally accepted session leaf', () => {
-    const guide = read('docs/engineering/executor-guide.md')
-    const startMarker = '<!-- BEGIN:executor-guide:L2:host-model -->'
-    const endMarker = '<!-- END:executor-guide:L2:host-model -->'
-    const start = guide.indexOf(startMarker)
-    const end = guide.indexOf(endMarker, start)
-    const hostModel = guide.slice(start, end + endMarker.length)
+    const admission = read('docs/engineering/executor/admission.md')
+    const startMarker = '<!-- BEGIN:executor-guide:L2:admission -->'
+    const endMarker = '<!-- END:executor-guide:L2:admission -->'
+    const start = admission.indexOf(startMarker)
+    const end = admission.indexOf(endMarker, start)
+    const hostModel = admission.slice(start, end + endMarker.length)
 
-    expect(guide.split(startMarker)).toHaveLength(2)
-    expect(guide.split(endMarker)).toHaveLength(2)
+    expect(admission.split(startMarker)).toHaveLength(2)
+    expect(admission.split(endMarker)).toHaveLength(2)
     expect(start).toBeGreaterThanOrEqual(0)
     expect(end).toBeGreaterThan(start)
     expect(hostModel.length).toBeLessThanOrEqual(7_000)
