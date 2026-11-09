@@ -2,7 +2,7 @@
 
 ## Trigger and authority
 
-Load this document only when the L2 Git and review route admits an independent final-head Reviewer for an authorized Source task. It defines proof and verdict criteria, not task scope, review permission, or Founder approval. The live Founder-approved Issue, exact Work Order, and any approved amendments own the adopted AC baseline and any prospective debt classifications.
+Load this document only when `docs/engineering/executor/review.md` admits an independent final-head Reviewer for an authorized Source task. It defines proof and verdict criteria, not task scope, review permission, or Founder approval. The live Founder-approved Issue, exact Work Order, and any approved amendments own the adopted AC baseline and any prospective debt classifications.
 
 ## Required independent review
 
