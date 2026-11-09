@@ -74,10 +74,58 @@ const hasExecutorNavigationContract = (
     guide.indexOf(l1Begin, l1Start + l1Begin.length) < 0 &&
     guide.indexOf(l1Finish, l1End + l1Finish.length) < 0
   const l1 = guide.slice(l1Start, l1End + l1Finish.length)
-  const links = [...l1.matchAll(/\]\(([^)]+)\)/g)].map(([, target]) => target)
+  let activeFence: { character: string; length: number } | null = null
+  let insideHtmlComment = false
+  const renderedL1 = l1.split(/\r?\n/).map((line) => {
+    if (activeFence) {
+      const closingFence = line.match(/^ {0,3}(`+|~+)[ \t]*$/)
+      const closingDelimiter = closingFence?.[1]
+      if (
+        closingDelimiter && closingDelimiter[0] === activeFence.character &&
+        closingDelimiter.length >= activeFence.length
+      ) activeFence = null
+      return ''
+    }
+    if (!insideHtmlComment) {
+      const openingFence = line.match(/^ {0,3}(`{3,}|~{3,})/)
+      const openingDelimiter = openingFence?.[1]
+      if (openingDelimiter) {
+        activeFence = { character: openingDelimiter[0], length: openingDelimiter.length }
+        return ''
+      }
+    }
+
+    let visible = ''
+    let offset = 0
+    while (offset < line.length) {
+      if (insideHtmlComment) {
+        const closingComment = line.indexOf('-->', offset)
+        if (closingComment < 0) return visible
+        insideHtmlComment = false
+        visible += ' '
+        offset = closingComment + 3
+        continue
+      }
+
+      const openingComment = line.indexOf('<!--', offset)
+      if (openingComment < 0) {
+        visible += line.slice(offset)
+        break
+      }
+      visible += `${line.slice(offset, openingComment)} `
+      const closingComment = line.indexOf('-->', openingComment + 4)
+      if (closingComment < 0) {
+        insideHtmlComment = true
+        break
+      }
+      offset = closingComment + 3
+    }
+    return visible
+  }).join('\n')
+  const links = [...renderedL1.matchAll(/\]\(([^)]+)\)/g)].map(([, target]) => target)
   const expectedTargets = l2Routes.map(([, path]) => path)
   const routeRows = [
-    ...l1.matchAll(/^\s*-\s*([^:\n]+):\s*\[([^\]]+)\]\(([^)]+)\)\.?\s*$/gm),
+    ...renderedL1.matchAll(/^\s*-\s*([^:\n]+):\s*\[([^\]]+)\]\(([^)]+)\)\.?\s*$/gm),
   ]
   const routeTargetsByActivity = new Map<string, string>()
   let routeContextsAreValid = routeRows.length === l2Routes.length
@@ -190,9 +238,8 @@ const validateProfile = (source: string, host: Host) => {
   const section = source.slice(start, nextHeading < 0 ? source.length : nextHeading)
   const lines = section.split(/\r?\n/)
   let activeFence: { character: string; length: number } | null = null
-  const renderedLines = lines.filter((line) => {
-    const openingFence = line.match(/^ {0,3}(`{3,}|~{3,})/)
-    const openingDelimiter = openingFence?.[1]
+  let insideHtmlComment = false
+  const renderedLines = lines.map((line) => {
     if (activeFence) {
       const closingFence = line.match(/^ {0,3}(`+|~+)[ \t]*$/)
       const closingDelimiter = closingFence?.[1]
@@ -200,19 +247,44 @@ const validateProfile = (source: string, host: Host) => {
         closingDelimiter && closingDelimiter[0] === activeFence.character &&
         closingDelimiter.length >= activeFence.length
       ) activeFence = null
-      return false
+      return ''
     }
-    if (openingDelimiter) {
-      activeFence = { character: openingDelimiter[0], length: openingDelimiter.length }
-      return false
+    if (!insideHtmlComment) {
+      const openingFence = line.match(/^ {0,3}(`{3,}|~{3,})/)
+      const openingDelimiter = openingFence?.[1]
+      if (openingDelimiter) {
+        activeFence = { character: openingDelimiter[0], length: openingDelimiter.length }
+        return ''
+      }
     }
-    return true
+
+    let visible = ''
+    let offset = 0
+    while (offset < line.length) {
+      if (insideHtmlComment) {
+        const closingComment = line.indexOf('-->', offset)
+        if (closingComment < 0) return visible
+        insideHtmlComment = false
+        visible += ' '
+        offset = closingComment + 3
+        continue
+      }
+
+      const openingComment = line.indexOf('<!--', offset)
+      if (openingComment < 0) {
+        visible += line.slice(offset)
+        break
+      }
+      visible += `${line.slice(offset, openingComment)} `
+      const closingComment = line.indexOf('-->', openingComment + 4)
+      if (closingComment < 0) {
+        insideHtmlComment = true
+        break
+      }
+      offset = closingComment + 3
+    }
+    return visible
   })
-  const firstTableLine = renderedLines.findIndex((line) => line.includes('|'))
-  const lastTableLine = renderedLines.reduce(
-    (last, line, index) => line.includes('|') ? index : last,
-    -1,
-  )
   const expectedColumns = [
     'PStack role',
     host === 'Codex' ? 'Preferred model' : 'Preferred model candidate',
@@ -220,25 +292,25 @@ const validateProfile = (source: string, host: Host) => {
     'Use',
   ]
   const expectedSeparator = /^:?-{3,}:?$/
+  const parseTableRow = (line: string) => {
+    const trimmed = line.trim()
+    if (!trimmed.startsWith('|') || !trimmed.endsWith('|')) return null
+    return trimmed.slice(1, -1).split('|').map((value) => {
+      const cell = value.trim()
+      return cell.startsWith('`') && cell.endsWith('`') ? cell.slice(1, -1).trim() : cell
+    })
+  }
+  const headerLines = renderedLines.flatMap((line, index) =>
+    JSON.stringify(parseTableRow(line)) === JSON.stringify(expectedColumns) ? [index] : [],
+  )
 
-  if (firstTableLine < 0 || lastTableLine < firstTableLine) {
+  if (headerLines.length !== 1) {
     throw new Error(`${host} profile table is missing`)
   }
 
-  const tableLines = renderedLines.slice(firstTableLine, lastTableLine + 1)
-  if (tableLines.some((line) => !line.trim().startsWith('|') || !line.trim().endsWith('|'))) {
-    throw new Error(`${host} profile table contains a malformed row`)
-  }
-
-  const tableRows = tableLines.map((line) =>
-    line.trim().slice(1, -1).split('|').map((value) => {
-      const cell = value.trim()
-      return cell.startsWith('`') && cell.endsWith('`') ? cell.slice(1, -1).trim() : cell
-    }),
-  )
-  const header = tableRows[0] ?? []
-  const separator = tableRows[1] ?? []
-  const dataRows = tableRows.slice(2)
+  const headerIndex = headerLines[0]
+  const header = parseTableRow(renderedLines[headerIndex]) ?? []
+  const separator = parseTableRow(renderedLines[headerIndex + 1] ?? '') ?? []
 
   if (
     header.length !== expectedColumns.length ||
@@ -251,6 +323,22 @@ const validateProfile = (source: string, host: Host) => {
     !separator.every((cell) => expectedSeparator.test(cell))
   ) {
     throw new Error(`${host} profile table has an invalid separator`)
+  }
+
+  const dataRows: string[][] = []
+  let tableEnd = headerIndex + 2
+  for (; tableEnd < renderedLines.length; tableEnd += 1) {
+    const line = renderedLines[tableEnd]
+    if (!line.trim() || !line.includes('|')) break
+    const row = parseTableRow(line)
+    if (!row) throw new Error(`${host} profile table contains a malformed row`)
+    dataRows.push(row)
+  }
+  if (
+    renderedLines.slice(0, headerIndex).some((line) => line.includes('|')) ||
+    renderedLines.slice(tableEnd).some((line) => line.includes('|'))
+  ) {
+    throw new Error(`${host} profile contains table rows outside the complete table`)
   }
 
   const expected = expectedProfiles[host]
@@ -409,6 +497,18 @@ describe('project model sheet contract', () => {
       (_link: string, label: string, target: string) =>
         `[${label}](${target === 'executor/admission.md' ? 'executor/review.md' : 'executor/admission.md'})`,
     )
+    const routeBulletLines = [
+      ...guide.matchAll(/^\s*-\s*[^:\n]+:\s*\[[^\]]+\]\(executor\/[^)]+\)\.?\s*$/gm),
+    ].map(([line]) => line)
+    const routeBulletBlock = routeBulletLines.join('\n')
+    if (routeBulletLines.length !== l2Routes.length || !guide.includes(routeBulletBlock)) {
+      throw new Error('Executor route bullet fixture is unavailable')
+    }
+    const fencedRoutes = guide.replace(
+      routeBulletBlock,
+      `\`\`\`markdown\n${routeBulletBlock}\n\`\`\``,
+    )
+    const commentedRoutes = guide.replace(routeBulletBlock, `<!--\n${routeBulletBlock}\n-->`)
     const routeContextRows = [
       ...guide.matchAll(/^\s*-\s*([^:\n]+):\s*\[([^\]]+)\]\((executor\/(?:admission|review)\.md)\)\.?\s*$/gm),
     ]
@@ -461,6 +561,10 @@ describe('project model sheet contract', () => {
     expect(hasExecutorNavigationContract(agents, brokenRoute)).toBe(false)
     expect(swappedRoutes).not.toBe(guide)
     expect(hasExecutorNavigationContract(agents, swappedRoutes)).toBe(false)
+    expect(fencedRoutes).not.toBe(guide)
+    expect(hasExecutorNavigationContract(agents, fencedRoutes)).toBe(false)
+    expect(commentedRoutes).not.toBe(guide)
+    expect(hasExecutorNavigationContract(agents, commentedRoutes)).toBe(false)
     expect(swappedActivityContexts).not.toBe(guide)
     expect(hasExecutorNavigationContract(agents, swappedActivityContexts)).toBe(false)
     expect(rewordedRouteLabels).not.toBe(guide)
@@ -606,6 +710,11 @@ describe('project model sheet contract', () => {
 
     const cursorTable = sheet.slice(cursorTableStart, cursorTableEnd)
     const fencedCursorTable = sheet.replace(cursorTable, `\`\`\`markdown\n${cursorTable}\n\`\`\``)
+    const commentedCursorTable = sheet.replace(cursorTable, `<!--\n${cursorTable}\n-->`)
+    const nonadjacentCursorSeparator = sheet.replace(
+      `${cursorTableHeader}\n| --- | --- | --- | --- |`,
+      `${cursorTableHeader}\n\`\`\`markdown\nhidden table gap\n\`\`\`\n| --- | --- | --- | --- |`,
+    )
     const malformed = [
       sheet.replace('## Codex preferences', '## Codex preferences\n\n## Codex preferences'),
       sheet.replace(cursorWriter, ''),
@@ -633,6 +742,8 @@ describe('project model sheet contract', () => {
       ),
       sheet.replace(codexWriter, codexWriter.replace('`gpt-6-luna`', '`not a model`')),
       fencedCursorTable,
+      commentedCursorTable,
+      nonadjacentCursorSeparator,
       sheet.replace('| Active Source Writers | 1 |', '| Active Source Writers | 2 |'),
     ]
 
