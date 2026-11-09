@@ -39,6 +39,62 @@ const isIndentedCodeLine = (line: string) => {
   return columns >= 4
 }
 
+const renderedMarkdownLines = (source: string, keepExecutorMarkers = false) => {
+  let activeFence: { character: string; length: number } | null = null
+  let insideHtmlComment = false
+  return source.split(/\r?\n/).map((line) => {
+    if (activeFence) {
+      const closingFence = line.match(/^ {0,3}(`+|~+)[ \t]*$/)
+      const closingDelimiter = closingFence?.[1]
+      if (
+        closingDelimiter && closingDelimiter[0] === activeFence.character &&
+        closingDelimiter.length >= activeFence.length
+      ) activeFence = null
+      return ''
+    }
+    if (!insideHtmlComment) {
+      if (isIndentedCodeLine(line)) return ''
+      const openingFence = line.match(/^ {0,3}(`{3,}|~{3,})/)
+      const openingDelimiter = openingFence?.[1]
+      if (openingDelimiter) {
+        activeFence = { character: openingDelimiter[0], length: openingDelimiter.length }
+        return ''
+      }
+      if (
+        keepExecutorMarkers &&
+        /^ {0,3}<!-- (?:BEGIN|END):executor-guide:L[12](?::[^ ]+)? -->[ \t]*$/.test(line)
+      ) return line
+    }
+
+    let visible = ''
+    let offset = 0
+    while (offset < line.length) {
+      if (insideHtmlComment) {
+        const closingComment = line.indexOf('-->', offset)
+        if (closingComment < 0) return visible
+        insideHtmlComment = false
+        visible += ' '
+        offset = closingComment + 3
+        continue
+      }
+
+      const openingComment = line.indexOf('<!--', offset)
+      if (openingComment < 0) {
+        visible += line.slice(offset)
+        break
+      }
+      visible += `${line.slice(offset, openingComment)} `
+      const closingComment = line.indexOf('-->', openingComment + 4)
+      if (closingComment < 0) {
+        insideHtmlComment = true
+        break
+      }
+      offset = closingComment + 3
+    }
+    return visible
+  })
+}
+
 const localMarkdownTargetExists = (fromPath: string, target: string, sourceOverride?: string) => {
   const [rawPath, rawFragment] = target.split('#', 2)
   const targetPath = resolve(fromPath, '..', decodeURIComponent(rawPath ?? ''))
@@ -75,64 +131,18 @@ const hasExecutorNavigationContract = (
 ) => {
   const l1Begin = '<!-- BEGIN:executor-guide:L1 -->'
   const l1Finish = '<!-- END:executor-guide:L1 -->'
-  const l1Start = guide.indexOf(l1Begin)
-  const l1End = guide.indexOf(l1Finish, l1Start)
-  const l1Markers = [...guide.matchAll(/<!-- (BEGIN|END):executor-guide:L[12](?::([^ ]+))? -->/g)]
+  const renderedGuide = renderedMarkdownLines(guide, true).join('\n')
+  const l1Start = renderedGuide.indexOf(l1Begin)
+  const l1End = renderedGuide.indexOf(l1Finish, l1Start)
+  const l1Markers = [...renderedGuide.matchAll(/<!-- (BEGIN|END):executor-guide:L[12](?::([^ ]+))? -->/g)]
     .map(([, edge, layer]) => `${edge}:L${layer ? `2:${layer}` : '1'}`)
   const l1IsValid = l1Start >= 0 && l1End > l1Start &&
     JSON.stringify(l1Markers) === JSON.stringify(['BEGIN:L1', 'END:L1']) &&
-    guide.indexOf(l1Begin, l1Start + l1Begin.length) < 0 &&
-    guide.indexOf(l1Finish, l1End + l1Finish.length) < 0
-  const l1 = guide.slice(l1Start, l1End + l1Finish.length)
-  let activeFence: { character: string; length: number } | null = null
-  let insideHtmlComment = false
-  const renderedL1 = l1.split(/\r?\n/).map((line) => {
-    if (activeFence) {
-      const closingFence = line.match(/^ {0,3}(`+|~+)[ \t]*$/)
-      const closingDelimiter = closingFence?.[1]
-      if (
-        closingDelimiter && closingDelimiter[0] === activeFence.character &&
-        closingDelimiter.length >= activeFence.length
-      ) activeFence = null
-      return ''
-    }
-    if (!insideHtmlComment) {
-      if (isIndentedCodeLine(line)) return ''
-      const openingFence = line.match(/^ {0,3}(`{3,}|~{3,})/)
-      const openingDelimiter = openingFence?.[1]
-      if (openingDelimiter) {
-        activeFence = { character: openingDelimiter[0], length: openingDelimiter.length }
-        return ''
-      }
-    }
-
-    let visible = ''
-    let offset = 0
-    while (offset < line.length) {
-      if (insideHtmlComment) {
-        const closingComment = line.indexOf('-->', offset)
-        if (closingComment < 0) return visible
-        insideHtmlComment = false
-        visible += ' '
-        offset = closingComment + 3
-        continue
-      }
-
-      const openingComment = line.indexOf('<!--', offset)
-      if (openingComment < 0) {
-        visible += line.slice(offset)
-        break
-      }
-      visible += `${line.slice(offset, openingComment)} `
-      const closingComment = line.indexOf('-->', openingComment + 4)
-      if (closingComment < 0) {
-        insideHtmlComment = true
-        break
-      }
-      offset = closingComment + 3
-    }
-    return visible
-  }).join('\n')
+    renderedGuide.indexOf(l1Begin, l1Start + l1Begin.length) < 0 &&
+    renderedGuide.indexOf(l1Finish, l1End + l1Finish.length) < 0
+  if (!l1IsValid) return false
+  const l1 = renderedGuide.slice(l1Start, l1End + l1Finish.length)
+  const renderedL1 = l1
   const links = [...renderedL1.matchAll(/\]\(([^)]+)\)/g)].map(([, target]) => target)
   const expectedTargets = l2Routes.map(([, path]) => path)
   const routeRows = [
@@ -159,7 +169,10 @@ const hasExecutorNavigationContract = (
     routeTargetsByActivity.size === l2Routes.length &&
     l2Routes.every(([activity, path]) => routeTargetsByActivity.get(activity) === path)
   const proceduresAreValid = l2Routes.every(([name, path, heading]) => {
-    const procedure = procedureOverrides.get(path) ?? read(`docs/engineering/${path}`)
+    const procedure = renderedMarkdownLines(
+      procedureOverrides.get(path) ?? read(`docs/engineering/${path}`),
+      true,
+    ).join('\n')
     const startMarker = `<!-- BEGIN:executor-guide:L2:${name} -->`
     const endMarker = `<!-- END:executor-guide:L2:${name} -->`
     const start = procedure.indexOf(startMarker)
@@ -172,12 +185,13 @@ const hasExecutorNavigationContract = (
 
   const canonicalL1Target = 'docs/engineering/executor-guide.md#l1-admission-kernel'
   const loadGuidanceHeading = '## Load only relevant guidance'
-  const loadGuidanceStart = agents.indexOf(loadGuidanceHeading)
-  const deliveryHeading = agents.indexOf('\n## Delivery', loadGuidanceStart)
-  const beforeGuidance = agents.slice(0, loadGuidanceStart)
+  const renderedAgents = renderedMarkdownLines(agents).join('\n')
+  const loadGuidanceStart = renderedAgents.indexOf(loadGuidanceHeading)
+  const deliveryHeading = renderedAgents.indexOf('\n## Delivery', loadGuidanceStart)
+  const beforeGuidance = renderedAgents.slice(0, loadGuidanceStart)
   const guidanceSection = loadGuidanceStart < 0
     ? ''
-    : agents.slice(loadGuidanceStart, deliveryHeading < 0 ? undefined : deliveryHeading)
+    : renderedAgents.slice(loadGuidanceStart, deliveryHeading < 0 ? undefined : deliveryHeading)
   const l1Targets = (source: string) => [...source.matchAll(/\[[^\]]+\]\(([^)]+)\)/g)]
     .map(([, target]) => target)
     .filter((target) => target.startsWith('docs/engineering/executor-guide.md#'))
@@ -187,8 +201,8 @@ const hasExecutorNavigationContract = (
   return l1IsValid && proceduresAreValid &&
     firstEntryTargets.length === 1 && firstEntryTargets[0] === canonicalL1Target &&
     secondEntryTargets.length === 1 && secondEntryTargets[0] === canonicalL1Target &&
-    l1Targets(agents).length === 2 &&
-    localMarkdownTargetExists('AGENTS.md', canonicalL1Target, guide) &&
+    l1Targets(renderedAgents).length === 2 &&
+    localMarkdownTargetExists('AGENTS.md', canonicalL1Target, renderedGuide) &&
     activityMappingsAreValid &&
     expectedTargets.every((target) => localMarkdownTargetExists('docs/engineering/executor-guide.md', target))
 }
@@ -240,63 +254,19 @@ const effortPattern = /^(low|medium|high|xhigh|max|session)$/
 
 const validateProfile = (source: string, host: Host) => {
   const heading = `## ${host} preferences`
-  const headings = source.match(new RegExp(`^${heading}$`, 'gm')) ?? []
+  const sourceLines = renderedMarkdownLines(source)
+  const headingIndexes = sourceLines.flatMap((line, index) => line === heading ? [index] : [])
 
-  if (headings.length !== 1) throw new Error(`${host} profile must appear exactly once`)
+  if (headingIndexes.length !== 1) throw new Error(`${host} profile must appear exactly once`)
 
-  const start = source.indexOf(`${heading}\n`) + heading.length
-  const nextHeading = source.indexOf('\n## ', start)
-  const section = source.slice(start, nextHeading < 0 ? source.length : nextHeading)
-  const lines = section.split(/\r?\n/)
-  let activeFence: { character: string; length: number } | null = null
-  let insideHtmlComment = false
-  const renderedLines = lines.map((line) => {
-    if (activeFence) {
-      const closingFence = line.match(/^ {0,3}(`+|~+)[ \t]*$/)
-      const closingDelimiter = closingFence?.[1]
-      if (
-        closingDelimiter && closingDelimiter[0] === activeFence.character &&
-        closingDelimiter.length >= activeFence.length
-      ) activeFence = null
-      return ''
-    }
-    if (!insideHtmlComment) {
-      if (isIndentedCodeLine(line)) return ''
-      const openingFence = line.match(/^ {0,3}(`{3,}|~{3,})/)
-      const openingDelimiter = openingFence?.[1]
-      if (openingDelimiter) {
-        activeFence = { character: openingDelimiter[0], length: openingDelimiter.length }
-        return ''
-      }
-    }
-
-    let visible = ''
-    let offset = 0
-    while (offset < line.length) {
-      if (insideHtmlComment) {
-        const closingComment = line.indexOf('-->', offset)
-        if (closingComment < 0) return visible
-        insideHtmlComment = false
-        visible += ' '
-        offset = closingComment + 3
-        continue
-      }
-
-      const openingComment = line.indexOf('<!--', offset)
-      if (openingComment < 0) {
-        visible += line.slice(offset)
-        break
-      }
-      visible += `${line.slice(offset, openingComment)} `
-      const closingComment = line.indexOf('-->', openingComment + 4)
-      if (closingComment < 0) {
-        insideHtmlComment = true
-        break
-      }
-      offset = closingComment + 3
-    }
-    return visible
-  })
+  const headingIndex = headingIndexes[0]
+  const nextHeadingIndex = sourceLines.findIndex((line, index) =>
+    index > headingIndex && /^## /.test(line),
+  )
+  const renderedLines = sourceLines.slice(
+    headingIndex + 1,
+    nextHeadingIndex < 0 ? undefined : nextHeadingIndex,
+  )
   const expectedColumns = [
     'PStack role',
     host === 'Codex' ? 'Preferred model' : 'Preferred model candidate',
@@ -454,6 +424,14 @@ describe('project model sheet contract', () => {
 
     const harmlessReflow = guide.replace('Root Chat is CONTROLLER-ONLY.', 'Root Chat is controller-only.')
     expect(hasExecutorNavigationContract(agents, harmlessReflow)).toBe(true)
+
+    const l1BeginMarker = '<!-- BEGIN:executor-guide:L1 -->'
+    const l1EndMarker = '<!-- END:executor-guide:L1 -->'
+    const fencedL1Kernel = guide
+      .replace(l1BeginMarker, `\`\`\`markdown\n${l1BeginMarker}`)
+      .replace(l1EndMarker, `${l1EndMarker}\n\`\`\``)
+    expect(fencedL1Kernel).not.toBe(guide)
+    expect(hasExecutorNavigationContract(agents, fencedL1Kernel)).toBe(false)
 
     const l1Target = '[L1 Admission Kernel](docs/engineering/executor-guide.md#l1-admission-kernel)'
     const replaceSecondL1Target = (source: string, target: string) => {
@@ -727,13 +705,22 @@ describe('project model sheet contract', () => {
     const cursorTableHeader = '| PStack role | Preferred model candidate | Preferred effort | Use |'
     const cursorTableStart = sheet.indexOf(cursorTableHeader)
     const cursorTableEnd = sheet.indexOf('\n\n', cursorTableStart)
+    const cursorSectionStart = sheet.indexOf('## Cursor preferences')
 
-    if (cursorTableStart < 0 || cursorTableEnd <= cursorTableStart) {
+    if (
+      cursorSectionStart < 0 || cursorTableStart < cursorSectionStart ||
+      cursorTableEnd <= cursorTableStart
+    ) {
       throw new Error('Cursor profile table fixture is unavailable')
     }
 
     const cursorTable = sheet.slice(cursorTableStart, cursorTableEnd)
+    const cursorSection = sheet.slice(cursorSectionStart, cursorTableEnd)
     const fencedCursorTable = sheet.replace(cursorTable, `\`\`\`markdown\n${cursorTable}\n\`\`\``)
+    const fencedCursorSection = sheet.replace(
+      cursorSection,
+      `\`\`\`markdown\n${cursorSection}\n\`\`\``,
+    )
     const commentedCursorTable = sheet.replace(cursorTable, `<!--\n${cursorTable}\n-->`)
     const indentedCursorTable = sheet.replace(
       cursorTable,
@@ -774,6 +761,7 @@ describe('project model sheet contract', () => {
       ),
       sheet.replace(codexWriter, codexWriter.replace('`gpt-6-luna`', '`not a model`')),
       fencedCursorTable,
+      fencedCursorSection,
       commentedCursorTable,
       indentedCursorTable,
       mixedIndentedCursorTable,
