@@ -43,36 +43,8 @@ const renderedMarkdownLines = (source: string, keepExecutorMarkers = false) => {
   let activeFence: { character: string; length: number } | null = null
   let insideHtmlComment = false
   let insidePre = false
-  return source.split(/\r?\n/).map((line) => {
-    if (activeFence) {
-      const closingFence = line.match(/^ {0,3}(`+|~+)[ \t]*$/)
-      const closingDelimiter = closingFence?.[1]
-      if (
-        closingDelimiter && closingDelimiter[0] === activeFence.character &&
-        closingDelimiter.length >= activeFence.length
-      ) activeFence = null
-      return ''
-    }
-    if (insidePre) {
-      const closingPre = /<\/pre\s*>/i.exec(line)
-      if (!closingPre) return ''
-      insidePre = false
-      line = line.slice(closingPre.index + closingPre[0].length)
-    }
-    if (!insideHtmlComment) {
-      if (isIndentedCodeLine(line)) return ''
-      const openingFence = line.match(/^ {0,3}(`{3,}|~{3,})/)
-      const openingDelimiter = openingFence?.[1]
-      if (openingDelimiter) {
-        activeFence = { character: openingDelimiter[0], length: openingDelimiter.length }
-        return ''
-      }
-      if (
-        keepExecutorMarkers &&
-        /^ {0,3}<!-- (?:BEGIN|END):executor-guide:L[12](?::[^ ]+)? -->[ \t]*$/.test(line)
-      ) return line
-    }
-
+  let insideHtmlDiv = false
+  const stripHtmlComments = (line: string) => {
     let visible = ''
     let offset = 0
     while (offset < line.length) {
@@ -97,6 +69,60 @@ const renderedMarkdownLines = (source: string, keepExecutorMarkers = false) => {
         break
       }
       offset = closingComment + 3
+    }
+    return visible
+  }
+
+  return source.split(/\r?\n/).map((line) => {
+    if (activeFence) {
+      const closingFence = line.match(/^ {0,3}(`+|~+)[ \t]*$/)
+      const closingDelimiter = closingFence?.[1]
+      if (
+        closingDelimiter && closingDelimiter[0] === activeFence.character &&
+        closingDelimiter.length >= activeFence.length
+      ) activeFence = null
+      return ''
+    }
+    if (insidePre) {
+      const visible = stripHtmlComments(line)
+      const closingPre = /<\/pre\s*>/i.exec(visible)
+      if (!closingPre) return ''
+      insidePre = false
+      line = visible.slice(closingPre.index + closingPre[0].length)
+    }
+    if (insideHtmlDiv) {
+      const visible = stripHtmlComments(line)
+      const closingDiv = /<\/div\s*>/i.exec(visible)
+      if (!closingDiv) return ''
+      insideHtmlDiv = false
+      line = visible.slice(closingDiv.index + closingDiv[0].length)
+    }
+    if (!insideHtmlComment) {
+      if (isIndentedCodeLine(line)) return ''
+      const openingFence = line.match(/^ {0,3}(`{3,}|~{3,})/)
+      const openingDelimiter = openingFence?.[1]
+      if (openingDelimiter) {
+        activeFence = { character: openingDelimiter[0], length: openingDelimiter.length }
+        return ''
+      }
+      if (
+        keepExecutorMarkers &&
+        /^ {0,3}<!-- (?:BEGIN|END):executor-guide:L[12](?::[^ ]+)? -->[ \t]*$/.test(line)
+      ) return line
+    }
+
+    const visible = stripHtmlComments(line)
+
+    const openingDiv = /<div\b[^>]*>/i.exec(visible)
+    if (openingDiv) {
+      const contentStart = openingDiv.index + openingDiv[0].length
+      const closingDiv = /<\/div\s*>/i.exec(visible.slice(contentStart))
+      if (!closingDiv) {
+        insideHtmlDiv = true
+        return visible.slice(0, openingDiv.index)
+      }
+      const contentEnd = contentStart + closingDiv.index + closingDiv[0].length
+      return `${visible.slice(0, openingDiv.index)} ${visible.slice(contentEnd)}`
     }
 
     const openingPre = /<pre\b[^>]*>/i.exec(visible)
@@ -293,15 +319,15 @@ const validateProfile = (source: string, host: Host) => {
     'Use',
   ]
   const expectedSeparator = /^:?-{3,}:?$/
-  const parseTableRow = (line: string) => {
+  const splitTableCells = (line: string) => {
     const trimmed = line.trim()
     if (!trimmed.includes('|')) return null
     const cells = trimmed.replace(/^\|/, '').replace(/\|$/, '')
-    return cells.split('|').map((value) => {
-      const cell = value.trim()
-      return cell.startsWith('`') && cell.endsWith('`') ? cell.slice(1, -1).trim() : cell
-    })
+    return cells.split('|').map((value) => value.trim())
   }
+  const parseTableRow = (line: string) => splitTableCells(line)?.map((cell) =>
+    cell.startsWith('`') && cell.endsWith('`') ? cell.slice(1, -1).trim() : cell,
+  ) ?? null
   const headerLines = renderedLines.flatMap((line, index) =>
     JSON.stringify(parseTableRow(line)) === JSON.stringify(expectedColumns) ? [index] : [],
   )
@@ -312,7 +338,7 @@ const validateProfile = (source: string, host: Host) => {
 
   const headerIndex = headerLines[0]
   const header = parseTableRow(renderedLines[headerIndex]) ?? []
-  const separator = parseTableRow(renderedLines[headerIndex + 1] ?? '') ?? []
+  const separator = splitTableCells(renderedLines[headerIndex + 1] ?? '') ?? []
 
   if (
     header.length !== expectedColumns.length ||
@@ -531,6 +557,10 @@ describe('project model sheet contract', () => {
       routeBulletBlock,
       `\n<pre>\n${routeBulletBlock}\n</pre>`,
     )
+    const htmlBlockRoutes = guide.replace(
+      routeBulletBlock,
+      `\n<div>\n${routeBulletBlock}\n</div>`,
+    )
     const routeContextRows = [
       ...guide.matchAll(/^\s*-\s*([^:\n]+):\s*\[([^\]]+)\]\((executor\/(?:admission|review)\.md)\)\.?\s*$/gm),
     ]
@@ -593,6 +623,8 @@ describe('project model sheet contract', () => {
     expect(hasExecutorNavigationContract(agents, mixedIndentedRoutes)).toBe(false)
     expect(preformattedRoutes).not.toBe(guide)
     expect(hasExecutorNavigationContract(agents, preformattedRoutes)).toBe(false)
+    expect(htmlBlockRoutes).not.toBe(guide)
+    expect(hasExecutorNavigationContract(agents, htmlBlockRoutes)).toBe(false)
     expect(swappedActivityContexts).not.toBe(guide)
     expect(hasExecutorNavigationContract(agents, swappedActivityContexts)).toBe(false)
     expect(rewordedRouteLabels).not.toBe(guide)
@@ -747,6 +779,7 @@ describe('project model sheet contract', () => {
     const cursorTable = sheet.slice(cursorTableStart, cursorTableEnd)
     const codexTable = sheet.slice(codexTableStart, codexTableEnd)
     const cursorSection = sheet.slice(cursorSectionStart, cursorTableEnd)
+    const cursorSeparator = '| --- | --- | --- | --- |'
     const fencedCursorTable = sheet.replace(cursorTable, `\`\`\`markdown\n${cursorTable}\n\`\`\``)
     const fencedCursorSection = sheet.replace(
       cursorSection,
@@ -754,6 +787,11 @@ describe('project model sheet contract', () => {
     )
     const commentedCursorTable = sheet.replace(cursorTable, `<!--\n${cursorTable}\n-->`)
     const preformattedCursorTable = sheet.replace(cursorTable, `<pre>\n${cursorTable}\n</pre>`)
+    const htmlBlockCursorTable = sheet.replace(cursorTable, `<div>\n${cursorTable}\n</div>`)
+    const backtickedCursorSeparator = sheet.replace(
+      `${cursorTableHeader}\n${cursorSeparator}`,
+      `${cursorTableHeader}\n| \`---\` | \`---\` | \`---\` | \`---\` |`,
+    )
     const indentedCursorTable = sheet.replace(
       cursorTable,
       cursorTable.split('\n').map((line) => `    ${line}`).join('\n'),
@@ -796,6 +834,8 @@ describe('project model sheet contract', () => {
       fencedCursorSection,
       commentedCursorTable,
       preformattedCursorTable,
+      htmlBlockCursorTable,
+      backtickedCursorSeparator,
       indentedCursorTable,
       mixedIndentedCursorTable,
       nonadjacentCursorSeparator,
