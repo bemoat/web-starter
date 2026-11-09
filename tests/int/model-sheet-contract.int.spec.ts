@@ -42,6 +42,7 @@ const isIndentedCodeLine = (line: string) => {
 const renderedMarkdownLines = (source: string, keepExecutorMarkers = false) => {
   let activeFence: { character: string; length: number } | null = null
   let insideHtmlComment = false
+  let insidePre = false
   return source.split(/\r?\n/).map((line) => {
     if (activeFence) {
       const closingFence = line.match(/^ {0,3}(`+|~+)[ \t]*$/)
@@ -51,6 +52,12 @@ const renderedMarkdownLines = (source: string, keepExecutorMarkers = false) => {
         closingDelimiter.length >= activeFence.length
       ) activeFence = null
       return ''
+    }
+    if (insidePre) {
+      const closingPre = /<\/pre\s*>/i.exec(line)
+      if (!closingPre) return ''
+      insidePre = false
+      line = line.slice(closingPre.index + closingPre[0].length)
     }
     if (!insideHtmlComment) {
       if (isIndentedCodeLine(line)) return ''
@@ -90,6 +97,18 @@ const renderedMarkdownLines = (source: string, keepExecutorMarkers = false) => {
         break
       }
       offset = closingComment + 3
+    }
+
+    const openingPre = /<pre\b[^>]*>/i.exec(visible)
+    if (openingPre) {
+      const contentStart = openingPre.index + openingPre[0].length
+      const closingPre = /<\/pre\s*>/i.exec(visible.slice(contentStart))
+      if (!closingPre) {
+        insidePre = true
+        return visible.slice(0, openingPre.index)
+      }
+      const contentEnd = contentStart + closingPre.index + closingPre[0].length
+      return `${visible.slice(0, openingPre.index)} ${visible.slice(contentEnd)}`
     }
     return visible
   })
@@ -276,8 +295,9 @@ const validateProfile = (source: string, host: Host) => {
   const expectedSeparator = /^:?-{3,}:?$/
   const parseTableRow = (line: string) => {
     const trimmed = line.trim()
-    if (!trimmed.startsWith('|') || !trimmed.endsWith('|')) return null
-    return trimmed.slice(1, -1).split('|').map((value) => {
+    if (!trimmed.includes('|')) return null
+    const cells = trimmed.replace(/^\|/, '').replace(/\|$/, '')
+    return cells.split('|').map((value) => {
       const cell = value.trim()
       return cell.startsWith('`') && cell.endsWith('`') ? cell.slice(1, -1).trim() : cell
     })
@@ -507,6 +527,10 @@ describe('project model sheet contract', () => {
       routeBulletBlock,
       `\n${routeBulletLines.map((line) => ` \t${line}`).join('\n')}`,
     )
+    const preformattedRoutes = guide.replace(
+      routeBulletBlock,
+      `\n<pre>\n${routeBulletBlock}\n</pre>`,
+    )
     const routeContextRows = [
       ...guide.matchAll(/^\s*-\s*([^:\n]+):\s*\[([^\]]+)\]\((executor\/(?:admission|review)\.md)\)\.?\s*$/gm),
     ]
@@ -567,6 +591,8 @@ describe('project model sheet contract', () => {
     expect(hasExecutorNavigationContract(agents, indentedRoutes)).toBe(false)
     expect(mixedIndentedRoutes).not.toBe(guide)
     expect(hasExecutorNavigationContract(agents, mixedIndentedRoutes)).toBe(false)
+    expect(preformattedRoutes).not.toBe(guide)
+    expect(hasExecutorNavigationContract(agents, preformattedRoutes)).toBe(false)
     expect(swappedActivityContexts).not.toBe(guide)
     expect(hasExecutorNavigationContract(agents, swappedActivityContexts)).toBe(false)
     expect(rewordedRouteLabels).not.toBe(guide)
@@ -706,15 +732,20 @@ describe('project model sheet contract', () => {
     const cursorTableStart = sheet.indexOf(cursorTableHeader)
     const cursorTableEnd = sheet.indexOf('\n\n', cursorTableStart)
     const cursorSectionStart = sheet.indexOf('## Cursor preferences')
+    const codexTableHeader = '| PStack role | Preferred model | Preferred effort | Use |'
+    const codexTableStart = sheet.indexOf(codexTableHeader)
+    const codexTableEnd = sheet.indexOf('\n\n', codexTableStart)
 
     if (
       cursorSectionStart < 0 || cursorTableStart < cursorSectionStart ||
-      cursorTableEnd <= cursorTableStart
+      cursorTableEnd <= cursorTableStart || codexTableStart < 0 ||
+      codexTableEnd <= codexTableStart
     ) {
       throw new Error('Cursor profile table fixture is unavailable')
     }
 
     const cursorTable = sheet.slice(cursorTableStart, cursorTableEnd)
+    const codexTable = sheet.slice(codexTableStart, codexTableEnd)
     const cursorSection = sheet.slice(cursorSectionStart, cursorTableEnd)
     const fencedCursorTable = sheet.replace(cursorTable, `\`\`\`markdown\n${cursorTable}\n\`\`\``)
     const fencedCursorSection = sheet.replace(
@@ -722,6 +753,7 @@ describe('project model sheet contract', () => {
       `\`\`\`markdown\n${cursorSection}\n\`\`\``,
     )
     const commentedCursorTable = sheet.replace(cursorTable, `<!--\n${cursorTable}\n-->`)
+    const preformattedCursorTable = sheet.replace(cursorTable, `<pre>\n${cursorTable}\n</pre>`)
     const indentedCursorTable = sheet.replace(
       cursorTable,
       cursorTable.split('\n').map((line) => `    ${line}`).join('\n'),
@@ -763,6 +795,7 @@ describe('project model sheet contract', () => {
       fencedCursorTable,
       fencedCursorSection,
       commentedCursorTable,
+      preformattedCursorTable,
       indentedCursorTable,
       mixedIndentedCursorTable,
       nonadjacentCursorSeparator,
@@ -782,6 +815,15 @@ describe('project model sheet contract', () => {
       )
     expect(formattingEquivalent).not.toBe(sheet)
     expect(() => validateModelSheet(formattingEquivalent)).not.toThrow()
+
+    const withoutOuterTablePipes = (table: string) => table.split('\n')
+      .map((line) => line.replace(/^\|/, '').replace(/\|$/, ''))
+      .join('\n')
+    const optionalOuterPipesEquivalent = sheet
+      .replace(codexTable, withoutOuterTablePipes(codexTable))
+      .replace(cursorTable, withoutOuterTablePipes(cursorTable))
+    expect(optionalOuterPipesEquivalent).not.toBe(sheet)
+    expect(() => validateModelSheet(optionalOuterPipesEquivalent)).not.toThrow()
   })
 
   it('declares exactly one writable Cursor role and two read-only roles', () => {
