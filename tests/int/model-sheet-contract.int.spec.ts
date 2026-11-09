@@ -29,6 +29,16 @@ const githubHeadingId = (heading: string) => heading
   .trim()
   .replace(/\s+/g, '-')
 
+const isIndentedCodeLine = (line: string) => {
+  let columns = 0
+  for (const character of line) {
+    if (character === ' ') columns += 1
+    else if (character === '\t') columns += 4 - columns % 4
+    else break
+  }
+  return columns >= 4
+}
+
 const localMarkdownTargetExists = (fromPath: string, target: string, sourceOverride?: string) => {
   const [rawPath, rawFragment] = target.split('#', 2)
   const targetPath = resolve(fromPath, '..', decodeURIComponent(rawPath ?? ''))
@@ -87,7 +97,7 @@ const hasExecutorNavigationContract = (
       return ''
     }
     if (!insideHtmlComment) {
-      if (/^(?: {4,}|\t)/.test(line)) return ''
+      if (isIndentedCodeLine(line)) return ''
       const openingFence = line.match(/^ {0,3}(`{3,}|~{3,})/)
       const openingDelimiter = openingFence?.[1]
       if (openingDelimiter) {
@@ -251,7 +261,7 @@ const validateProfile = (source: string, host: Host) => {
       return ''
     }
     if (!insideHtmlComment) {
-      if (/^(?: {4,}|\t)/.test(line)) return ''
+      if (isIndentedCodeLine(line)) return ''
       const openingFence = line.match(/^ {0,3}(`{3,}|~{3,})/)
       const openingDelimiter = openingFence?.[1]
       if (openingDelimiter) {
@@ -515,6 +525,10 @@ describe('project model sheet contract', () => {
       routeBulletBlock,
       `\n${routeBulletLines.map((line) => `    ${line}`).join('\n')}`,
     )
+    const mixedIndentedRoutes = guide.replace(
+      routeBulletBlock,
+      `\n${routeBulletLines.map((line) => ` \t${line}`).join('\n')}`,
+    )
     const routeContextRows = [
       ...guide.matchAll(/^\s*-\s*([^:\n]+):\s*\[([^\]]+)\]\((executor\/(?:admission|review)\.md)\)\.?\s*$/gm),
     ]
@@ -573,6 +587,8 @@ describe('project model sheet contract', () => {
     expect(hasExecutorNavigationContract(agents, commentedRoutes)).toBe(false)
     expect(indentedRoutes).not.toBe(guide)
     expect(hasExecutorNavigationContract(agents, indentedRoutes)).toBe(false)
+    expect(mixedIndentedRoutes).not.toBe(guide)
+    expect(hasExecutorNavigationContract(agents, mixedIndentedRoutes)).toBe(false)
     expect(swappedActivityContexts).not.toBe(guide)
     expect(hasExecutorNavigationContract(agents, swappedActivityContexts)).toBe(false)
     expect(rewordedRouteLabels).not.toBe(guide)
@@ -723,6 +739,10 @@ describe('project model sheet contract', () => {
       cursorTable,
       cursorTable.split('\n').map((line) => `    ${line}`).join('\n'),
     )
+    const mixedIndentedCursorTable = sheet.replace(
+      cursorTable,
+      cursorTable.split('\n').map((line) => ` \t${line}`).join('\n'),
+    )
     const nonadjacentCursorSeparator = sheet.replace(
       `${cursorTableHeader}\n| --- | --- | --- | --- |`,
       `${cursorTableHeader}\n\`\`\`markdown\nhidden table gap\n\`\`\`\n| --- | --- | --- | --- |`,
@@ -756,6 +776,7 @@ describe('project model sheet contract', () => {
       fencedCursorTable,
       commentedCursorTable,
       indentedCursorTable,
+      mixedIndentedCursorTable,
       nonadjacentCursorSeparator,
       sheet.replace('| Active Source Writers | 1 |', '| Active Source Writers | 2 |'),
     ]
