@@ -39,11 +39,25 @@ const isIndentedCodeLine = (line: string) => {
   return columns >= 4
 }
 
+const rawHtmlBlockTags = [
+  'address', 'article', 'aside', 'base', 'basefont', 'blockquote', 'body', 'caption', 'center',
+  'col', 'colgroup', 'dd', 'details', 'dialog', 'dir', 'div', 'dl', 'dt', 'fieldset',
+  'figcaption', 'figure', 'footer', 'form', 'frame', 'frameset', 'h1', 'h2', 'h3', 'h4', 'h5',
+  'h6', 'head', 'header', 'hr', 'html', 'iframe', 'legend', 'li', 'link', 'main', 'menu',
+  'menuitem', 'meta', 'nav', 'noframes', 'ol', 'optgroup', 'option', 'p', 'param', 'search',
+  'section', 'source', 'summary', 'table', 'tbody', 'td', 'tfoot', 'th', 'thead', 'title', 'tr',
+  'track', 'ul',
+] as const
+const rawHtmlBlockTag = new RegExp(
+  `^ {0,3}<\\/?(?:${rawHtmlBlockTags.join('|')})(?=[\\s/>])[^>]*>`,
+  'i',
+)
+
 const renderedMarkdownLines = (source: string, keepExecutorMarkers = false) => {
   let activeFence: { character: string; length: number } | null = null
   let insideHtmlComment = false
   let insidePre = false
-  let insideHtmlDiv = false
+  let insideRawHtmlBlock = false
   const stripHtmlComments = (line: string) => {
     let visible = ''
     let offset = 0
@@ -90,12 +104,9 @@ const renderedMarkdownLines = (source: string, keepExecutorMarkers = false) => {
       insidePre = false
       line = visible.slice(closingPre.index + closingPre[0].length)
     }
-    if (insideHtmlDiv) {
-      const visible = stripHtmlComments(line)
-      const closingDiv = /<\/div\s*>/i.exec(visible)
-      if (!closingDiv) return ''
-      insideHtmlDiv = false
-      line = visible.slice(closingDiv.index + closingDiv[0].length)
+    if (insideRawHtmlBlock) {
+      if (!line.trim()) insideRawHtmlBlock = false
+      return ''
     }
     if (!insideHtmlComment) {
       if (isIndentedCodeLine(line)) return ''
@@ -113,16 +124,9 @@ const renderedMarkdownLines = (source: string, keepExecutorMarkers = false) => {
 
     const visible = stripHtmlComments(line)
 
-    const openingDiv = /<div\b[^>]*>/i.exec(visible)
-    if (openingDiv) {
-      const contentStart = openingDiv.index + openingDiv[0].length
-      const closingDiv = /<\/div\s*>/i.exec(visible.slice(contentStart))
-      if (!closingDiv) {
-        insideHtmlDiv = true
-        return visible.slice(0, openingDiv.index)
-      }
-      const contentEnd = contentStart + closingDiv.index + closingDiv[0].length
-      return `${visible.slice(0, openingDiv.index)} ${visible.slice(contentEnd)}`
+    if (rawHtmlBlockTag.test(visible)) {
+      insideRawHtmlBlock = true
+      return ''
     }
 
     const openingPre = /<pre\b[^>]*>/i.exec(visible)
@@ -561,6 +565,14 @@ describe('project model sheet contract', () => {
       routeBulletBlock,
       `\n<div>\n${routeBulletBlock}\n</div>`,
     )
+    const immediatelyClosedHtmlBlockRoutes = guide.replace(
+      routeBulletBlock,
+      `\n<div></div>\n${routeBulletBlock}`,
+    )
+    const resumedMarkdownRoutes = guide.replace(
+      routeBulletBlock,
+      `\n<div>\n\n${routeBulletBlock}\n</div>`,
+    )
     const routeContextRows = [
       ...guide.matchAll(/^\s*-\s*([^:\n]+):\s*\[([^\]]+)\]\((executor\/(?:admission|review)\.md)\)\.?\s*$/gm),
     ]
@@ -625,6 +637,10 @@ describe('project model sheet contract', () => {
     expect(hasExecutorNavigationContract(agents, preformattedRoutes)).toBe(false)
     expect(htmlBlockRoutes).not.toBe(guide)
     expect(hasExecutorNavigationContract(agents, htmlBlockRoutes)).toBe(false)
+    expect(immediatelyClosedHtmlBlockRoutes).not.toBe(guide)
+    expect(hasExecutorNavigationContract(agents, immediatelyClosedHtmlBlockRoutes)).toBe(false)
+    expect(resumedMarkdownRoutes).not.toBe(guide)
+    expect(hasExecutorNavigationContract(agents, resumedMarkdownRoutes)).toBe(true)
     expect(swappedActivityContexts).not.toBe(guide)
     expect(hasExecutorNavigationContract(agents, swappedActivityContexts)).toBe(false)
     expect(rewordedRouteLabels).not.toBe(guide)
@@ -788,6 +804,14 @@ describe('project model sheet contract', () => {
     const commentedCursorTable = sheet.replace(cursorTable, `<!--\n${cursorTable}\n-->`)
     const preformattedCursorTable = sheet.replace(cursorTable, `<pre>\n${cursorTable}\n</pre>`)
     const htmlBlockCursorTable = sheet.replace(cursorTable, `<div>\n${cursorTable}\n</div>`)
+    const immediatelyClosedHtmlBlockCursorTable = sheet.replace(
+      cursorTable,
+      `<div></div>\n${cursorTable}`,
+    )
+    const resumedMarkdownCursorTable = sheet.replace(
+      cursorTable,
+      `<div>\n\n${cursorTable}\n</div>`,
+    )
     const backtickedCursorSeparator = sheet.replace(
       `${cursorTableHeader}\n${cursorSeparator}`,
       `${cursorTableHeader}\n| \`---\` | \`---\` | \`---\` | \`---\` |`,
@@ -835,6 +859,7 @@ describe('project model sheet contract', () => {
       commentedCursorTable,
       preformattedCursorTable,
       htmlBlockCursorTable,
+      immediatelyClosedHtmlBlockCursorTable,
       backtickedCursorSeparator,
       indentedCursorTable,
       mixedIndentedCursorTable,
@@ -864,6 +889,8 @@ describe('project model sheet contract', () => {
       .replace(cursorTable, withoutOuterTablePipes(cursorTable))
     expect(optionalOuterPipesEquivalent).not.toBe(sheet)
     expect(() => validateModelSheet(optionalOuterPipesEquivalent)).not.toThrow()
+    expect(resumedMarkdownCursorTable).not.toBe(sheet)
+    expect(() => validateModelSheet(resumedMarkdownCursorTable)).not.toThrow()
   })
 
   it('declares exactly one writable Cursor role and two read-only roles', () => {
