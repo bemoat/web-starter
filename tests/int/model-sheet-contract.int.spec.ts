@@ -285,7 +285,7 @@ describe('project model sheet contract', () => {
       'Before every task, preload all six Executor L2 files.\n\n### Read task-triggered guidance only',
     )
     expect(recursiveL2PreloadPattern.test(recursivePreloadFixture)).toBe(true)
-    expect(l1).toContain('Load an existing L3 Skill or framework guide only when the task reaches its trigger')
+    expect(l1).toContain('Load an existing L3 Skill or framework guide only when its trigger occurs.')
     expect(read('docs/engineering/executor/implementation.md')).toContain(
       'L3 Skills and framework guides load only on a real task trigger',
     )
