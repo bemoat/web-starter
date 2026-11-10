@@ -96,6 +96,28 @@ describe('SEO foundation', () => {
     ).toBeUndefined()
   })
 
+  it('does not index a route until it is marked public-ready', () => {
+    const config = getSeoConfig({
+      SEO_INDEXING_ENABLED: 'true',
+      SITE_URL: 'https://tenant.bemoat.com',
+      SITE_NAME: 'A real site',
+      SITE_DESCRIPTION: 'A real description',
+      SITE_SOCIAL_IMAGE_URL: 'https://cdn.bemoat.com/images/social-card.png',
+    })
+    const metadata = createRouteMetadata(
+      {
+        path: '/candidate',
+        title: 'Candidate',
+        description: 'Candidate page',
+        publicReady: false,
+      },
+      config,
+    )
+
+    expect(metadata.robots).toEqual({ index: false, follow: false })
+    expect(metadata.alternates).toBeUndefined()
+  })
+
   it('keeps an otherwise valid origin unpublished until explicit opt-in', () => {
     const config = getSeoConfig({
       SEO_INDEXING_ENABLED: 'false',
