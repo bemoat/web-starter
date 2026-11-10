@@ -58,4 +58,6 @@ The [model sheet](.agents/pstack-models.md) owns model and effort preferences. R
 
 The Git Delivery Skill owns the pinned Git Flow executable and version. Follow it before each start or publish and pass its matching admission guard. Push normally to the verified upstream. Never force-push, finish against protected branches, bypass required checks, or merge or deploy as an agent.
 
+Candidate review and final-PR-head review are separate stages. Apply candidate review only when the exact Founder-approved Work Order selects `PRE_PUBLISH_CANDIDATE_PILOT` or `MANDATORY_PRE_PUBLISH`; verify mode and `SOURCE`/`NON_SOURCE` scope from that authority, never from branch names, local settings, or receipt text. Keep `PR_FIRST_FINAL_HEAD` operative until a separately authorized Native Pilot and Founder activation. Candidate evidence never replaces independent final-head review, exact-H CI, or current-base integration.
+
 Read GitHub back after each Issue, PR, ref, CI, or review change. Require App15368 `check=PASS` on the immutable final PR HEAD, then an independent review under the currently operative policy. The Founder alone merges protected branches. Follow the approved conditional checkout-release clause only after verified Founder merge.

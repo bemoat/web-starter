@@ -163,7 +163,6 @@ describe('project model sheet contract', () => {
 
     for (const requirement of [
       'live task Issue and Founder-approved Work Order',
-      'exact write scope',
       'Root Chat is CONTROLLER-ONLY',
       'canonical physical checkout',
       'live protected ref',
@@ -285,7 +284,46 @@ describe('project model sheet contract', () => {
       'Before every task, preload all six Executor L2 files.\n\n### Read task-triggered guidance only',
     )
     expect(recursiveL2PreloadPattern.test(recursivePreloadFixture)).toBe(true)
-    expect(l1).toContain('Load an existing L3 Skill or framework guide only when the task reaches its trigger')
+    const l1Lines = l1.split(/\r?\n/).map((line) => line.trim())
+    const authorityLine = l1Lines.find((line) => line.includes('live task Issue')) ?? ''
+    expect(authorityLine).toMatch(/Founder-approved Work Order/)
+    const scopeLine = l1Lines.find((line) => line.includes('current Dispatcher attestation')) ?? ''
+    expect(scopeLine).toMatch(/current Dispatcher attestation/)
+    const authorityExpansionClause = scopeLine.match(/\b(?:no|never)\b[^.;]*\bexpand(?:s)? authority/i)?.[0] ?? ''
+    expect(authorityExpansionClause).toMatch(/parent/i)
+    expect(authorityExpansionClause).toMatch(/resource/i)
+    expect(authorityExpansionClause).toMatch(/instruction branch/i)
+
+    const scopeDeclaration = (source: string) => {
+      const sourceMutationLine = source
+        .split(/\r?\n/)
+        .find((line) => /Before Source\/test\/Git\/database mutation/i.test(line)) ?? ''
+      return sourceMutationLine.match(/\bVerify\s+([^;]+);/i)?.[1] ?? ''
+    }
+    const scopeSegments = (source: string) => {
+      const declaration = scopeDeclaration(source)
+      return declaration?.split('/').map((segment) => segment.trim()) ?? []
+    }
+    const expectedScopeSegments = [
+      'scope',
+      'effects',
+      'owner',
+      'base',
+      'delivery',
+      'amendments',
+      'supersession',
+    ]
+    expect(scopeSegments(l1)).toEqual(expectedScopeSegments)
+    const declaration = scopeDeclaration(l1)
+    const missingScopeSegmentFixture = declaration
+      ? l1.replace(declaration, declaration.split('/').slice(0, -1).join('/'))
+      : l1
+    expect(scopeSegments(missingScopeSegmentFixture)).not.toEqual(expectedScopeSegments)
+
+    const l3RouteLine = l1Lines.find((line) => /L3 Skill or framework guide/i.test(line)) ?? ''
+    expect(l3RouteLine).toMatch(/trigger/i)
+    expect(l3RouteLine).toMatch(/only when|only on/i)
+    expect(l3RouteLine).not.toMatch(/always|before every task|preload/i)
     expect(read('docs/engineering/executor/implementation.md')).toContain(
       'L3 Skills and framework guides load only on a real task trigger',
     )
