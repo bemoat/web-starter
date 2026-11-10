@@ -419,6 +419,12 @@ export const readGitFlowAdmissionState = (
   const upstreamRemote = readGitConfig(cwd, `branch.${branch}.remote`)
   const upstreamRef = readGitConfig(cwd, `branch.${branch}.merge`)
   const pushOrigins = configuredPushOrigins.length > 0 ? configuredPushOrigins : originUrls
+  const earlyPushConfigurationViolations = action === 'start'
+    ? null
+    : readPushConfigurationViolations(cwd, branch)
+  if (earlyPushConfigurationViolations && earlyPushConfigurationViolations.length > 0) {
+    throw new Error(earlyPushConfigurationViolations.join('; '))
+  }
   const effectiveFetchUrls = readRemoteUrls(cwd, false)
   const effectivePushUrls = readRemoteUrls(cwd, true)
 
@@ -438,7 +444,8 @@ export const readGitFlowAdmissionState = (
     pushOrigins,
     effectiveFetchUrls,
     effectivePushUrls,
-    pushConfigurationViolations: readPushConfigurationViolations(cwd, branch),
+    pushConfigurationViolations:
+      earlyPushConfigurationViolations ?? readPushConfigurationViolations(cwd, branch),
     branch,
     head,
     upstream:
