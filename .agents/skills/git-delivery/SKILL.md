@@ -46,23 +46,37 @@ export GIT_FLOW_BIN=/absolute/path/to/pinned/git-flow
 
 NODE_OPTIONS=--no-deprecation node --import=tsx/esm .agents/skills/git-delivery/scripts/admission.ts start feature
 "$GIT_FLOW_BIN" feature start <name> --no-fetch --no-worktree
-NODE_OPTIONS=--no-deprecation node --import=tsx/esm .agents/skills/git-delivery/scripts/admission.ts publish feature
 "$GIT_FLOW_BIN" feature publish
 
 NODE_OPTIONS=--no-deprecation node --import=tsx/esm .agents/skills/git-delivery/scripts/admission.ts start release
 "$GIT_FLOW_BIN" release start <name> --no-fetch --no-worktree
-NODE_OPTIONS=--no-deprecation node --import=tsx/esm .agents/skills/git-delivery/scripts/admission.ts publish release
 "$GIT_FLOW_BIN" release publish
 
 NODE_OPTIONS=--no-deprecation node --import=tsx/esm .agents/skills/git-delivery/scripts/admission.ts start hotfix
 "$GIT_FLOW_BIN" hotfix start <name> --no-fetch --no-worktree
-NODE_OPTIONS=--no-deprecation node --import=tsx/esm .agents/skills/git-delivery/scripts/admission.ts publish hotfix
 "$GIT_FLOW_BIN" hotfix publish
 ```
 
+First-publish Guard input template (pseudocode, not a standalone shell command):
+
+```text
+<Root-issued single-use secret-free JSON proof bytes on stdin> |
+  NODE_OPTIONS=--no-deprecation node --import=tsx/esm .agents/skills/git-delivery/scripts/admission.ts publish feature
+```
+
+Run the pinned Git Flow publish only after that proof-bearing Guard returns PASS. Never store proof in a file or environment variable. For a later push, Root supplies fresh proof bytes on stdin to the matching `admission.ts push <kind>` Guard; then use the ordinary non-force push below.
+
 Open a feature PR to `dev` and a release or hotfix PR to `main`. After a Founder-merged release or hotfix, sync only its reviewed changes back to `dev` through a separate PR. Do not assume a hotfix fixture proves release PR acceptance.
 
-The Git Flow `publish` command creates the remote topic branch and refuses if it already exists. For later commits on that published branch, rerun the matching `publish` admission guard and use an ordinary non-force push to the verified `origin` upstream.
+The Git Flow `publish` command creates the remote topic branch and refuses if it already exists. For later commits on that published branch, rerun the distinct `push` admission guard and use an ordinary non-force `git push` to the verified `origin` upstream. Never invoke Git Flow publish twice on one feature branch.
+
+### Task mode and proof input
+
+Root selects `task_scope=SOURCE|NON_SOURCE` and mode only from the exact Founder-approved Work Order. Supported modes are `PR_FIRST_FINAL_HEAD`, `PRE_PUBLISH_CANDIDATE_PILOT`, and `MANDATORY_PRE_PUBLISH`; no environment, branch, receipt, Issue header, same-account comment, or default may select a mode. The cutover implementation PR is explicitly `PR_FIRST_FINAL_HEAD`; parked #89 remains legacy. A Source release/hotfix is not a `NON_SOURCE` bypass.
+
+For candidate modes, Root establishes a genuinely distinct Native Reviewer PASS and `ROOT_PROVENANCE_VERIFIED` in-session before each effect. For legacy mode, Root supplies the exact task-mode approval/provenance. The Writer passes a single-use, secret-free JSON proof on stdin to the matching `admission.ts publish <kind>` Guard for first publish or `admission.ts push <kind>` Guard for a later ordinary push. The Guard rejects absent, oversized, malformed, duplicate-key, unknown-field, unsupported-mode, wrong-action/kind, stale-H/tree/base/merge-base/diff, and remote/upstream-mismatched proofs before the effect. It checks data consistency; a `ROOT_PROVENANCE_VERIFIED` field is not cryptographic Reviewer authentication. Never persist proof, pass it in an environment flag, or publish it as a GitHub comment. `start` remains proof-free and retains its existing protected-base guard.
+
+At the effect boundary Root reads live protected-base and topic refs; the Guard also reads live remote refs and current local HEAD/tree/merge-base/diff metadata with `GIT_OPTIONAL_LOCKS=0`. First publish requires the topic ref absent. Later `push` requires the matching `origin/<branch>` upstream and safe remote ancestry; a new H requires new proof. These are procedural checks with a Guard-to-Git TOCTOU window. Direct `git push` remains technically possible outside the Guard; this is not OS- or Git-server enforcement.
 
 ## Finish boundary
 

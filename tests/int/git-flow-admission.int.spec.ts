@@ -5,6 +5,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  renameSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -14,7 +15,11 @@ import { delimiter, join, resolve } from 'node:path'
 
 import { describe, expect, it } from 'vitest'
 
-import { assertGitFlowAdmission } from '../../.agents/skills/git-delivery/scripts/admission'
+import {
+  assertGitFlowAdmission,
+  parsePublishProof,
+  readGitFlowAdmissionState,
+} from '../../.agents/skills/git-delivery/scripts/admission'
 
 const skillPath = resolve('.agents/skills/git-delivery/SKILL.md')
 const workflowPath = resolve('.github/workflows/ci.yml')
@@ -49,6 +54,65 @@ const runGitFlow = (cwd: string, args: string[]) => {
 const configureIdentity = (cwd: string) => {
   runGit(cwd, ['config', 'user.name', 'Git Flow fixture'])
   runGit(cwd, ['config', 'user.email', 'git-flow-fixture@example.invalid'])
+}
+
+const configureOriginRewrite = (cwd: string, remote: string) =>
+  runGit(cwd, [
+    'config',
+    `url.${remote}.insteadOf`,
+    'https://github.com/bemoat/web-starter-v2.git',
+  ])
+
+const createProof = (
+  cwd: string,
+  action: 'publish' | 'push',
+  kind: 'feature' | 'release' | 'hotfix',
+  overrides: Record<string, string> = {},
+) => {
+  const state = readGitFlowAdmissionState(cwd, action, kind)
+  if (!state.tree || !state.liveBaseHead || !state.mergeBase || !state.diffFingerprint) {
+    throw new Error('fixture did not produce a complete publish state')
+  }
+  const remoteRef = action === 'publish' ? 'ABSENT' : state.liveRemoteBranchHead
+  if (!remoteRef) throw new Error('push fixture requires a live remote topic ref')
+
+  return parsePublishProof(
+    JSON.stringify({
+      schema_version: 1,
+      issue: '70',
+      work_order_url: 'https://github.com/bemoat/web-starter-v2/issues/70#issuecomment-6758876689',
+      founder_attestation_url:
+        'https://github.com/bemoat/web-starter-v2/issues/70#issuecomment-6758919005',
+      task_scope: 'SOURCE',
+      mode: 'PR_FIRST_FINAL_HEAD',
+      kind,
+      action,
+      origin: state.origin,
+      ref: `refs/heads/${state.branch}`,
+      upstream: `origin/${state.branch}`,
+      head: state.head,
+      tree: state.tree,
+      reviewed_base: state.liveBaseHead,
+      merge_base: state.mergeBase,
+      diff_fingerprint: state.diffFingerprint,
+      material_inputs: 'fixture-only',
+      writer_child: 'writer-fixture',
+      reviewer_child: 'NOT_REQUIRED_LEGACY_MODE',
+      host: 'fixture workspace-write',
+      permissions: 'fixture auto_review',
+      reviewer_verdict: 'LEGACY_PR_FIRST_AUTHORIZED',
+      findings: 'NOT_APPLICABLE_LEGACY_PR_FIRST',
+      no_mutation: 'NOT_APPLICABLE_LEGACY_PR_FIRST',
+      root_readback: 'fixture root readback',
+      root_provenance: 'ROOT_PROVENANCE_VERIFIED',
+      remote_ref: remoteRef,
+      current_base: state.liveBaseHead,
+      observed_at: '2026-01-01T00:00:00.000Z',
+      ...overrides,
+    }),
+    action,
+    kind,
+  )
 }
 
 const createFixture = (initializeGitFlow: boolean) => {
@@ -141,6 +205,8 @@ describe('Git Flow delivery admission', () => {
     expect(skill).toContain('release/*')
     expect(skill).toContain('hotfix/*')
     expect(skill).toContain('ordinary non-force push')
+    expect(skill).toContain('Root-issued single-use secret-free JSON proof bytes on stdin')
+    expect(skill).toContain('Never store proof in a file or environment variable')
   })
 
   it('requires absolute verified CLI provenance from Root through guarded commands', () => {
@@ -262,6 +328,7 @@ describe('Git Flow delivery admission', () => {
       )
 
       runGit(work, ['config', '--unset-all', 'remote.origin.pushurl'])
+      configureOriginRewrite(work, join(fixtureRoot, 'remote.git'))
       writeFileSync(join(work, '.git', 'info', 'exclude'), '.next/\n.open-next/\n.wrangler/\n', {
         flag: 'a',
       })
@@ -296,8 +363,12 @@ describe('Git Flow delivery admission', () => {
       expect(() => assertGitFlowAdmission('start', 'feature', work)).toThrow('feature start requires dev')
       expect(() => assertGitFlowAdmission('start', 'release', work)).toThrow('release start requires dev')
       expect(() => assertGitFlowAdmission('start', 'hotfix', work)).toThrow('hotfix start requires main')
-      expect(() => assertGitFlowAdmission('publish', 'feature', work)).not.toThrow()
-      expect(() => assertGitFlowAdmission('publish', 'release', work)).toThrow(
+      expect(() =>
+        assertGitFlowAdmission('publish', 'feature', work, createProof(work, 'publish', 'feature')),
+      ).not.toThrow()
+      expect(() =>
+        assertGitFlowAdmission('publish', 'release', work, createProof(work, 'publish', 'release')),
+      ).toThrow(
         'release publish requires a release branch',
       )
       runGit(work, ['config', 'branch.feature/4-git-flow-fixture.remote', 'other'])
@@ -306,16 +377,22 @@ describe('Git Flow delivery admission', () => {
         'branch.feature/4-git-flow-fixture.merge',
         'refs/heads/feature/4-git-flow-fixture',
       ])
-      expect(() => assertGitFlowAdmission('publish', 'feature', work)).toThrow(
-        'publish upstream must be origin/feature/4-git-flow-fixture',
+      expect(() =>
+        assertGitFlowAdmission('publish', 'feature', work, createProof(work, 'publish', 'feature')),
+      ).toThrow(
+        'first publish requires no existing branch upstream',
       )
       runGit(work, ['config', '--unset-all', 'branch.feature/4-git-flow-fixture.remote'])
       runGit(work, ['config', '--unset-all', 'branch.feature/4-git-flow-fixture.merge'])
-      expect(() => assertGitFlowAdmission('publish', 'feature', work)).not.toThrow()
+      expect(() =>
+        assertGitFlowAdmission('publish', 'feature', work, createProof(work, 'publish', 'feature')),
+      ).not.toThrow()
       runGit(work, ['switch', 'dev'])
       expect(() => assertGitFlowAdmission('start', 'release', work)).not.toThrow()
       expect(() => assertGitFlowAdmission('start', 'hotfix', work)).toThrow('hotfix start requires main')
-      expect(() => assertGitFlowAdmission('publish', 'feature', work)).toThrow(
+      expect(() =>
+        assertGitFlowAdmission('publish', 'feature', work, createProof(work, 'publish', 'feature')),
+      ).toThrow(
         'feature publish requires a feature branch',
       )
       runGit(work, ['switch', 'main'])
@@ -348,6 +425,228 @@ describe('Git Flow delivery admission', () => {
         'cwd is not the repository root',
       )
       expect(runGit(work, ['branch', '--list', 'feature/4-wrong-ref']).trim()).toBe('')
+    } finally {
+      rmSync(fixtureRoot, { recursive: true, force: true })
+    }
+  })
+
+  it('requires current, complete publish proof before first remote publication', () => {
+    const { fixtureRoot, remote, work } = createFixture(false)
+
+    try {
+      runGit(work, ['remote', 'set-url', 'origin', 'https://github.com/bemoat/web-starter-v2.git'])
+      configureOriginRewrite(work, remote)
+      runGit(work, ['switch', '-c', 'feature/70-proof-fixture'])
+
+      expect(() => assertGitFlowAdmission('publish', 'feature', work)).toThrow(
+        'publish/push proof is required',
+      )
+      expect(() => parsePublishProof('{', 'publish', 'feature')).toThrow('not valid JSON')
+      expect(() => parsePublishProof('{"schema_version":1,"schema_version":1}', 'publish', 'feature'))
+        .toThrow('duplicate keys or noncanonical encoding')
+
+      const proof = createProof(work, 'publish', 'feature')
+      expect(() =>
+        parsePublishProof(JSON.stringify(proof), 'publish', 'feature'),
+      ).not.toThrow()
+      const malformed = JSON.stringify({ ...proof, unexpected: 'field' })
+      expect(() => parsePublishProof(malformed, 'publish', 'feature')).toThrow('unknown field')
+
+      expect(() =>
+        parsePublishProof(JSON.stringify({ ...proof, mode: 'UNSELECTED_MODE' }), 'publish', 'feature'),
+      ).toThrow('mode is unsupported')
+      const failedReviewInput = JSON.stringify({
+        ...proof,
+        mode: 'MANDATORY_PRE_PUBLISH',
+        reviewer_child: 'reviewer-fixture',
+        reviewer_verdict: 'FAIL',
+      })
+      const localHeadBeforeFail = runGit(work, ['rev-parse', 'HEAD']).trim()
+      const statusBeforeFail = runGit(work, ['status', '--porcelain', '--untracked-files=all'])
+      const remoteBeforeFail = runGit(work, [
+        'ls-remote',
+        '--heads',
+        'origin',
+        'refs/heads/feature/70-proof-fixture',
+      ]).trim()
+      expect(() =>
+        parsePublishProof(failedReviewInput, 'publish', 'feature'),
+      ).toThrow('candidate Reviewer PASS is required')
+      expect(runGit(work, ['rev-parse', 'HEAD']).trim()).toBe(localHeadBeforeFail)
+      expect(runGit(work, ['status', '--porcelain', '--untracked-files=all'])).toBe(statusBeforeFail)
+      expect(
+        runGit(work, [
+          'ls-remote',
+          '--heads',
+          'origin',
+          'refs/heads/feature/70-proof-fixture',
+        ]).trim(),
+      ).toBe(remoteBeforeFail)
+      expect(() =>
+        parsePublishProof(JSON.stringify({ ...proof, root_readback: '' }), 'publish', 'feature'),
+      ).toThrow('proof evidence fields must not be empty')
+
+      const duplicateField = JSON.stringify(proof).replace('"issue":"70"', '"issue":"70","issue":"70"')
+      expect(() => parsePublishProof(duplicateField, 'publish', 'feature')).toThrow(
+        'duplicate keys or noncanonical encoding',
+      )
+      expect(() => parsePublishProof(' '.repeat(32 * 1024 + 1), 'publish', 'feature')).toThrow(
+        'too large',
+      )
+
+      const staleHead = createProof(work, 'publish', 'feature', { head: '0'.repeat(40) })
+      expect(() => assertGitFlowAdmission('publish', 'feature', work, staleHead)).toThrow(
+        'proof H does not match current HEAD',
+      )
+
+      const wrongFingerprint = `${proof.diff_fingerprint.slice(0, -1)}${
+        proof.diff_fingerprint.endsWith('0') ? '1' : '0'
+      }`
+      const staleFingerprint = createProof(work, 'publish', 'feature', {
+        diff_fingerprint: wrongFingerprint,
+      })
+      const wrongTree = createProof(work, 'publish', 'feature', { tree: '0'.repeat(40) })
+      const localHeadBeforeMismatch = runGit(work, ['rev-parse', 'HEAD']).trim()
+      const statusBeforeMismatch = runGit(work, ['status', '--porcelain', '--untracked-files=all'])
+      const remoteBeforeMismatch = runGit(work, [
+        'ls-remote',
+        '--heads',
+        'origin',
+        'refs/heads/feature/70-proof-fixture',
+      ]).trim()
+      expect(() =>
+        assertGitFlowAdmission('publish', 'feature', work, staleFingerprint),
+      ).toThrow('proof changed-path/mode/blob fingerprint is stale')
+      expect(() => assertGitFlowAdmission('publish', 'feature', work, wrongTree)).toThrow(
+        'proof tree does not match current HEAD',
+      )
+      expect(runGit(work, ['rev-parse', 'HEAD']).trim()).toBe(localHeadBeforeMismatch)
+      expect(runGit(work, ['status', '--porcelain', '--untracked-files=all'])).toBe(
+        statusBeforeMismatch,
+      )
+      expect(
+        runGit(work, [
+          'ls-remote',
+          '--heads',
+          'origin',
+          'refs/heads/feature/70-proof-fixture',
+        ]).trim(),
+      ).toBe(remoteBeforeMismatch)
+
+      const sameReviewer = JSON.stringify({
+        ...proof,
+        mode: 'MANDATORY_PRE_PUBLISH',
+        reviewer_child: proof.writer_child,
+        reviewer_verdict: 'PRE_PR_REVIEW_PASS',
+      })
+      expect(() => parsePublishProof(sameReviewer, 'publish', 'feature')).toThrow(
+        'distinct Writer and Reviewer children',
+      )
+
+      const existingTopic = `refs/heads/feature/70-proof-fixture`
+      runGit(work, ['push', 'origin', `HEAD:${existingTopic}`])
+      expect(() =>
+        assertGitFlowAdmission('publish', 'feature', work, createProof(work, 'publish', 'feature')),
+      ).toThrow('first publish requires the remote topic ref to be absent')
+    } finally {
+      rmSync(fixtureRoot, { recursive: true, force: true })
+    }
+  })
+
+  it('invalidates first-publish proof after live protected-base drift', () => {
+    const { fixtureRoot, remote, work } = createFixture(false)
+
+    try {
+      runGit(work, ['remote', 'set-url', 'origin', 'https://github.com/bemoat/web-starter-v2.git'])
+      configureOriginRewrite(work, remote)
+      runGit(work, ['switch', '-c', 'feature/70-base-drift-fixture'])
+      const proof = createProof(work, 'publish', 'feature')
+      const featureHead = runGit(work, ['rev-parse', 'HEAD']).trim()
+
+      runGit(work, ['switch', 'dev'])
+      runGit(work, ['commit', '--allow-empty', '-m', 'fixture protected base advances'])
+      runGit(work, ['push', 'origin', 'dev'])
+      runGit(work, ['switch', 'feature/70-base-drift-fixture'])
+
+      expect(() => assertGitFlowAdmission('publish', 'feature', work, proof)).toThrow(
+        'proof reviewed/current base does not match live protected base',
+      )
+      expect(runGit(work, ['rev-parse', 'HEAD']).trim()).toBe(featureHead)
+      expect(runGit(work, ['ls-remote', '--heads', 'origin', 'refs/heads/feature/70-base-drift-fixture']).trim())
+        .toBe('')
+    } finally {
+      rmSync(fixtureRoot, { recursive: true, force: true })
+    }
+  })
+
+  it('rejects stale later-push proof after a new head without changing refs or WIP', () => {
+    const { fixtureRoot, remote, work } = createFixture(false)
+    const branch = 'feature/70-stale-push-fixture'
+    const remoteRef = `refs/heads/${branch}`
+
+    try {
+      runGit(work, ['remote', 'set-url', 'origin', 'https://github.com/bemoat/web-starter-v2.git'])
+      configureOriginRewrite(work, remote)
+      runGit(work, ['switch', '-c', branch])
+      runGit(work, ['commit', '--allow-empty', '-m', 'fixture publish head'])
+      runGit(work, ['push', '--set-upstream', 'origin', branch])
+      runGit(work, ['fetch', 'origin', branch])
+      const proof = createProof(work, 'push', 'feature')
+
+      runGit(work, ['commit', '--allow-empty', '-m', 'fixture later head'])
+      const localHeadBeforeGuard = runGit(work, ['rev-parse', 'HEAD']).trim()
+      const statusBeforeGuard = runGit(work, ['status', '--porcelain', '--untracked-files=all'])
+      const remoteBeforeGuard = runGit(work, ['ls-remote', '--heads', 'origin', remoteRef]).trim()
+
+      expect(() => assertGitFlowAdmission('push', 'feature', work, proof)).toThrow(
+        'proof H does not match current HEAD',
+      )
+      expect(runGit(work, ['rev-parse', 'HEAD']).trim()).toBe(localHeadBeforeGuard)
+      expect(runGit(work, ['status', '--porcelain', '--untracked-files=all'])).toBe(statusBeforeGuard)
+      expect(runGit(work, ['ls-remote', '--heads', 'origin', remoteRef]).trim()).toBe(remoteBeforeGuard)
+    } finally {
+      rmSync(fixtureRoot, { recursive: true, force: true })
+    }
+  })
+
+  it('fingerprints harmless documentation reflow and rename changes', () => {
+    const { fixtureRoot, remote, work } = createFixture(false)
+
+    try {
+      runGit(work, ['remote', 'set-url', 'origin', 'https://github.com/bemoat/web-starter-v2.git'])
+      configureOriginRewrite(work, remote)
+      runGit(work, ['switch', '-c', 'feature/70-docs-fingerprint-fixture'])
+      mkdirSync(join(work, 'docs'))
+      const sourcePath = join(work, 'docs', 'guide.md')
+      const renamedPath = join(work, 'docs', 'reference.md')
+      const sourceMarkdown =
+        '# Fixture Guide\n\nUse this guide for the fixture. It demonstrates the stable link target.\n\n[Home](../tracked.txt)\n'
+      writeFileSync(sourcePath, sourceMarkdown)
+      runGit(work, ['add', 'docs/guide.md'])
+      runGit(work, ['commit', '-m', 'fixture source markdown guide'])
+      const proof = createProof(work, 'publish', 'feature')
+      const sourceStructure = {
+        heading: sourceMarkdown.match(/^# .+$/m)?.[0],
+        link: sourceMarkdown.match(/\[Home\]\(([^)]+)\)/)?.[1],
+      }
+
+      renameSync(sourcePath, renamedPath)
+      const reflowedMarkdown =
+        '# Fixture Guide\n\nUse this guide for the\nfixture. It demonstrates the stable link target.\n\n[Home](../tracked.txt)\n'
+      writeFileSync(renamedPath, reflowedMarkdown)
+      runGit(work, ['add', '--all'])
+      runGit(work, ['commit', '-m', 'fixture documentation reflow and rename'])
+
+      const changedStructure = {
+        heading: reflowedMarkdown.match(/^# .+$/m)?.[0],
+        link: reflowedMarkdown.match(/\[Home\]\(([^)]+)\)/)?.[1],
+      }
+      expect(changedStructure).toEqual(sourceStructure)
+      const changed = readGitFlowAdmissionState(work, 'publish', 'feature')
+      expect(changed.diffFingerprint).not.toBe(proof.diff_fingerprint)
+      expect(() => assertGitFlowAdmission('publish', 'feature', work, proof)).toThrow(
+        'proof H does not match current HEAD',
+      )
     } finally {
       rmSync(fixtureRoot, { recursive: true, force: true })
     }
@@ -411,12 +710,15 @@ describe('Git Flow delivery admission', () => {
 
     try {
       runGit(work, ['remote', 'set-url', 'origin', 'https://github.com/bemoat/web-starter-v2.git'])
+      configureOriginRewrite(work, join(fixtureRoot, 'remote.git'))
       writeFileSync(join(work, '.git', 'info', 'exclude'), '\n.env\n.env.*\n', { flag: 'a' })
       writeFileSync(join(work, '.env'), 'synthetic fixture value\n', { mode: 0o600 })
 
       expect(() => assertGitFlowAdmission('start', 'feature', work)).not.toThrow()
       runGit(work, ['switch', '-c', 'feature/git-flow-env-fixture'])
-      expect(() => assertGitFlowAdmission('publish', 'feature', work)).not.toThrow()
+      expect(() =>
+        assertGitFlowAdmission('publish', 'feature', work, createProof(work, 'publish', 'feature')),
+      ).not.toThrow()
     } finally {
       rmSync(fixtureRoot, { recursive: true, force: true })
     }
@@ -501,11 +803,7 @@ describe('Git Flow delivery admission', () => {
 
         try {
           runGit(work, ['remote', 'set-url', 'origin', 'https://github.com/bemoat/web-starter-v2.git'])
-          runGit(work, [
-            'config',
-            `url.${remote}.insteadOf`,
-            'https://github.com/bemoat/web-starter-v2.git',
-          ])
+          configureOriginRewrite(work, remote)
           if (base === 'main') runGit(work, ['switch', 'main'])
           const baseSha = runGit(work, ['rev-parse', base]).trim()
 
@@ -515,7 +813,9 @@ describe('Git Flow delivery admission', () => {
           expect(runGit(work, ['branch', '--show-current']).trim()).toBe(branch)
           expect(runGit(work, ['rev-parse', 'HEAD']).trim()).toBe(baseSha)
           runGit(work, ['commit', '--allow-empty', '-m', `fixture ${kind}`])
-          expect(() => assertGitFlowAdmission('publish', kind, work)).not.toThrow()
+          expect(() =>
+            assertGitFlowAdmission('publish', kind, work, createProof(work, 'publish', kind)),
+          ).not.toThrow()
           runGitFlow(work, [kind, 'publish'])
 
           expect(runGit(work, ['ls-remote', '--heads', remote, `refs/heads/${branch}`])).toContain(
@@ -523,6 +823,16 @@ describe('Git Flow delivery admission', () => {
           )
           expect(runGit(work, ['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}']).trim()).toBe(
             `origin/${branch}`,
+          )
+
+          runGit(work, ['fetch', 'origin', branch])
+          runGit(work, ['commit', '--allow-empty', '-m', `fixture ${kind} follow-up`])
+          expect(() =>
+            assertGitFlowAdmission('push', kind, work, createProof(work, 'push', kind)),
+          ).not.toThrow()
+          runGit(work, ['push'])
+          expect(runGit(work, ['ls-remote', '--heads', remote, `refs/heads/${branch}`])).toContain(
+            runGit(work, ['rev-parse', 'HEAD']).trim(),
           )
         } finally {
           rmSync(fixtureRoot, { recursive: true, force: true })
