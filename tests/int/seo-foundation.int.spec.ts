@@ -104,18 +104,37 @@ describe('SEO foundation', () => {
       SITE_DESCRIPTION: 'A real description',
       SITE_SOCIAL_IMAGE_URL: 'https://cdn.bemoat.com/images/social-card.png',
     })
-    const metadata = createRouteMetadata(
-      {
-        path: '/candidate',
-        title: 'Candidate',
-        description: 'Candidate page',
-        publicReady: false,
-      },
-      config,
-    )
+    const route = {
+      path: '/candidate',
+      title: 'Candidate',
+      description: 'Candidate page',
+    }
+    const unreadyMetadata = createRouteMetadata({ ...route, publicReady: false }, config)
 
-    expect(metadata.robots).toEqual({ index: false, follow: false })
-    expect(metadata.alternates).toBeUndefined()
+    expect(unreadyMetadata.robots).toEqual({ index: false, follow: false })
+    expect(unreadyMetadata.alternates).toBeUndefined()
+    expect(unreadyMetadata.openGraph).toBeUndefined()
+    expect(unreadyMetadata.twitter).toBeUndefined()
+
+    const readyMetadata = createRouteMetadata({ ...route, publicReady: true }, config)
+
+    expect(readyMetadata.robots).toEqual({ index: true, follow: true })
+    expect(readyMetadata.alternates?.canonical).toBe('https://tenant.bemoat.com/candidate')
+    expect(readyMetadata.openGraph).toMatchObject({
+      title: 'Candidate',
+      description: 'Candidate page',
+      type: 'website',
+      url: 'https://tenant.bemoat.com/candidate',
+      locale: 'en_US',
+      siteName: 'A real site',
+      images: ['https://cdn.bemoat.com/images/social-card.png'],
+    })
+    expect(readyMetadata.twitter).toMatchObject({
+      card: 'summary_large_image',
+      title: 'Candidate',
+      description: 'Candidate page',
+      images: ['https://cdn.bemoat.com/images/social-card.png'],
+    })
   })
 
   it('keeps an otherwise valid origin unpublished until explicit opt-in', () => {
