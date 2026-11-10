@@ -634,11 +634,15 @@ export const parsePublishProof = (source: string, action: 'publish' | 'push', ki
     mode !== 'PRE_PUBLISH_CANDIDATE_PILOT' &&
     mode !== 'MANDATORY_PRE_PUBLISH'
   ) throw new Error('proof mode is unsupported')
-  if (mode !== 'PR_FIRST_FINAL_HEAD' && task_scope !== 'SOURCE') {
-    throw new Error('candidate modes require SOURCE task scope')
-  }
   if (proof_kind !== 'feature' && proof_kind !== 'release' && proof_kind !== 'hotfix') {
     throw new Error('proof kind is unsupported')
+  }
+  if (
+    mode !== 'PR_FIRST_FINAL_HEAD' &&
+    task_scope !== 'SOURCE' &&
+    !(task_scope === 'NON_SOURCE' && (proof_kind === 'release' || proof_kind === 'hotfix'))
+  ) {
+    throw new Error('candidate NON_SOURCE mode is limited to release or hotfix')
   }
   if (proof_action !== 'publish' && proof_action !== 'push') throw new Error('proof action is unsupported')
   if (proof_kind !== kind || proof_action !== action) throw new Error('proof action or kind does not match Guard')

@@ -758,6 +758,109 @@ describe('Git Flow delivery admission', () => {
     }
   })
 
+  it('admits only scoped NON_SOURCE candidate release and hotfix guards', () => {
+    const candidateModes = [
+      {
+        mode: 'PRE_PUBLISH_CANDIDATE_PILOT',
+        reviewer_child: 'reviewer-fixture',
+        reviewer_verdict: 'PRE_PR_REVIEW_PASS',
+      },
+      {
+        mode: 'MANDATORY_PRE_PUBLISH',
+        reviewer_child: 'reviewer-fixture',
+        reviewer_verdict: 'PRE_PR_REVIEW_PASS',
+      },
+    ] as const
+
+    // Synthetic proof values exercise the authorized Work Order §3 schema case only.
+    for (const taskMode of candidateModes) {
+      for (const kind of ['release', 'hotfix'] as const) {
+        for (const action of ['publish', 'push'] as const) {
+          const { fixtureRoot, remote, work } = createFixture(false)
+          const branch = `${kind}/70-nonsource-${taskMode.mode.toLowerCase()}-${action}-fixture`
+          const topicRef = `refs/heads/${branch}`
+
+          try {
+            runGit(work, ['remote', 'set-url', 'origin', 'https://github.com/bemoat/web-starter-v2.git'])
+            if (kind === 'hotfix') runGit(work, ['switch', '--detach', 'origin/main'])
+            else runGit(work, ['switch', 'dev'])
+            runGit(work, ['switch', '-c', branch])
+
+            let remoteHead: string | null = null
+            if (action === 'push') {
+              runGit(work, ['commit', '--allow-empty', '-m', `fixture NON_SOURCE ${kind} published head`])
+              remoteHead = runGit(work, ['rev-parse', 'HEAD']).trim()
+              runGit(work, ['push', remote, `HEAD:${topicRef}`])
+              runGit(work, ['update-ref', `refs/remotes/origin/${branch}`, remoteHead])
+              runGit(work, ['config', `branch.${branch}.remote`, 'origin'])
+              runGit(work, ['config', `branch.${branch}.merge`, topicRef])
+              runGit(work, ['commit', '--allow-empty', '-m', `fixture NON_SOURCE ${kind} new head`])
+            }
+
+            const proofInput = createProofInput(work, remote, action, kind, {
+              ...taskMode,
+              task_scope: 'NON_SOURCE',
+              findings: `synthetic authorized NON_SOURCE ${kind} candidate fixture`,
+              no_mutation: 'fixture Reviewer state unchanged',
+            })
+            const state = runGitFlowAdmissionInput(
+              action,
+              kind,
+              work,
+              proofInput,
+              fixtureTransport(work, remote),
+            )
+
+            expect(state.branch).toBe(branch)
+            expect(state.liveBaseHead).toBeTruthy()
+            if (action === 'publish') {
+              expect(state.liveRemoteBranchHead).toBeNull()
+              expect(state.upstream).toBeNull()
+            } else {
+              expect(state.liveRemoteBranchHead).toBe(remoteHead)
+              expect(state.remoteHeadIsAncestor).toBe(true)
+              expect(state.upstream).toEqual({ remote: 'origin', ref: topicRef })
+            }
+          } finally {
+            rmSync(fixtureRoot, { recursive: true, force: true })
+          }
+        }
+      }
+    }
+
+    const { fixtureRoot, remote, work } = createFixture(false)
+    try {
+      runGit(work, ['remote', 'set-url', 'origin', 'https://github.com/bemoat/web-starter-v2.git'])
+      runGit(work, ['switch', 'dev'])
+      runGit(work, ['switch', '-c', 'feature/70-nonsource-candidate-refusal-fixture'])
+      const proofInput = createProofInput(work, remote, 'publish', 'feature', {
+        mode: 'PRE_PUBLISH_CANDIDATE_PILOT',
+        task_scope: 'NON_SOURCE',
+        reviewer_child: 'reviewer-fixture',
+        reviewer_verdict: 'PRE_PR_REVIEW_PASS',
+      })
+      const headBefore = runGit(work, ['rev-parse', 'HEAD']).trim()
+      const statusBefore = runGit(work, ['status', '--porcelain', '--untracked-files=all'])
+      const remoteRefsBefore = readFixtureRemoteRefs(work, remote)
+      let remoteReads = 0
+
+      expect(() => runGitFlowAdmissionInput('publish', 'feature', work, proofInput, {
+        readRemoteRef: (url, ref) => {
+          remoteReads += 1
+          return fixtureTransport(work, remote).readRemoteRef(url, ref)
+        },
+      })).toThrow('candidate NON_SOURCE mode is limited to release or hotfix')
+      expect(remoteReads).toBe(0)
+      expect(runGit(work, ['rev-parse', 'HEAD']).trim()).toBe(headBefore)
+      expect(runGit(work, ['status', '--porcelain', '--untracked-files=all'])).toBe(statusBefore)
+      expect([...readFixtureRemoteRefs(work, remote).entries()].sort()).toEqual(
+        [...remoteRefsBefore.entries()].sort(),
+      )
+    } finally {
+      rmSync(fixtureRoot, { recursive: true, force: true })
+    }
+  })
+
   it('guards and dispatches only the candidate first-publish ref effect', () => {
     const { fixtureRoot, remote, work } = createFixture(false)
 
