@@ -584,7 +584,7 @@ describe('Git Flow delivery admission', () => {
       const remoteBeforeMismatch = runGit(work, [
         'ls-remote',
         '--heads',
-        'origin',
+        remote,
         'refs/heads/feature/70-proof-fixture',
       ]).trim()
       expect(() =>
@@ -773,7 +773,7 @@ describe('Git Flow delivery admission', () => {
       rmSync(indexLock)
 
       const otherWorktree = join(fixtureRoot, 'other-worktree')
-      runGit(work, ['worktree', 'add', '--detach', otherWorktree, 'main'])
+      runGit(work, ['worktree', 'add', '--detach', otherWorktree, 'HEAD'])
       attempt('exactly one canonical worktree is required')
       runGit(work, ['worktree', 'remove', otherWorktree])
 
