@@ -39,36 +39,33 @@ Every ignored or untracked path outside the existing preserved WIP allowlists re
 
 Set `GIT_FLOW_BIN` to the verified absolute path in the current Child's shell and explicitly include it in each guarded command environment. Run `"$GIT_FLOW_BIN"` directly; do not rely on a shell `git flow` alias, PATH resolution, or inherited process environment. Confirm the version before use. Run the admission guard before each start or publish. Configure a local repository only after `dev` is protected:
 
+The following block is a command-order sketch, not a standalone or copy-paste shell script. For each publish Guard invocation, Root supplies the exact single-use proof bytes directly to that process's stdin. The Guard waits for those bytes; the effect command is dispatched only after that Guard returns PASS. Do not run a displayed publish Guard line by itself without Root's proof input.
+
 ```bash
 export GIT_FLOW_BIN=/absolute/path/to/pinned/git-flow
 "$GIT_FLOW_BIN" version # must report 2.1.0 (git-flow-next)
 "$GIT_FLOW_BIN" init --local --main=main --develop=dev --no-create-branches --defaults
 
 NODE_OPTIONS=--no-deprecation node --import=tsx/esm .agents/skills/git-delivery/scripts/admission.ts start feature
-"$GIT_FLOW_BIN" feature start <name> --no-fetch --no-worktree
-"$GIT_FLOW_BIN" feature publish
+GIT_OPTIONAL_LOCKS=0 "$GIT_FLOW_BIN" feature start <name> --no-fetch --no-worktree
+# Root supplies proof bytes directly to this Guard's stdin.
+NODE_OPTIONS=--no-deprecation node --import=tsx/esm .agents/skills/git-delivery/scripts/admission.ts publish feature && GIT_OPTIONAL_LOCKS=0 "$GIT_FLOW_BIN" feature publish
 
 NODE_OPTIONS=--no-deprecation node --import=tsx/esm .agents/skills/git-delivery/scripts/admission.ts start release
-"$GIT_FLOW_BIN" release start <name> --no-fetch --no-worktree
-"$GIT_FLOW_BIN" release publish
+GIT_OPTIONAL_LOCKS=0 "$GIT_FLOW_BIN" release start <name> --no-fetch --no-worktree
+# Root supplies proof bytes directly to this Guard's stdin.
+NODE_OPTIONS=--no-deprecation node --import=tsx/esm .agents/skills/git-delivery/scripts/admission.ts publish release && GIT_OPTIONAL_LOCKS=0 "$GIT_FLOW_BIN" release publish
 
 NODE_OPTIONS=--no-deprecation node --import=tsx/esm .agents/skills/git-delivery/scripts/admission.ts start hotfix
-"$GIT_FLOW_BIN" hotfix start <name> --no-fetch --no-worktree
-"$GIT_FLOW_BIN" hotfix publish
+GIT_OPTIONAL_LOCKS=0 "$GIT_FLOW_BIN" hotfix start <name> --no-fetch --no-worktree
+# Root supplies proof bytes directly to this Guard's stdin.
+NODE_OPTIONS=--no-deprecation node --import=tsx/esm .agents/skills/git-delivery/scripts/admission.ts publish hotfix && GIT_OPTIONAL_LOCKS=0 "$GIT_FLOW_BIN" hotfix publish
 ```
-
-First-publish Guard input template (pseudocode, not a standalone shell command):
-
-```text
-<Root-issued single-use secret-free JSON proof bytes on stdin> |
-  NODE_OPTIONS=--no-deprecation node --import=tsx/esm .agents/skills/git-delivery/scripts/admission.ts publish feature
-```
-
-Run the pinned Git Flow publish only after that proof-bearing Guard returns PASS. Never store proof in a file or environment variable. For a later push, Root supplies fresh proof bytes on stdin to the matching `admission.ts push <kind>` Guard; then use the ordinary non-force push below.
+These proof-bearing Guard commands consume Root's JSON from stdin. An absent or invalid proof fails closed and `&&` prevents the Git Flow effect. Never store proof in a file or environment variable. For a later push, Root supplies fresh proof bytes on stdin to `admission.ts push <kind>`; then use the explicit ordinary non-force command below.
 
 Open a feature PR to `dev` and a release or hotfix PR to `main`. After a Founder-merged release or hotfix, sync only its reviewed changes back to `dev` through a separate PR. Do not assume a hotfix fixture proves release PR acceptance.
 
-The Git Flow `publish` command creates the remote topic branch and refuses if it already exists. For later commits on that published branch, rerun the distinct `push` admission guard and use an ordinary non-force `git push` to the verified `origin` upstream. Never invoke Git Flow publish twice on one feature branch.
+The Git Flow `publish` command creates the remote topic branch and refuses if it already exists. For later commits on that published branch, rerun the distinct `push` admission guard with fresh per-H proof, then use an explicit ordinary non-force push to canonical `origin`, with the refspec `HEAD:refs/heads/<current branch>`, `--no-follow-tags`, and `--recurse-submodules=no`. The guard rejects multiple or rewritten push URLs, mirror mode, configured push refspecs, and push settings that widen or force the effect. Never invoke Git Flow publish twice on one feature branch.
 
 ### Task mode and proof input
 

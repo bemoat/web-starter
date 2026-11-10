@@ -45,7 +45,11 @@ type PublishProof = {
 
 export type GitFlowAdmissionState = {
   origin: string
+  originUrls: string[]
   pushOrigins: string[]
+  effectiveFetchUrls: string[]
+  effectivePushUrls: string[]
+  pushConfigurationViolations: string[]
   branch: string
   head: string
   upstream: { remote: string; ref: string } | null
@@ -62,6 +66,15 @@ export type GitFlowAdmissionState = {
   worktrees: string[]
   gitLocks: string[]
   rootEnvSafe: boolean
+}
+
+export type GitFlowAdmissionDependencies = {
+  readRemoteRef?: (canonicalOrigin: string, ref: string) => string | null
+}
+
+type GitFlowAdmissionReadOptions = {
+  dependencies?: GitFlowAdmissionDependencies
+  proof?: PublishProof
 }
 
 const expectedOrigin = 'https://github.com/bemoat/web-starter-v2.git'
@@ -98,6 +111,18 @@ const readGitConfig = (cwd: string, key: string) => {
   }
 }
 
+const readGitConfigValues = (cwd: string, key: string): string[] => {
+  try {
+    return runGit(cwd, ['config', '--get-all', key])
+      .split(/\r?\n/)
+      .map((value) => value.trim())
+      .filter(Boolean)
+  } catch (error) {
+    if (error && typeof error === 'object' && 'status' in error && error.status === 1) return []
+    throw error
+  }
+}
+
 const readRef = (cwd: string, ref: string) => {
   try {
     return runGit(cwd, ['rev-parse', '--verify', ref]).trim()
@@ -107,14 +132,33 @@ const readRef = (cwd: string, ref: string) => {
   }
 }
 
-const readRemoteRef = (cwd: string, ref: string): string | null => {
-  const result = runGit(cwd, ['ls-remote', '--heads', 'origin', ref]).trim()
+const readRemoteUrls = (cwd: string, push: boolean): string[] => {
+  try {
+    return runGit(
+      cwd,
+      ['remote', 'get-url', '--all', ...(push ? ['--push'] : []), 'origin'],
+    )
+      .split(/\r?\n/)
+      .map((url) => url.trim())
+      .filter(Boolean)
+  } catch (error) {
+    if (error && typeof error === 'object' && 'status' in error && error.status === 2) return []
+    throw error
+  }
+}
+
+const readRemoteRef = (cwd: string, remoteUrl: string, ref: string): string | null => {
+  const result = runGit(cwd, ['ls-remote', '--heads', remoteUrl, ref]).trim()
   if (!result) return null
 
   const rows = result.split(/\r?\n/)
   if (rows.length !== 1) throw new Error(`remote ref read was ambiguous: ${ref}`)
   const [sha, returnedRef] = rows[0].split(/\s+/)
-  if (returnedRef !== ref || !/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i.test(sha ?? '')) {
+  if (
+    typeof sha !== 'string' ||
+    returnedRef !== ref ||
+    !/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i.test(sha)
+  ) {
     throw new Error(`remote ref read was invalid: ${ref}`)
   }
   return sha
@@ -222,20 +266,144 @@ const hasSafeRootEnvMetadata = (workspace: string, cwd: string): boolean => {
 const targetBaseBranch = (kind: GitFlowKind): 'dev' | 'main' =>
   kind === 'feature' ? 'dev' : 'main'
 
+const configValues = (value: string) => value.split('\n').map((item) => item.trim()).filter(Boolean)
+
+const isEnabled = (value: string) => ['1', 'true', 'yes', 'on'].includes(value.toLowerCase())
+
+const readPushConfigurationViolations = (cwd: string, branch: string): string[] => {
+  const violations: string[] = []
+  if (configValues(readGitConfig(cwd, 'remote.origin.push')).length > 0) {
+    violations.push('remote.origin.push refspecs are not permitted')
+  }
+  if (configValues(readGitConfig(cwd, 'remote.origin.mirror')).some(isEnabled)) {
+    violations.push('remote.origin.mirror must not widen pushes')
+  }
+  if (configValues(readGitConfig(cwd, `branch.${branch}.pushRemote`)).length > 0) {
+    violations.push('branch-specific pushRemote is not permitted')
+  }
+  if (configValues(readGitConfig(cwd, 'remote.pushDefault')).length > 0) {
+    violations.push('remote.pushDefault is not permitted')
+  }
+  if (configValues(readGitConfig(cwd, 'push.followTags')).some(isEnabled)) {
+    violations.push('push.followTags must not widen pushes')
+  }
+  const recurseSubmodules = configValues(readGitConfig(cwd, 'push.recurseSubmodules'))
+  if (recurseSubmodules.some((value) => value.toLowerCase() !== 'no')) {
+    violations.push('push.recurseSubmodules must be unset or no')
+  }
+  return violations
+}
+
+const gitFlowLocalAdmissionViolations = (
+  cwd: string,
+  action: GitFlowAction,
+  kind: GitFlowKind,
+  state: GitFlowAdmissionState,
+): string[] => {
+  const violations: string[] = []
+  if (state.origin !== expectedOrigin) violations.push('origin is not canonical')
+  if (state.originUrls.length !== 1 || state.originUrls[0] !== expectedOrigin) {
+    violations.push('origin fetch URL is not canonical and singular')
+  }
+  if (state.pushOrigins.length === 0 || state.pushOrigins.length > 1 || state.pushOrigins.some((url) => url !== expectedOrigin)) {
+    violations.push('origin push URL is not canonical and singular')
+  }
+  if (state.effectiveFetchUrls.length !== 1 || state.effectiveFetchUrls[0] !== expectedOrigin) {
+    violations.push('effective origin fetch URL is not canonical and singular')
+  }
+  if (state.effectivePushUrls.length !== 1 || state.effectivePushUrls[0] !== expectedOrigin) {
+    violations.push('effective origin push URL is not canonical and singular')
+  }
+  violations.push(...state.pushConfigurationViolations)
+  if (state.workspace !== state.cwd) violations.push('cwd is not the repository root')
+  const unownedWip = state.status
+    .split('\n')
+    .filter(Boolean)
+    .filter((line) => {
+      const path = line.slice(3).replace(/^"(.*)"$/, '$1')
+      const root = path.split('/')[0]
+      const preserved = line.startsWith('?? ')
+        ? preservedUntrackedWip.has(path)
+        : line.startsWith('!! ') &&
+          (preservedIgnoredWip.has(root) || (line === '!! .env' && state.rootEnvSafe))
+      return !preserved
+    })
+  if (unownedWip.length > 0) violations.push('tracked or unowned WIP is present')
+  if (state.worktrees.length !== 1 || state.worktrees[0] !== state.workspace) {
+    violations.push('exactly one canonical worktree is required')
+  }
+  if (state.gitLocks.length > 0) violations.push('Git lock files are present')
+
+  if (action === 'start') {
+    const requiredBase = kind === 'hotfix' ? 'main' : 'dev'
+    if (state.branch !== requiredBase) {
+      violations.push(`${kind} start requires ${requiredBase}`)
+    } else {
+      if (
+        state.upstream?.remote !== 'origin' ||
+        state.upstream.ref !== `refs/heads/${requiredBase}`
+      ) {
+        violations.push(`${kind} start requires origin/${requiredBase} upstream`)
+      }
+      if (state.remoteBranchHead === null || state.head !== state.remoteBranchHead) {
+        violations.push(`${kind} start requires local ${requiredBase} to match origin/${requiredBase}`)
+      }
+    }
+    return violations
+  }
+
+  if (!new RegExp(`^${kind}\/[^/]+$`).test(state.branch)) {
+    violations.push(`${kind} ${action} requires a ${kind} branch`)
+  }
+  if (action === 'publish') {
+    if (state.upstream !== null) violations.push('first publish requires no existing branch upstream')
+    if (state.remoteBranchHead !== null) violations.push('first publish requires the remote topic ref to be absent')
+  } else {
+    if (state.upstream?.remote !== 'origin' || state.upstream.ref !== `refs/heads/${state.branch}`) {
+      violations.push(`push requires origin/${state.branch} upstream`)
+    }
+    if (state.remoteBranchHead === null) violations.push('push requires a local remote-tracking topic ref')
+    else if (!isAncestor(cwd, state.remoteBranchHead, state.head)) {
+      violations.push('remote topic ref is not an ancestor of local HEAD')
+    }
+  }
+  return violations
+}
+
+const gitFlowProofLocalViolations = (
+  action: GitFlowAction,
+  state: GitFlowAdmissionState,
+  proof: PublishProof,
+): string[] => {
+  if (action === 'start') return []
+  const violations: string[] = []
+  const expectedRef = `refs/heads/${state.branch}`
+  if (proof.origin !== state.origin || proof.ref !== expectedRef) {
+    violations.push('proof origin/ref does not match checkout')
+  }
+  if (proof.upstream !== `origin/${state.branch}`) {
+    violations.push('proof upstream does not match branch')
+  }
+  if (proof.head !== state.head) violations.push('proof H does not match current HEAD')
+  if (proof.tree !== state.tree) violations.push('proof tree does not match current HEAD')
+  return violations
+}
+
 export const readGitFlowAdmissionState = (
   cwd: string,
   action: GitFlowAction = 'start',
   kind: GitFlowKind = 'feature',
+  options: GitFlowAdmissionReadOptions = {},
 ): GitFlowAdmissionState => {
   const origin = readGitConfig(cwd, 'remote.origin.url')
-  const configuredPushOrigins = readGitConfig(cwd, 'remote.origin.pushurl')
+  const originUrls = readGitConfigValues(cwd, 'remote.origin.url')
+  const configuredPushOrigins = readGitConfigValues(cwd, 'remote.origin.pushurl')
   const branch = runGit(cwd, ['branch', '--show-current']).trim()
   const upstreamRemote = readGitConfig(cwd, `branch.${branch}.remote`)
   const upstreamRef = readGitConfig(cwd, `branch.${branch}.merge`)
-  const pushOrigins = (configuredPushOrigins || origin)
-    .split('\n')
-    .map((url) => url.trim())
-    .filter(Boolean)
+  const pushOrigins = configuredPushOrigins.length > 0 ? configuredPushOrigins : originUrls
+  const effectiveFetchUrls = readRemoteUrls(cwd, false)
+  const effectivePushUrls = readRemoteUrls(cwd, true)
 
   const head = runGit(cwd, ['rev-parse', 'HEAD']).trim()
   const status = runGit(cwd, ['status', '--porcelain', '--untracked-files=all', '--ignored'])
@@ -246,59 +414,75 @@ export const readGitFlowAdmissionState = (
     : false
   const remoteBranchHead = branch ? readRef(cwd, `refs/remotes/origin/${branch}`) : null
 
-  let liveRemoteBranchHead: string | null = null
-  let liveBaseHead: string | null = null
-  let tree: string | null = null
-  let mergeBase: string | null = null
-  let diffFingerprint: string | null = null
-  let remoteHeadIsAncestor: boolean | null = null
-
-  if (action !== 'start') {
-    const targetBase = targetBaseBranch(kind)
-    liveRemoteBranchHead = readRemoteRef(cwd, `refs/heads/${branch}`)
-    liveBaseHead = readRemoteRef(cwd, `refs/heads/${targetBase}`)
-    tree = runGit(cwd, ['rev-parse', 'HEAD^{tree}']).trim()
-    if (liveBaseHead) {
-      mergeBase = runGit(cwd, ['merge-base', liveBaseHead, head]).trim()
-      diffFingerprint = createHash('sha256')
-        .update(
-          runGit(cwd, [
-            'diff',
-            '--raw',
-            '--no-abbrev',
-            '--no-ext-diff',
-            '--no-renames',
-            '-z',
-            `${mergeBase}...${head}`,
-          ]),
-        )
-        .digest('hex')
-    }
-    if (action === 'push' && liveRemoteBranchHead) {
-      remoteHeadIsAncestor = isAncestor(cwd, liveRemoteBranchHead, head)
-    }
-  }
-
-  return {
+  const tree = action === 'start' ? null : runGit(cwd, ['rev-parse', 'HEAD^{tree}']).trim()
+  const localState: GitFlowAdmissionState = {
     origin,
+    originUrls,
     pushOrigins,
+    effectiveFetchUrls,
+    effectivePushUrls,
+    pushConfigurationViolations: readPushConfigurationViolations(cwd, branch),
     branch,
     head,
     upstream:
       upstreamRemote || upstreamRef ? { remote: upstreamRemote, ref: upstreamRef } : null,
     remoteBranchHead,
-    liveRemoteBranchHead,
-    liveBaseHead,
+    liveRemoteBranchHead: null,
+    liveBaseHead: null,
     tree,
-    mergeBase,
-    diffFingerprint,
-    remoteHeadIsAncestor,
+    mergeBase: null,
+    diffFingerprint: null,
+    remoteHeadIsAncestor: null,
     status,
     workspace,
     cwd: resolvedCwd,
     rootEnvSafe,
     worktrees: readWorktrees(cwd),
     gitLocks: readGitLocks(cwd),
+  }
+
+  const localViolations = gitFlowLocalAdmissionViolations(cwd, action, kind, localState)
+  if (localViolations.length > 0) throw new Error(localViolations.join('; '))
+  const proofLocalViolations = options.proof
+    ? gitFlowProofLocalViolations(action, localState, options.proof)
+    : []
+  if (proofLocalViolations.length > 0) throw new Error(proofLocalViolations.join('; '))
+  if (action === 'start') return localState
+
+  const remoteReader = options.dependencies?.readRemoteRef ?? ((url, ref) => readRemoteRef(cwd, url, ref))
+  const targetBase = targetBaseBranch(kind)
+  const liveRemoteBranchHead = remoteReader(expectedOrigin, `refs/heads/${branch}`)
+  const liveBaseHead = remoteReader(expectedOrigin, `refs/heads/${targetBase}`)
+  let mergeBase: string | null = null
+  let diffFingerprint: string | null = null
+  let remoteHeadIsAncestor: boolean | null = null
+  if (liveBaseHead) {
+    mergeBase = runGit(cwd, ['merge-base', liveBaseHead, head]).trim()
+    diffFingerprint = createHash('sha256')
+      .update(
+        runGit(cwd, [
+          'diff',
+          '--raw',
+          '--no-abbrev',
+          '--no-ext-diff',
+          '--no-renames',
+          '-z',
+          `${mergeBase}...${head}`,
+        ]),
+      )
+      .digest('hex')
+  }
+  if (action === 'push' && liveRemoteBranchHead && localState.remoteBranchHead) {
+    remoteHeadIsAncestor = isAncestor(cwd, localState.remoteBranchHead, head)
+  }
+
+  return {
+    ...localState,
+    liveRemoteBranchHead,
+    liveBaseHead,
+    mergeBase,
+    diffFingerprint,
+    remoteHeadIsAncestor,
   }
 }
 
@@ -511,27 +695,6 @@ export const parsePublishProof = (source: string, action: 'publish' | 'push', ki
   }
 }
 
-const readProofFromStdin = (action: 'publish' | 'push', kind: GitFlowKind): PublishProof => {
-  const chunks: Buffer[] = []
-  const buffer = Buffer.alloc(4_096)
-  let total = 0
-  while (true) {
-    const count = readSync(0, buffer, 0, buffer.length, null)
-    if (count === 0) break
-    total += count
-    if (total > maximumProofBytes) throw new Error('proof input is too large')
-    chunks.push(Buffer.from(buffer.subarray(0, count)))
-  }
-  let source: string
-  try {
-    source = new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks, total))
-  } catch {
-    throw new Error('proof input is not valid UTF-8')
-  }
-  if (source.length === 0) throw new Error('proof input is required on stdin')
-  return parsePublishProof(source, action, kind)
-}
-
 export const gitFlowAdmissionViolations = (
   action: GitFlowAction,
   kind: GitFlowKind,
@@ -541,9 +704,19 @@ export const gitFlowAdmissionViolations = (
   const violations: string[] = []
 
   if (state.origin !== expectedOrigin) violations.push('origin is not canonical')
+  if (state.originUrls.length !== 1 || state.originUrls[0] !== expectedOrigin) {
+    violations.push('origin fetch URL is not canonical and singular')
+  }
+  if (state.effectiveFetchUrls.length !== 1 || state.effectiveFetchUrls[0] !== expectedOrigin) {
+    violations.push('effective origin fetch URL is not canonical and singular')
+  }
+  if (state.effectivePushUrls.length !== 1 || state.effectivePushUrls[0] !== expectedOrigin) {
+    violations.push('effective origin push URL is not canonical and singular')
+  }
   if (state.pushOrigins.length === 0 || state.pushOrigins.some((url) => url !== expectedOrigin)) {
     violations.push('origin push URL is not canonical')
   }
+  violations.push(...state.pushConfigurationViolations)
   if (state.workspace !== state.cwd) violations.push('cwd is not the repository root')
   const unownedWip = state.status
     .split('\n')
@@ -623,13 +796,48 @@ export const assertGitFlowAdmission = (
   kind: GitFlowKind,
   cwd: string,
   proof?: PublishProof,
+  dependencies: GitFlowAdmissionDependencies = {},
 ): GitFlowAdmissionState => {
   if (action !== 'start' && !proof) throw new Error('publish/push proof is required')
-  const state = readGitFlowAdmissionState(cwd, action, kind)
+  const state = readGitFlowAdmissionState(cwd, action, kind, { dependencies, proof })
   const violations = gitFlowAdmissionViolations(action, kind, state, proof)
 
   if (violations.length > 0) throw new Error(violations.join('; '))
   return state
+}
+
+export const runGitFlowAdmissionInput = (
+  action: GitFlowAction,
+  kind: GitFlowKind,
+  cwd: string,
+  proofInput?: string,
+  dependencies: GitFlowAdmissionDependencies = {},
+): GitFlowAdmissionState => {
+  const proof = action === 'start'
+    ? undefined
+    : parsePublishProof(proofInput ?? '', action, kind)
+  return assertGitFlowAdmission(action, kind, cwd, proof, dependencies)
+}
+
+const readProofInputFromStdin = (): string => {
+  const chunks: Buffer[] = []
+  const buffer = Buffer.alloc(4_096)
+  let total = 0
+  while (true) {
+    const count = readSync(0, buffer, 0, buffer.length, null)
+    if (count === 0) break
+    total += count
+    if (total > maximumProofBytes) throw new Error('proof input is too large')
+    chunks.push(Buffer.from(buffer.subarray(0, count)))
+  }
+  try {
+    const source = new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks, total))
+    if (source.length === 0) throw new Error('proof input is required on stdin')
+    return source
+  } catch (error) {
+    if (error instanceof Error && error.message === 'proof input is required on stdin') throw error
+    throw new Error('proof input is not valid UTF-8')
+  }
 }
 
 const isEntrypoint =
@@ -648,8 +856,8 @@ if (isEntrypoint) {
     process.exitCode = 2
   } else {
     try {
-      const proof = action === 'start' ? undefined : readProofFromStdin(action, kind)
-      assertGitFlowAdmission(action, kind, process.cwd(), proof)
+      const proofInput = action === 'start' ? undefined : readProofInputFromStdin()
+      runGitFlowAdmissionInput(action, kind, process.cwd(), proofInput)
       console.log(`Git Flow ${kind} ${action} admission passed.`)
     } catch (error) {
       console.error(error instanceof Error ? error.message : String(error))

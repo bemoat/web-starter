@@ -285,7 +285,21 @@ describe('project model sheet contract', () => {
       'Before every task, preload all six Executor L2 files.\n\n### Read task-triggered guidance only',
     )
     expect(recursiveL2PreloadPattern.test(recursivePreloadFixture)).toBe(true)
-    expect(l1).toContain('Load an existing L3 Skill or framework guide only when its trigger occurs.')
+    const l1Lines = l1.split(/\r?\n/).map((line) => line.trim())
+    const authorityLine = l1Lines.find((line) => line.includes('live task Issue')) ?? ''
+    expect(authorityLine).toMatch(/Founder-approved Work Order/)
+    const scopeLine = l1Lines.find((line) => line.includes('scope/effects/owner/base')) ?? ''
+    expect(scopeLine).toMatch(/current Dispatcher attestation/)
+    expect(scopeLine).toMatch(/scope\/effects\/owner\/base\/delivery\/amendments\/supersession/)
+    const authorityExpansionClause = scopeLine.match(/\b(?:no|never)\b[^.;]*\bexpand(?:s)? authority/i)?.[0] ?? ''
+    expect(authorityExpansionClause).toMatch(/parent/i)
+    expect(authorityExpansionClause).toMatch(/resource/i)
+    expect(authorityExpansionClause).toMatch(/instruction branch/i)
+
+    const l3RouteLine = l1Lines.find((line) => /L3 Skill or framework guide/i.test(line)) ?? ''
+    expect(l3RouteLine).toMatch(/trigger/i)
+    expect(l3RouteLine).toMatch(/only when|only on/i)
+    expect(l3RouteLine).not.toMatch(/always|before every task|preload/i)
     expect(read('docs/engineering/executor/implementation.md')).toContain(
       'L3 Skills and framework guides load only on a real task trigger',
     )
