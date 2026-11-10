@@ -44,7 +44,7 @@ const runGit = (cwd: string, args: string[]) =>
 
 const runGitFlow = (cwd: string, args: string[], rewriteOriginTo?: string) => {
   if (!nativeGitFlowPath) throw new Error('GIT_FLOW_BIN must point to the pinned git-flow-next binary')
-  const env = { ...process.env, GIT_OPTIONAL_LOCKS: '0' }
+  const env: NodeJS.ProcessEnv = { ...process.env, GIT_OPTIONAL_LOCKS: '0' }
   if (rewriteOriginTo) {
     env.GIT_CONFIG_COUNT = '1'
     env.GIT_CONFIG_KEY_0 = `url.${rewriteOriginTo}.insteadOf`
