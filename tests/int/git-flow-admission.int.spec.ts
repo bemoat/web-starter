@@ -255,7 +255,7 @@ describe('Git Flow delivery admission', () => {
     ]
     const laterPushRequirements = [
       'For later same-Writer in-scope corrections',
-      'run the matching publish guard, then use an ordinary non-force push to the verified origin upstream',
+      'run the distinct `push` admission guard with fresh per-H proof, then use an ordinary non-force `git push` to the verified origin upstream',
       'Then read back the existing PR, current H/base, required check, and review.',
       'Any new H invalidates old-H CI, Reviewer, receipt, and current-base evidence',
     ]
@@ -272,7 +272,10 @@ describe('Git Flow delivery admission', () => {
       delivery.replace('Never invoke Git Flow publish again on this already-published branch.', ''),
       delivery.replace('before creating the actual PR', 'after PR creation'),
       delivery.replace('Any new H invalidates old-H CI', 'Any new H preserves old-H CI'),
-      delivery.replace(laterPush, laterPush.replace('run the matching publish guard, then ', '')),
+      delivery.replace(
+        laterPush,
+        laterPush.replace('run the distinct `push` admission guard with fresh per-H proof, then ', ''),
+      ),
     ]
     expect(invalidFixtures).toHaveLength(6)
     for (const fixture of invalidFixtures) {

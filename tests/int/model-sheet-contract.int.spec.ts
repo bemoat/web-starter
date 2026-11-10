@@ -163,7 +163,7 @@ describe('project model sheet contract', () => {
 
     for (const requirement of [
       'live task Issue and Founder-approved Work Order',
-      'exact write scope',
+      'Verify scope/effects/owner/base/delivery/amendments/supersession',
       'Root Chat is CONTROLLER-ONLY',
       'canonical physical checkout',
       'live protected ref',
