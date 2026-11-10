@@ -515,8 +515,63 @@ describe('Git Flow delivery admission', () => {
       expect(() =>
         parsePublishProof(JSON.stringify(proof), 'publish', 'feature'),
       ).not.toThrow()
-      const malformed = JSON.stringify({ ...proof, unexpected: 'field' })
-      expect(() => parsePublishProof(malformed, 'publish', 'feature')).toThrow('unknown field')
+      const untrustedField = 'privateCredentialValue'
+      const malformed = JSON.stringify({ ...proof, [untrustedField]: 'field' })
+      let unknownFieldError: unknown
+      try {
+        parsePublishProof(malformed, 'publish', 'feature')
+      } catch (error) {
+        unknownFieldError = error
+      }
+      expect(unknownFieldError).toBeInstanceOf(Error)
+      expect((unknownFieldError as Error).message).toBe('proof contains an unsupported field')
+      expect((unknownFieldError as Error).message).not.toContain(untrustedField)
+
+      const supportedTaskModes = [
+        {
+          mode: 'PR_FIRST_FINAL_HEAD',
+          reviewer_child: 'NOT_REQUIRED_LEGACY_MODE',
+          reviewer_verdict: 'LEGACY_PR_FIRST_AUTHORIZED',
+        },
+        {
+          mode: 'PRE_PUBLISH_CANDIDATE_PILOT',
+          reviewer_child: 'reviewer-fixture',
+          reviewer_verdict: 'PRE_PR_REVIEW_PASS',
+        },
+        {
+          mode: 'MANDATORY_PRE_PUBLISH',
+          reviewer_child: 'reviewer-fixture',
+          reviewer_verdict: 'PRE_PR_REVIEW_PASS',
+        },
+      ] as const
+      const supportedKinds = ['feature', 'release', 'hotfix'] as const
+      const supportedActions = ['publish', 'push'] as const
+      for (const taskMode of supportedTaskModes) {
+        for (const action of supportedActions) {
+          for (const kind of supportedKinds) {
+            const fixture = {
+              ...proof,
+              ...taskMode,
+              task_scope: 'SOURCE',
+              kind,
+              action,
+              ref: `refs/heads/${kind}/fixture`,
+              upstream: `origin/${kind}/fixture`,
+              remote_ref: action === 'publish' ? 'ABSENT' : '1'.repeat(40),
+            }
+            expect(() => parsePublishProof(JSON.stringify(fixture), action, kind)).not.toThrow()
+
+            const otherAction = action === 'publish' ? 'push' : 'publish'
+            expect(() => parsePublishProof(JSON.stringify(fixture), otherAction, kind)).toThrow(
+              'proof action or kind does not match Guard',
+            )
+            const otherKind = kind === 'feature' ? 'release' : 'feature'
+            expect(() => parsePublishProof(JSON.stringify(fixture), action, otherKind)).toThrow(
+              'proof action or kind does not match Guard',
+            )
+          }
+        }
+      }
 
       expect(() =>
         parsePublishProof(JSON.stringify({ ...proof, mode: 'UNSELECTED_MODE' }), 'publish', 'feature'),
@@ -623,6 +678,83 @@ describe('Git Flow delivery admission', () => {
       ).toThrow('first publish requires the remote topic ref to be absent')
     } finally {
       rmSync(fixtureRoot, { recursive: true, force: true })
+    }
+  })
+
+  it('admits each supported proof mode, kind, and action through disposable guards', () => {
+    const taskModes = [
+      {
+        mode: 'PR_FIRST_FINAL_HEAD',
+        reviewer_child: 'NOT_REQUIRED_LEGACY_MODE',
+        reviewer_verdict: 'LEGACY_PR_FIRST_AUTHORIZED',
+      },
+      {
+        mode: 'PRE_PUBLISH_CANDIDATE_PILOT',
+        reviewer_child: 'reviewer-fixture',
+        reviewer_verdict: 'PRE_PR_REVIEW_PASS',
+      },
+      {
+        mode: 'MANDATORY_PRE_PUBLISH',
+        reviewer_child: 'reviewer-fixture',
+        reviewer_verdict: 'PRE_PR_REVIEW_PASS',
+      },
+    ] as const
+    const kinds = ['feature', 'release', 'hotfix'] as const
+    const actions = ['publish', 'push'] as const
+
+    // These synthetic mode values exercise schema and guard fixtures only; none selects a real task mode.
+    for (const taskMode of taskModes) {
+      for (const kind of kinds) {
+        for (const action of actions) {
+          const { fixtureRoot, remote, work } = createFixture(false)
+          const branch = `${kind}/70-${taskMode.mode.toLowerCase()}-${action}-fixture`
+          const topicRef = `refs/heads/${branch}`
+
+          try {
+            runGit(work, ['remote', 'set-url', 'origin', 'https://github.com/bemoat/web-starter-v2.git'])
+            if (kind === 'hotfix') runGit(work, ['switch', '--detach', 'origin/main'])
+            else runGit(work, ['switch', 'dev'])
+            runGit(work, ['switch', '-c', branch])
+
+            let remoteHead: string | null = null
+            if (action === 'push') {
+              runGit(work, ['commit', '--allow-empty', '-m', `fixture ${kind} ${action} published head`])
+              remoteHead = runGit(work, ['rev-parse', 'HEAD']).trim()
+              runGit(work, ['push', remote, `HEAD:${topicRef}`])
+              runGit(work, ['update-ref', `refs/remotes/origin/${branch}`, remoteHead])
+              runGit(work, ['config', `branch.${branch}.remote`, 'origin'])
+              runGit(work, ['config', `branch.${branch}.merge`, topicRef])
+              runGit(work, ['commit', '--allow-empty', '-m', `fixture ${kind} ${action} new head`])
+            }
+
+            const proofInput = createProofInput(work, remote, action, kind, {
+              ...taskMode,
+              findings: `synthetic ${taskMode.mode} guard fixture`,
+              no_mutation: 'fixture Reviewer state unchanged',
+            })
+            const state = runGitFlowAdmissionInput(
+              action,
+              kind,
+              work,
+              proofInput,
+              fixtureTransport(work, remote),
+            )
+
+            expect(state.branch).toBe(branch)
+            expect(state.liveBaseHead).toBeTruthy()
+            if (action === 'publish') {
+              expect(state.liveRemoteBranchHead).toBeNull()
+              expect(state.upstream).toBeNull()
+            } else {
+              expect(state.liveRemoteBranchHead).toBe(remoteHead)
+              expect(state.remoteHeadIsAncestor).toBe(true)
+              expect(state.upstream).toEqual({ remote: 'origin', ref: topicRef })
+            }
+          } finally {
+            rmSync(fixtureRoot, { recursive: true, force: true })
+          }
+        }
+      }
     }
   })
 
@@ -801,6 +933,40 @@ describe('Git Flow delivery admission', () => {
         runGit(work, ['config', key, value])
         attempt(expected)
         runGit(work, ['config', '--unset-all', key])
+      }
+
+      const booleanPushOptions = [
+        {
+          key: 'remote.origin.mirror',
+          section: 'remote "origin"',
+          name: 'mirror',
+          enabledMessage: 'remote.origin.mirror must not widen pushes',
+          invalidMessage: 'remote.origin.mirror must be a valid Git boolean',
+        },
+        {
+          key: 'push.followTags',
+          section: 'push',
+          name: 'followTags',
+          enabledMessage: 'push.followTags must not widen pushes',
+          invalidMessage: 'push.followTags must be a valid Git boolean',
+        },
+      ]
+      for (const option of booleanPushOptions) {
+        writeFileSync(
+          join(work, '.git', 'config'),
+          `\n[${option.section}]\n\t${option.name}\n`,
+          { flag: 'a' },
+        )
+        attempt(option.enabledMessage)
+        runGit(work, ['config', '--unset-all', option.key])
+
+        runGit(work, ['config', option.key, '2'])
+        attempt(option.enabledMessage)
+        runGit(work, ['config', '--unset-all', option.key])
+
+        runGit(work, ['config', option.key, 'not-a-git-boolean'])
+        attempt(option.invalidMessage)
+        runGit(work, ['config', '--unset-all', option.key])
       }
     } finally {
       rmSync(fixtureRoot, { recursive: true, force: true })

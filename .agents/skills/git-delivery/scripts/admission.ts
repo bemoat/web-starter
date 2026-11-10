@@ -268,14 +268,28 @@ const targetBaseBranch = (kind: GitFlowKind): 'dev' | 'main' =>
 
 const configValues = (value: string) => value.split('\n').map((item) => item.trim()).filter(Boolean)
 
-const isEnabled = (value: string) => ['1', 'true', 'yes', 'on'].includes(value.toLowerCase())
+const readGitBooleanConfig = (cwd: string, key: string) => {
+  try {
+    const values = configValues(runGit(cwd, ['config', '--type=bool', '--get-all', key]))
+    const invalid = values.some((value) => value !== 'true' && value !== 'false')
+    return { values, invalid }
+  } catch (error) {
+    if (error && typeof error === 'object' && 'status' in error && error.status === 1) {
+      return { values: [] as string[], invalid: false }
+    }
+    return { values: [] as string[], invalid: true }
+  }
+}
 
 const readPushConfigurationViolations = (cwd: string, branch: string): string[] => {
   const violations: string[] = []
   if (configValues(readGitConfig(cwd, 'remote.origin.push')).length > 0) {
     violations.push('remote.origin.push refspecs are not permitted')
   }
-  if (configValues(readGitConfig(cwd, 'remote.origin.mirror')).some(isEnabled)) {
+  const mirror = readGitBooleanConfig(cwd, 'remote.origin.mirror')
+  if (mirror.invalid) {
+    violations.push('remote.origin.mirror must be a valid Git boolean')
+  } else if (mirror.values.some((value) => value === 'true')) {
     violations.push('remote.origin.mirror must not widen pushes')
   }
   if (configValues(readGitConfig(cwd, `branch.${branch}.pushRemote`)).length > 0) {
@@ -284,7 +298,10 @@ const readPushConfigurationViolations = (cwd: string, branch: string): string[] 
   if (configValues(readGitConfig(cwd, 'remote.pushDefault')).length > 0) {
     violations.push('remote.pushDefault is not permitted')
   }
-  if (configValues(readGitConfig(cwd, 'push.followTags')).some(isEnabled)) {
+  const followTags = readGitBooleanConfig(cwd, 'push.followTags')
+  if (followTags.invalid) {
+    violations.push('push.followTags must be a valid Git boolean')
+  } else if (followTags.values.some((value) => value === 'true')) {
     violations.push('push.followTags must not widen pushes')
   }
   const recurseSubmodules = configValues(readGitConfig(cwd, 'push.recurseSubmodules'))
@@ -566,7 +583,7 @@ export const parsePublishProof = (source: string, action: 'publish' | 'push', ki
   const keys = Object.keys(parsed)
   const unknown = keys.filter((key) => !allowedKeys.has(key))
   const missing = [...allowedKeys].filter((key) => !Object.hasOwn(parsed, key))
-  if (unknown.length > 0) throw new Error(`proof contains unknown field: ${unknown[0]}`)
+  if (unknown.length > 0) throw new Error('proof contains an unsupported field')
   if (missing.length > 0) throw new Error(`proof is missing field: ${missing[0]}`)
   if (parsed.schema_version !== 1) throw new Error('proof schema_version must be 1')
 
