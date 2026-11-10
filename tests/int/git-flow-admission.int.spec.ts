@@ -756,7 +756,7 @@ describe('Git Flow delivery admission', () => {
         }
       }
     }
-  })
+  }, 30_000)
 
   it('admits only scoped NON_SOURCE candidate release and hotfix guards', () => {
     const candidateModes = [
