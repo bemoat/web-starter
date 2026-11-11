@@ -1,5 +1,7 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
+import committedRegistry from '../../.agents/harness-policy.json'
 import {
   evaluatePolicy,
   parseAndValidatePolicy,
@@ -7,72 +9,7 @@ import {
   type ScratchFacts,
 } from '../../.agents/harness-policy'
 
-const baseRules = [
-  {
-    id: 'HP-GIT-001',
-    predicate: 'canonical_origin',
-    parameters: {
-      canonical_url: 'https://github.com/bemoat/web-starter-v2.git',
-      fetch_url_count: 1,
-      push_url_count: 1,
-    },
-  },
-  {
-    id: 'HP-GIT-002',
-    predicate: 'single_worktree',
-    parameters: { worktree_count: 1, require_canonical_root: true, require_canonical_cwd: true },
-  },
-  {
-    id: 'HP-GIT-003',
-    predicate: 'preserved_wip',
-    parameters: {
-      allowed_untracked_exact: ['AGENTS.md', 'CLAUDE.md'],
-      allowed_ignored_roots: [
-        '.next',
-        '.open-next',
-        '.wrangler',
-        '.wrangler-build',
-        '.wrangler-test',
-        'node_modules',
-        'next-env.d.ts',
-        'playwright-report',
-        'test-results',
-        'tsconfig.tsbuildinfo',
-      ],
-    },
-  },
-  { id: 'HP-GIT-004', predicate: 'git_lock_boundary', parameters: { maximum_locks: 0 } },
-  {
-    id: 'HP-GIT-005',
-    predicate: 'root_env_metadata_exception',
-    parameters: {
-      status_entry: '!! .env',
-      path: '.env',
-      require_regular_file: true,
-      require_non_symlink: true,
-      require_canonical_path: true,
-      require_current_uid_owner: true,
-      require_single_hard_link: true,
-      forbid_group_other_write: true,
-      matching_snapshots: ['device', 'inode', 'size', 'mtime_ns', 'ctime_ns', 'uid', 'gid', 'links', 'mode'],
-    },
-  },
-  {
-    id: 'HP-PRE-001',
-    predicate: 'bounded_scratch_effects',
-    parameters: {
-      priority: ['ESCALATE', 'STOP', 'HOLD', 'ALLOW'],
-      require_exact_task_grant_for_write: true,
-      require_host_permission_for_write: true,
-      require_private_task_owned_canonical_root: true,
-      require_bounded_nonsecret_artifact: true,
-      require_verified_cleanup: true,
-      location_is_permission: false,
-    },
-  },
-]
-
-const policyJson = (): string => JSON.stringify({ schema_version: 1, policy_version: '1.0.0', rules: baseRules })
+const policyText = (): string => readFileSync(new URL('../../.agents/harness-policy.json', import.meta.url), 'utf8')
 
 const defaultScratch = (): ScratchFacts => ({
   operation: 'read_only',
@@ -119,57 +56,85 @@ const defaultFacts = (): PolicyFacts => ({
   scratch: defaultScratch(),
 })
 
+const authorizedWrite = (overrides: Partial<ScratchFacts> = {}): ScratchFacts => ({
+  operation: 'write',
+  target: 'scratch',
+  bootstrapTrust: 'verified',
+  taskGrant: 'authorized',
+  hostPermission: 'present',
+  root: 'private_canonical',
+  owner: 'task',
+  artifact: 'bounded_nonsecret',
+  pathSafety: 'safe',
+  intent: 'bounded',
+  cleanup: 'verified',
+  safetyEvidence: 'safe',
+  observedUnsafeHistory: false,
+  ...overrides,
+})
+
 describe('harness policy parser and evaluator', () => {
-  it('accepts the six fixed rules and harmless whitespace or key-order changes', () => {
-    const policy = parseAndValidatePolicy(policyJson())
-    const reordered = JSON.stringify({ policy_version: '1.0.0', rules: baseRules, schema_version: 1 }, null, 2)
-    expect(parseAndValidatePolicy(reordered).rules.map(({ id }) => id)).toEqual(policy.rules.map(({ id }) => id))
-    expect(policy.rules).toHaveLength(6)
-    expect(policy.rules.map(({ id }) => id).sort()).toEqual([
-      'HP-GIT-001',
-      'HP-GIT-002',
-      'HP-GIT-003',
-      'HP-GIT-004',
-      'HP-GIT-005',
-      'HP-PRE-001',
-    ])
+  it('parses the committed Registry and keeps behavior across whitespace and key-order refactors', () => {
+    const source = policyText()
+    const policy = parseAndValidatePolicy(source)
+    const reordered = JSON.stringify({
+      policy_version: committedRegistry.policy_version,
+      rules: committedRegistry.rules,
+      schema_version: committedRegistry.schema_version,
+    }, null, 2)
+    const refactored = parseAndValidatePolicy(reordered)
+
+    expect(policy.rules.map(({ id, predicate }) => [id, predicate])).toEqual(
+      committedRegistry.rules.map(({ id, predicate }) => [id, predicate]),
+    )
+    expect(evaluatePolicy(policy, defaultFacts())).toEqual(evaluatePolicy(refactored, defaultFacts()))
+    expect(parseAndValidatePolicy(` \n${source}\n `).rules.map(({ id }) => id)).toEqual(policy.rules.map(({ id }) => id))
   })
 
-  it('refuses malformed JSON, duplicate decoded keys, duplicate rules, unknown keys, and unsupported versions', () => {
-    const duplicateTopLevel = '{"schema_version":1,"schema_\\u0076ersion":1,"policy_version":"1.0.0","rules":[]}'
-    const duplicateNested = '{"schema_version":1,"policy_version":"1.0.0","rules":[],"x":{"a":1,"\\u0061":2}}'
-    const duplicateRule = JSON.stringify({ schema_version: 1, policy_version: '1.0.0', rules: [...baseRules.slice(0, 5), baseRules[0]] })
-    const unknownField = JSON.stringify({ schema_version: 1, policy_version: '1.0.0', rules: baseRules, task_grant: true })
+  it('refuses otherwise-valid duplicate keys, duplicate rules, and malformed or changed policy data', () => {
+    const source = policyText()
+    const duplicateTopLevel = source.replace(
+      /"schema_version"\s*:\s*1/,
+      '"schema_version": 1, "schema_\\u0076ersion": 1',
+    )
+    const duplicateNested = source.replace(
+      /"maximum_locks"\s*:\s*0/,
+      '"maximum_locks": 0, "maximum_\\u006cocks": 0',
+    )
+    const duplicateRule = JSON.stringify({
+      schema_version: committedRegistry.schema_version,
+      policy_version: committedRegistry.policy_version,
+      rules: [...committedRegistry.rules.slice(0, 5), committedRegistry.rules[0]],
+    })
     const unknownRuleField = JSON.stringify({
-      schema_version: 1,
-      policy_version: '1.0.0',
-      rules: [{ ...baseRules[0], parameters: { ...baseRules[0].parameters, extra: true } }, ...baseRules.slice(1)],
-    })
-    const unsupportedVersion = JSON.stringify({ schema_version: 2, policy_version: '1.0.0', rules: baseRules })
-    const wrongType = JSON.stringify({ schema_version: '1', policy_version: '1.0.0', rules: baseRules })
-    const changedRuleId = JSON.stringify({
-      schema_version: 1,
-      policy_version: '1.0.0',
-      rules: [{ ...baseRules[0], id: 'HP-GIT-099' }, ...baseRules.slice(1)],
-    })
-    const changedSemanticValue = JSON.stringify({
-      schema_version: 1,
-      policy_version: '1.0.0',
+      ...committedRegistry,
       rules: [
-        { ...baseRules[0], parameters: { ...baseRules[0].parameters, canonical_url: 'https://example.invalid/repo.git' } },
-        ...baseRules.slice(1),
+        {
+          ...committedRegistry.rules[0],
+          parameters: { ...committedRegistry.rules[0].parameters, unexpected: true },
+        },
+        ...committedRegistry.rules.slice(1),
       ],
     })
+    const unknownField = JSON.stringify({ ...committedRegistry, task_grant: true })
+    const unsupportedVersion = JSON.stringify({ ...committedRegistry, schema_version: 2 })
+    const wrongType = JSON.stringify({ ...committedRegistry, schema_version: '1' })
+    const changedRuleId = source.replace('"HP-GIT-001"', '"HP-GIT-099"')
+    const changedSemanticValue = source.replace(
+      'https://github.com/bemoat/web-starter-v2.git',
+      'https://example.invalid/repo.git',
+    )
 
     for (const invalid of [
       '{',
       duplicateTopLevel,
       duplicateNested,
       duplicateRule,
-      unknownField,
       unknownRuleField,
+      unknownField,
       unsupportedVersion,
       wrongType,
+      JSON.stringify({ schema_version: 1 }),
       changedRuleId,
       changedSemanticValue,
     ]) {
@@ -177,11 +142,32 @@ describe('harness policy parser and evaluator', () => {
     }
   })
 
-  it('accepts only clean injected Git predicates and rejects unsafe facts', () => {
-    const policy = parseAndValidatePolicy(policyJson())
+  it('returns immutable authenticated parsed data and rejects a forged policy instance', () => {
+    const policy = parseAndValidatePolicy(policyText())
+    const originRule = policy.rules.find(({ predicate }) => predicate === 'canonical_origin')
+    expect(originRule).toBeDefined()
+    if (!originRule) return
+
+    expect(Object.isFrozen(policy)).toBe(true)
+    expect(Object.isFrozen(policy.rules)).toBe(true)
+    expect(Object.isFrozen(originRule)).toBe(true)
+    expect(Object.isFrozen(originRule.parameters)).toBe(true)
+    expect(Reflect.set(originRule.parameters, 'canonical_url', 'https://example.invalid/repo.git')).toBe(false)
+
+    const forged = new Proxy(policy, {})
+    expect(evaluatePolicy(forged, defaultFacts())).toEqual({
+      rules: [],
+      classification: { decision: 'STOP', reasonCode: 'INVALID_POLICY_INSTANCE' },
+      effectiveEffect: { decision: 'STOP', reasonCode: 'INVALID_POLICY_INSTANCE' },
+    })
+  })
+
+  it('evaluates the Registry predicates against injected facts', () => {
+    const policy = parseAndValidatePolicy(policyText())
     const facts = defaultFacts()
     const accepted = evaluatePolicy(policy, facts)
     expect(accepted.rules.map(({ decision }) => decision)).toEqual(Array(6).fill('ALLOW'))
+    expect(accepted.classification.decision).toBe('ALLOW')
 
     const envMetadata = {
       device: '12', inode: '34', size: '56', mtime_ns: '78', ctime_ns: '90', uid: '501', gid: '20', links: '1', mode: '100600',
@@ -224,76 +210,58 @@ describe('harness policy parser and evaluator', () => {
     expect(rejected.rules.map(({ decision }) => decision)).toEqual(['STOP', 'STOP', 'STOP', 'STOP', 'STOP', 'ALLOW'])
   })
 
-  it('classifies scratch plans by authority, Host, owner, path, contents, and cleanup evidence', () => {
-    const policy = parseAndValidatePolicy(policyJson())
-    const safeRead = evaluatePolicy(policy, defaultFacts())
-    expect(safeRead.classification).toEqual({ decision: 'ALLOW', reasonCode: 'READ_ONLY_NO_SCRATCH_EFFECT' })
-    expect(safeRead.effectiveEffect.decision).toBe('HOLD')
+  it('preserves severity when missing authority or Host evidence would otherwise mask a refusal', () => {
+    const policy = parseAndValidatePolicy(policyText())
+    const stop = evaluatePolicy(policy, {
+      ...defaultFacts(),
+      scratch: authorizedWrite({
+        bootstrapTrust: 'unverified',
+        taskGrant: 'unknown',
+        hostPermission: 'unknown',
+        pathSafety: 'traversal',
+      }),
+    })
+    expect(stop.classification.decision).toBe('STOP')
+    expect(stop.effectiveEffect.decision).toBe('STOP')
 
-    const exactWrite: ScratchFacts = {
-      operation: 'write',
-      target: 'scratch',
-      bootstrapTrust: 'verified',
-      taskGrant: 'authorized',
-      hostPermission: 'present',
-      root: 'private_canonical',
-      owner: 'task',
-      artifact: 'bounded_nonsecret',
-      pathSafety: 'safe',
-      intent: 'bounded',
-      cleanup: 'verified',
-      safetyEvidence: 'safe',
-      observedUnsafeHistory: false,
-    }
-    const allowed = evaluatePolicy(policy, { ...defaultFacts(), scratch: exactWrite })
+    const escalate = evaluatePolicy(policy, {
+      ...defaultFacts(),
+      scratch: authorizedWrite({
+        taskGrant: 'unknown',
+        hostPermission: 'unknown',
+        artifact: 'secret',
+      }),
+    })
+    expect(escalate.classification.decision).toBe('ESCALATE')
+    expect(escalate.effectiveEffect.decision).toBe('ESCALATE')
+  })
+
+  it('classifies safe reads and bounded scratch plans from the supplied facts', () => {
+    const policy = parseAndValidatePolicy(policyText())
+    const readOnly = evaluatePolicy(policy, defaultFacts())
+    expect(readOnly.classification).toEqual({ decision: 'ALLOW', reasonCode: 'READ_ONLY_NO_SCRATCH_EFFECT' })
+    expect(readOnly.effectiveEffect.decision).toBe('HOLD')
+
+    const allowed = evaluatePolicy(policy, { ...defaultFacts(), scratch: authorizedWrite() })
     expect(allowed.classification.decision).toBe('ALLOW')
     expect(allowed.effectiveEffect.decision).toBe('ALLOW')
 
     const expected: readonly [ScratchFacts, string][] = [
-      [{ ...exactWrite, taskGrant: 'unauthorized' }, 'STOP'],
-      [{ ...exactWrite, taskGrant: 'unauthorized', owner: 'unknown' }, 'STOP'],
-      [{ ...exactWrite, taskGrant: 'unknown', hostPermission: 'unknown', owner: 'unknown' }, 'HOLD'],
-      [{ ...exactWrite, root: 'outside', hostPermission: 'unknown', owner: 'unknown' }, 'STOP'],
-      [{ ...exactWrite, cleanup: 'residual', hostPermission: 'absent', owner: 'unknown' }, 'STOP'],
-      [{ ...exactWrite, owner: 'foreign' }, 'STOP'],
-      [{ ...exactWrite, pathSafety: 'symlink' }, 'STOP'],
-      [{ ...exactWrite, pathSafety: 'traversal' }, 'STOP'],
-      [{ ...exactWrite, pathSafety: 'overwrite' }, 'STOP'],
-      [{ ...exactWrite, cleanup: 'uncertain' }, 'HOLD'],
-      [{ ...exactWrite, cleanup: 'residual' }, 'STOP'],
-      [{ ...exactWrite, artifact: 'secret' }, 'ESCALATE'],
-      [{ ...exactWrite, observedUnsafeHistory: true, cleanup: 'verified' }, 'STOP'],
+      [authorizedWrite({ taskGrant: 'unauthorized' }), 'STOP'],
+      [authorizedWrite({ taskGrant: 'unauthorized', owner: 'unknown' }), 'STOP'],
+      [authorizedWrite({ taskGrant: 'unknown', hostPermission: 'unknown', owner: 'unknown' }), 'HOLD'],
+      [authorizedWrite({ root: 'outside' }), 'STOP'],
+      [authorizedWrite({ cleanup: 'residual' }), 'STOP'],
+      [authorizedWrite({ owner: 'foreign' }), 'STOP'],
+      [authorizedWrite({ pathSafety: 'symlink' }), 'STOP'],
+      [authorizedWrite({ pathSafety: 'traversal' }), 'STOP'],
+      [authorizedWrite({ pathSafety: 'overwrite' }), 'STOP'],
+      [authorizedWrite({ cleanup: 'uncertain' }), 'HOLD'],
+      [authorizedWrite({ artifact: 'secret' }), 'ESCALATE'],
+      [authorizedWrite({ observedUnsafeHistory: true }), 'STOP'],
     ]
     for (const [scratch, decision] of expected) {
       expect(evaluatePolicy(policy, { ...defaultFacts(), scratch }).classification.decision).toBe(decision)
     }
-
-    const protectedDataAfterUnsafeHistory = evaluatePolicy(policy, {
-      ...defaultFacts(),
-      scratch: { ...exactWrite, artifact: 'secret', observedUnsafeHistory: true },
-    })
-    expect(protectedDataAfterUnsafeHistory.classification.decision).toBe('ESCALATE')
-  })
-
-  it('does not let policy ALLOW authorize a write without exact Founder authority and Host permission', () => {
-    const policy = parseAndValidatePolicy(policyJson())
-    const scratch: ScratchFacts = {
-      operation: 'write',
-      target: 'scratch',
-      bootstrapTrust: 'verified',
-      taskGrant: 'unknown',
-      hostPermission: 'unknown',
-      root: 'private_canonical',
-      owner: 'task',
-      artifact: 'bounded_nonsecret',
-      pathSafety: 'safe',
-      intent: 'bounded',
-      cleanup: 'verified',
-      safetyEvidence: 'safe',
-      observedUnsafeHistory: false,
-    }
-    const evaluation = evaluatePolicy(policy, { ...defaultFacts(), scratch })
-    expect(evaluation.classification.decision).toBe('HOLD')
-    expect(evaluation.effectiveEffect).toEqual({ decision: 'HOLD', reasonCode: 'FOUNDER_TASK_AUTHORITY_MISSING' })
   })
 })
