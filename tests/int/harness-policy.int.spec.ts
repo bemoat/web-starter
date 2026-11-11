@@ -6,6 +6,7 @@ import committedRegistry from '../../.agents/harness-policy.json'
 import {
   evaluatePolicy,
   parseAndValidatePolicy,
+  type GitFacts,
   type PolicyFacts,
   type ScratchFacts,
 } from '../../.agents/harness-policy'
@@ -59,6 +60,18 @@ const defaultFacts = (): PolicyFacts => ({
 
 const expectPolicyStop = (source: string, reason: string): void => {
   expect(() => parseAndValidatePolicy(source)).toThrow(`STOP: ${reason}`)
+}
+
+const expectOnlyRuleStops = (result: ReturnType<typeof evaluatePolicy>, stopRuleId: string): void => {
+  const expectedRuleIds: readonly string[] = [
+    'HP-GIT-001', 'HP-GIT-002', 'HP-GIT-003', 'HP-GIT-004', 'HP-GIT-005', 'HP-PRE-001',
+  ]
+  const actualById = new Map<string, string>()
+  for (const { ruleId, decision } of result.rules) actualById.set(ruleId, decision)
+  expect([...actualById.keys()].sort()).toEqual([...expectedRuleIds].sort())
+  expect(expectedRuleIds.map((ruleId) => actualById.get(ruleId))).toEqual(
+    expectedRuleIds.map((ruleId) => ruleId === stopRuleId ? 'STOP' : 'ALLOW'),
+  )
 }
 
 const authorizedWrite = (overrides: Partial<ScratchFacts> = {}): ScratchFacts => ({
@@ -211,18 +224,76 @@ describe('harness policy parser and evaluator', () => {
     })
     expect(acceptedPreservedFiles.rules.map(({ decision }) => decision)).toEqual(Array(6).fill('ALLOW'))
 
-    const rejected = evaluatePolicy(policy, {
+    const pushUrlMismatch = evaluatePolicy(policy, {
       ...facts,
       git: {
         ...facts.git,
-        origin: { fetchUrls: ['https://example.invalid/repo.git'], pushUrls: ['https://example.invalid/repo.git'] },
-        worktree: { count: 2, canonicalRoot: true, canonicalCwd: false },
-        wip: { untracked: [{ path: 'local.txt', owned: false }], ignored: [{ path: 'outside/cache', owned: true }] },
-        lockCount: 1,
-        env: { ...facts.git.env, statusEntry: '?? .env', regularFile: true, symlink: true },
+        origin: {
+          fetchUrls: ['https://github.com/bemoat/web-starter-v2.git'],
+          pushUrls: ['https://example.invalid/repo.git'],
+        },
       },
     })
-    expect(rejected.rules.map(({ decision }) => decision)).toEqual(['STOP', 'STOP', 'STOP', 'STOP', 'STOP', 'ALLOW'])
+    expectOnlyRuleStops(pushUrlMismatch, 'HP-GIT-001')
+
+    const extraWorktree = evaluatePolicy(policy, {
+      ...facts,
+      git: { ...facts.git, worktree: { count: 2, canonicalRoot: true, canonicalCwd: true } },
+    })
+    expectOnlyRuleStops(extraWorktree, 'HP-GIT-002')
+
+    const unownedWip = evaluatePolicy(policy, {
+      ...facts,
+      git: { ...facts.git, wip: { untracked: [{ path: 'local.txt', owned: false }], ignored: [] } },
+    })
+    expectOnlyRuleStops(unownedWip, 'HP-GIT-003')
+
+    for (const lockCount of [1, -1, Number.NaN, Number.POSITIVE_INFINITY]) {
+      const lockMismatch = evaluatePolicy(policy, {
+        ...facts,
+        git: { ...facts.git, lockCount },
+      })
+      expectOnlyRuleStops(lockMismatch, 'HP-GIT-004')
+    }
+
+    const validRootEnv: GitFacts['env'] = {
+      statusEntry: '!! .env',
+      path: '.env',
+      regularFile: true,
+      symlink: false,
+      canonicalPath: true,
+      uidMatchesCurrent: true,
+      hardLinkCount: 1,
+      groupOrOtherWritable: false,
+      before: envMetadata,
+      after: envMetadata,
+    }
+    const envFailures: GitFacts['env'][] = [
+      { ...validRootEnv, statusEntry: '?? .env' },
+      { ...validRootEnv, path: '.env.local' },
+      { ...validRootEnv, regularFile: false },
+      { ...validRootEnv, symlink: true },
+      { ...validRootEnv, canonicalPath: false },
+      { ...validRootEnv, uidMatchesCurrent: false },
+      { ...validRootEnv, hardLinkCount: 2 },
+      { ...validRootEnv, groupOrOtherWritable: true },
+    ]
+    const snapshotFields: readonly (keyof typeof envMetadata)[] = [
+      'device', 'inode', 'size', 'mtime_ns', 'ctime_ns', 'uid', 'gid', 'links', 'mode',
+    ]
+    for (const field of snapshotFields) {
+      envFailures.push({
+        ...validRootEnv,
+        before: { ...envMetadata, [field]: `changed-${field}` },
+      })
+    }
+    for (const env of envFailures) {
+      const invalidMetadata = evaluatePolicy(policy, {
+        ...facts,
+        git: { ...facts.git, env },
+      })
+      expectOnlyRuleStops(invalidMetadata, 'HP-GIT-005')
+    }
   })
 
   it('preserves STOP and ESCALATE severity over missing authority or Host evidence', () => {

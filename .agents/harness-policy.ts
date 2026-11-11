@@ -8,15 +8,18 @@ export type Decision = 'ALLOW' | 'HOLD' | 'STOP' | 'ESCALATE'
 
 type JsonRecord = Record<string, unknown>
 
+const supportedSchemaVersion = 1
+const supportedPolicyVersion = '1.0.0'
+
 export type PolicyRule = Readonly<{
   readonly id: string
   readonly predicate: string
   readonly parameters: Readonly<JsonRecord>
 }>
 
-const expectedPolicy = {
-  schema_version: 1,
-  policy_version: '1.0.0',
+const policyContract = {
+  schema_version: supportedSchemaVersion,
+  policy_version: supportedPolicyVersion,
   rules: [
     {
       id: 'HP-GIT-001',
@@ -122,7 +125,7 @@ const deepFreeze = (value: unknown): void => {
   if (typeof value === 'object' && value !== null) Object.freeze(value)
 }
 
-deepFreeze(expectedPolicy)
+deepFreeze(policyContract)
 
 const hasDuplicateJsonKeys = (source: string): boolean => {
   if (source.length > 131_072) return true
@@ -228,40 +231,54 @@ const hasDuplicateJsonKeys = (source: string): boolean => {
   return cursor.index !== source.length
 }
 
-const invalidPolicy = (reason: string): never => {
-  throw new Error(`STOP: ${reason}`)
-}
+type ValidatedRegistryData = Readonly<{
+  readonly schemaVersion: 1
+  readonly policyVersion: '1.0.0'
+  readonly rules: readonly PolicyRule[]
+}>
 
-const validatePolicyShape = (value: unknown): void => {
+const validatePolicyShape = (value: unknown): ValidatedRegistryData => {
   if (!isRecord(value) || !hasExactKeys(value, ['schema_version', 'policy_version', 'rules'])) {
-    invalidPolicy('INVALID_POLICY_SHAPE')
+    throw new Error('STOP: INVALID_POLICY_SHAPE')
   }
-  if (value.schema_version !== expectedPolicy.schema_version || value.policy_version !== expectedPolicy.policy_version) {
-    invalidPolicy('INVALID_POLICY_VERSION')
+  if (value.schema_version !== supportedSchemaVersion || value.policy_version !== supportedPolicyVersion) {
+    throw new Error('STOP: INVALID_POLICY_VERSION')
   }
-  if (!Array.isArray(value.rules) || value.rules.length !== expectedPolicy.rules.length) {
-    invalidPolicy('INVALID_RULE_COUNT')
+  if (!Array.isArray(value.rules) || value.rules.length !== policyContract.rules.length) {
+    throw new Error('STOP: INVALID_RULE_COUNT')
   }
 
   const rules: readonly unknown[] = value.rules
   const seenIds = new Set<string>()
+  const validatedRules: PolicyRule[] = []
   for (const rule of rules) {
     if (!isRecord(rule) || !hasExactKeys(rule, ['id', 'predicate', 'parameters']) ||
       typeof rule.id !== 'string' || typeof rule.predicate !== 'string' || !isRecord(rule.parameters)) {
-      invalidPolicy('INVALID_RULE_SHAPE')
+      throw new Error('STOP: INVALID_RULE_SHAPE')
     }
-    if (seenIds.has(rule.id)) invalidPolicy('DUPLICATE_RULE_ID')
+    if (seenIds.has(rule.id)) throw new Error('STOP: DUPLICATE_RULE_ID')
     seenIds.add(rule.id)
 
-    const expected = expectedPolicy.rules.find((entry) => entry.id === rule.id)
-    if (!expected) invalidPolicy('UNKNOWN_RULE_ID')
-    if (rule.predicate !== expected.predicate) invalidPolicy('INVALID_RULE_PREDICATE')
-    if (!hasExactKeys(rule.parameters, Object.keys(expected.parameters))) invalidPolicy('INVALID_PARAMETER_SHAPE')
-    if (!jsonEqual(rule.parameters, expected.parameters)) invalidPolicy('POLICY_PARAMETER_MISMATCH')
+    const expected = policyContract.rules.find((entry) => entry.id === rule.id)
+    if (!expected) throw new Error('STOP: UNKNOWN_RULE_ID')
+    if (rule.predicate !== expected.predicate) throw new Error('STOP: INVALID_RULE_PREDICATE')
+    if (!hasExactKeys(rule.parameters, Object.keys(expected.parameters))) throw new Error('STOP: INVALID_PARAMETER_SHAPE')
+    if (!jsonEqual(rule.parameters, expected.parameters)) throw new Error('STOP: POLICY_PARAMETER_MISMATCH')
+
+    const parameters: JsonRecord = { ...rule.parameters }
+    deepFreeze(parameters)
+    validatedRules.push(Object.freeze({ id: rule.id, predicate: rule.predicate, parameters }))
   }
-  if (seenIds.size !== expectedPolicy.rules.length || expectedPolicy.rules.some(({ id }) => !seenIds.has(id))) {
-    invalidPolicy('MISSING_RULE_ID')
+  if (seenIds.size !== policyContract.rules.length || policyContract.rules.some(({ id }) => !seenIds.has(id))) {
+    throw new Error('STOP: MISSING_RULE_ID')
   }
+  const schemaVersion: 1 = value.schema_version
+  const policyVersion: '1.0.0' = value.policy_version
+  return Object.freeze({
+    schemaVersion,
+    policyVersion,
+    rules: Object.freeze(validatedRules),
+  })
 }
 
 const validatedPolicyBrand: unique symbol = Symbol('ValidatedPolicy')
@@ -275,23 +292,20 @@ export type ValidatedPolicy = Readonly<{
 const policyContents = new WeakMap<ValidatedPolicy, readonly PolicyRule[]>()
 
 export const parseAndValidatePolicy = (rawJson: string): ValidatedPolicy => {
-  if (hasDuplicateJsonKeys(rawJson)) invalidPolicy('INVALID_JSON_OR_DUPLICATE_KEY')
+  if (hasDuplicateJsonKeys(rawJson)) throw new Error('STOP: INVALID_JSON_OR_DUPLICATE_KEY')
 
   let parsed: unknown
   try {
     parsed = JSON.parse(rawJson)
   } catch {
-    invalidPolicy('INVALID_JSON_OR_DUPLICATE_KEY')
+    throw new Error('STOP: INVALID_JSON_OR_DUPLICATE_KEY')
   }
 
-  validatePolicyShape(parsed)
-  const policy: ValidatedPolicy = Object.freeze({
-    [validatedPolicyBrand]: true,
-    schemaVersion: 1,
-    policyVersion: '1.0.0',
-    rules: expectedPolicy.rules,
-  })
-  policyContents.set(policy, expectedPolicy.rules)
+  const data = validatePolicyShape(parsed)
+  const policy: ValidatedPolicy = { [validatedPolicyBrand]: true, ...data }
+  Object.freeze(policy)
+  const rules = data.rules
+  policyContents.set(policy, rules)
   return policy
 }
 
@@ -356,6 +370,7 @@ export type PolicyEvaluation = Readonly<{
 }>
 
 type ScratchParameters = Readonly<{
+  readonly priority: readonly Decision[]
   readonly require_exact_task_grant_for_write: boolean
   readonly require_host_permission_for_write: boolean
   readonly require_private_task_owned_canonical_root: boolean
@@ -404,12 +419,18 @@ const isScratchParameters = (rule: PolicyRule): ScratchParameters | undefined =>
     'location_is_permission',
   ]
   if (!priority || priority.length !== 4 || !priority.every(isDecision) || new Set(priority).size !== 4) return undefined
+  const validatedPriority: Decision[] = []
+  for (const value of priority) {
+    if (!isDecision(value)) return undefined
+    validatedPriority.push(value)
+  }
   const [requireExactGrant, requireHost, requirePrivateRoot, requireBoundedArtifact, requireCleanup, locationIsPermission] =
     requiredBooleanKeys.map((key) => rule.parameters[key])
   if (typeof requireExactGrant !== 'boolean' || typeof requireHost !== 'boolean' ||
     typeof requirePrivateRoot !== 'boolean' || typeof requireBoundedArtifact !== 'boolean' ||
     typeof requireCleanup !== 'boolean' || typeof locationIsPermission !== 'boolean') return undefined
   return {
+    priority: validatedPriority,
     require_exact_task_grant_for_write: requireExactGrant,
     require_host_permission_for_write: requireHost,
     require_private_task_owned_canonical_root: requirePrivateRoot,
@@ -527,7 +548,7 @@ const evaluateGitRule = (rule: PolicyRule, facts: GitFacts): RuleResult => {
     }
     case 'git_lock_boundary': {
       const maximumLocks = numberParameter(rule, 'maximum_locks')
-      return ruleResult(rule, maximumLocks !== undefined && facts.lockCount <= maximumLocks, 'GIT_LOCK_PRESENT')
+      return ruleResult(rule, maximumLocks === 0 && facts.lockCount === maximumLocks, 'GIT_LOCK_PRESENT')
     }
     case 'root_env_metadata_exception': {
       const expectedStatus = stringParameter(rule, 'status_entry')
@@ -562,8 +583,6 @@ const evaluateScratchRule = (rule: PolicyRule, facts: ScratchFacts): RuleResult 
   return { ruleId: rule.id, ...scratchDecision(facts, parameters) }
 }
 
-const decisionPriority: readonly Decision[] = ['ESCALATE', 'STOP', 'HOLD', 'ALLOW']
-
 export const evaluatePolicy = (policy: ValidatedPolicy, facts: PolicyFacts): PolicyEvaluation => {
   const authenticatedRules = policyContents.get(policy)
   if (!authenticatedRules || policy.rules !== authenticatedRules || !Object.isFrozen(policy) || !Object.isFrozen(authenticatedRules)) {
@@ -576,7 +595,7 @@ export const evaluatePolicy = (policy: ValidatedPolicy, facts: PolicyFacts): Pol
 
   const scratchRule = authenticatedRules.find(({ predicate }) => predicate === 'bounded_scratch_effects')
   const parameters = scratchRule ? isScratchParameters(scratchRule) : undefined
-  if (!parameters || authenticatedRules.length !== expectedPolicy.rules.length) {
+  if (!scratchRule || !parameters) {
     const refusal: Readonly<{ decision: Decision; reasonCode: string }> = {
       decision: 'STOP',
       reasonCode: 'INVALID_POLICY_INSTANCE',
@@ -587,8 +606,8 @@ export const evaluatePolicy = (policy: ValidatedPolicy, facts: PolicyFacts): Pol
   const rules = authenticatedRules.map((rule) => rule.predicate === 'bounded_scratch_effects'
     ? evaluateScratchRule(rule, facts.scratch)
     : evaluateGitRule(rule, facts.git))
-  const scratchResult = rules.find(({ ruleId }) => ruleId === 'HP-PRE-001')
-  const aggregate = strongest(rules, decisionPriority)
+  const scratchResult = rules.find(({ ruleId }) => ruleId === scratchRule.id)
+  const aggregate = strongest(rules, parameters.priority)
   const classification = aggregate.decision === 'ALLOW' && scratchResult ? scratchResult : aggregate
   const effectEvidence: Readonly<{ decision: Decision; reasonCode: string }>[] = [classification]
 
@@ -602,7 +621,7 @@ export const evaluatePolicy = (policy: ValidatedPolicy, facts: PolicyFacts): Pol
       effectEvidence.push({ decision: 'HOLD', reasonCode: 'HOST_PERMISSION_MISSING' })
     }
   }
-  const effectiveEffect = strongest(effectEvidence, decisionPriority)
+  const effectiveEffect = strongest(effectEvidence, parameters.priority)
 
   return {
     rules,
