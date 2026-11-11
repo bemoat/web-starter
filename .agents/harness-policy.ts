@@ -1,10 +1,8 @@
 /**
  * Nonoperative policy data parser and pure evaluator for PR-A.
- * This module deliberately performs no filesystem, Git, environment, clock,
- * network, permission, or cleanup operations.
+ * This module performs no filesystem, Git, environment, clock, network,
+ * permission, or cleanup operations.
  */
-
-import committedRegistry from './harness-policy.json'
 
 export type Decision = 'ALLOW' | 'HOLD' | 'STOP' | 'ESCALATE'
 
@@ -15,6 +13,79 @@ export type PolicyRule = Readonly<{
   readonly predicate: string
   readonly parameters: Readonly<JsonRecord>
 }>
+
+const expectedPolicy = {
+  schema_version: 1,
+  policy_version: '1.0.0',
+  rules: [
+    {
+      id: 'HP-GIT-001',
+      predicate: 'canonical_origin',
+      parameters: {
+        canonical_url: 'https://github.com/bemoat/web-starter-v2.git',
+        fetch_url_count: 1,
+        push_url_count: 1,
+      },
+    },
+    {
+      id: 'HP-GIT-002',
+      predicate: 'single_worktree',
+      parameters: {
+        worktree_count: 1,
+        require_canonical_root: true,
+        require_canonical_cwd: true,
+      },
+    },
+    {
+      id: 'HP-GIT-003',
+      predicate: 'preserved_wip',
+      parameters: {
+        allowed_untracked_exact: ['AGENTS.md', 'CLAUDE.md'],
+        allowed_ignored_roots: [
+          '.next', '.open-next', '.wrangler', '.wrangler-build', '.wrangler-test',
+          'node_modules', 'next-env.d.ts', 'playwright-report', 'test-results', 'tsconfig.tsbuildinfo',
+        ],
+      },
+    },
+    {
+      id: 'HP-GIT-004',
+      predicate: 'git_lock_boundary',
+      parameters: { maximum_locks: 0 },
+    },
+    {
+      id: 'HP-GIT-005',
+      predicate: 'root_env_metadata_exception',
+      parameters: {
+        status_entry: '!! .env',
+        path: '.env',
+        require_regular_file: true,
+        require_non_symlink: true,
+        require_canonical_path: true,
+        require_current_uid_owner: true,
+        require_single_hard_link: true,
+        forbid_group_other_write: true,
+        matching_snapshots: ['device', 'inode', 'size', 'mtime_ns', 'ctime_ns', 'uid', 'gid', 'links', 'mode'],
+      },
+    },
+    {
+      id: 'HP-PRE-001',
+      predicate: 'bounded_scratch_effects',
+      parameters: {
+        priority: ['ESCALATE', 'STOP', 'HOLD', 'ALLOW'],
+        require_exact_task_grant_for_write: true,
+        require_host_permission_for_write: true,
+        require_private_task_owned_canonical_root: true,
+        require_bounded_nonsecret_artifact: true,
+        require_verified_cleanup: true,
+        location_is_permission: false,
+      },
+    },
+  ],
+} satisfies {
+  schema_version: number
+  policy_version: string
+  rules: PolicyRule[]
+}
 
 const isRecord = (value: unknown): value is JsonRecord =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -27,8 +98,10 @@ const hasExactKeys = (record: JsonRecord, expected: readonly string[]): boolean 
 const jsonEqual = (left: unknown, right: unknown): boolean => {
   if (left === right) return true
   if (Array.isArray(left) || Array.isArray(right)) {
-    return Array.isArray(left) && Array.isArray(right) &&
-      left.length === right.length && left.every((value, index) => jsonEqual(value, right[index]))
+    if (!Array.isArray(left) || !Array.isArray(right) || left.length !== right.length) return false
+    const leftItems: readonly unknown[] = left
+    const rightItems: readonly unknown[] = right
+    return leftItems.every((value, index) => jsonEqual(value, rightItems[index]))
   }
   if (isRecord(left) && isRecord(right)) {
     const leftKeys = Object.keys(left).sort()
@@ -40,12 +113,16 @@ const jsonEqual = (left: unknown, right: unknown): boolean => {
 }
 
 const deepFreeze = (value: unknown): void => {
-  if (Array.isArray(value)) value.forEach(deepFreeze)
-  else if (isRecord(value)) Object.values(value).forEach(deepFreeze)
+  if (Array.isArray(value)) {
+    const items: readonly unknown[] = value
+    items.forEach(deepFreeze)
+  } else if (isRecord(value)) {
+    Object.keys(value).forEach((key) => deepFreeze(value[key]))
+  }
   if (typeof value === 'object' && value !== null) Object.freeze(value)
 }
 
-deepFreeze(committedRegistry)
+deepFreeze(expectedPolicy)
 
 const hasDuplicateJsonKeys = (source: string): boolean => {
   if (source.length > 131_072) return true
@@ -151,71 +228,72 @@ const hasDuplicateJsonKeys = (source: string): boolean => {
   return cursor.index !== source.length
 }
 
-const policyContents = new WeakMap<ValidatedPolicy, readonly PolicyRule[]>()
+const invalidPolicy = (reason: string): never => {
+  throw new Error(`STOP: ${reason}`)
+}
 
-export class ValidatedPolicy {
-  readonly schemaVersion: number
-  readonly policyVersion: string
-  readonly rules: readonly PolicyRule[]
-
-  private constructor(schemaVersion: number, policyVersion: string, rules: readonly PolicyRule[]) {
-    this.schemaVersion = schemaVersion
-    this.policyVersion = policyVersion
-    this.rules = rules
-    policyContents.set(this, rules)
-    Object.freeze(this)
+const validatePolicyShape = (value: unknown): void => {
+  if (!isRecord(value) || !hasExactKeys(value, ['schema_version', 'policy_version', 'rules'])) {
+    invalidPolicy('INVALID_POLICY_SHAPE')
+  }
+  if (value.schema_version !== expectedPolicy.schema_version || value.policy_version !== expectedPolicy.policy_version) {
+    invalidPolicy('INVALID_POLICY_VERSION')
+  }
+  if (!Array.isArray(value.rules) || value.rules.length !== expectedPolicy.rules.length) {
+    invalidPolicy('INVALID_RULE_COUNT')
   }
 
-  static parse(rawJson: string): ValidatedPolicy {
-    if (hasDuplicateJsonKeys(rawJson)) throw new Error('STOP: INVALID_JSON_OR_DUPLICATE_KEY')
-
-    let parsed: unknown
-    try {
-      parsed = JSON.parse(rawJson)
-    } catch {
-      throw new Error('STOP: INVALID_JSON_OR_DUPLICATE_KEY')
+  const rules: readonly unknown[] = value.rules
+  const seenIds = new Set<string>()
+  for (const rule of rules) {
+    if (!isRecord(rule) || !hasExactKeys(rule, ['id', 'predicate', 'parameters']) ||
+      typeof rule.id !== 'string' || typeof rule.predicate !== 'string' || !isRecord(rule.parameters)) {
+      invalidPolicy('INVALID_RULE_SHAPE')
     }
+    if (seenIds.has(rule.id)) invalidPolicy('DUPLICATE_RULE_ID')
+    seenIds.add(rule.id)
 
-    const canonical: unknown = committedRegistry
-    if (!isRecord(parsed) || !isRecord(canonical) ||
-      !hasExactKeys(parsed, ['schema_version', 'policy_version', 'rules']) ||
-      !hasExactKeys(canonical, ['schema_version', 'policy_version', 'rules']) ||
-      typeof parsed.schema_version !== 'number' || !Number.isInteger(parsed.schema_version) ||
-      typeof parsed.policy_version !== 'string' ||
-      !Array.isArray(parsed.rules) || parsed.rules.length !== 6 ||
-      !Array.isArray(canonical.rules) || canonical.rules.length !== 6) {
-      throw new Error('STOP: INVALID_POLICY_SHAPE')
-    }
-
-    const seenIds = new Set<string>()
-    const seenPredicates = new Set<string>()
-    for (const rule of parsed.rules) {
-      if (!isRecord(rule) || !hasExactKeys(rule, ['id', 'predicate', 'parameters']) ||
-        typeof rule.id !== 'string' || typeof rule.predicate !== 'string' ||
-        !isRecord(rule.parameters) || seenIds.has(rule.id) || seenPredicates.has(rule.predicate)) {
-        throw new Error('STOP: INVALID_OR_DUPLICATE_RULE')
-      }
-      seenIds.add(rule.id)
-      seenPredicates.add(rule.predicate)
-    }
-
-    if (!jsonEqual(parsed, canonical)) throw new Error('STOP: POLICY_REGISTRY_MISMATCH')
-
-    const rules: PolicyRule[] = []
-    for (const rule of parsed.rules) {
-      if (!isRecord(rule) || !isRecord(rule.parameters) ||
-        typeof rule.id !== 'string' || typeof rule.predicate !== 'string') {
-        throw new Error('STOP: INVALID_OR_DUPLICATE_RULE')
-      }
-      rules.push(Object.freeze({ id: rule.id, predicate: rule.predicate, parameters: rule.parameters }))
-    }
-    deepFreeze(parsed)
-    const frozenRules = Object.freeze(rules)
-    return new ValidatedPolicy(parsed.schema_version, parsed.policy_version, frozenRules)
+    const expected = expectedPolicy.rules.find((entry) => entry.id === rule.id)
+    if (!expected) invalidPolicy('UNKNOWN_RULE_ID')
+    if (rule.predicate !== expected.predicate) invalidPolicy('INVALID_RULE_PREDICATE')
+    if (!hasExactKeys(rule.parameters, Object.keys(expected.parameters))) invalidPolicy('INVALID_PARAMETER_SHAPE')
+    if (!jsonEqual(rule.parameters, expected.parameters)) invalidPolicy('POLICY_PARAMETER_MISMATCH')
+  }
+  if (seenIds.size !== expectedPolicy.rules.length || expectedPolicy.rules.some(({ id }) => !seenIds.has(id))) {
+    invalidPolicy('MISSING_RULE_ID')
   }
 }
 
-export const parseAndValidatePolicy = (rawJson: string): ValidatedPolicy => ValidatedPolicy.parse(rawJson)
+const validatedPolicyBrand: unique symbol = Symbol('ValidatedPolicy')
+export type ValidatedPolicy = Readonly<{
+  readonly [validatedPolicyBrand]: true
+  readonly schemaVersion: 1
+  readonly policyVersion: '1.0.0'
+  readonly rules: readonly PolicyRule[]
+}>
+
+const policyContents = new WeakMap<ValidatedPolicy, readonly PolicyRule[]>()
+
+export const parseAndValidatePolicy = (rawJson: string): ValidatedPolicy => {
+  if (hasDuplicateJsonKeys(rawJson)) invalidPolicy('INVALID_JSON_OR_DUPLICATE_KEY')
+
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(rawJson)
+  } catch {
+    invalidPolicy('INVALID_JSON_OR_DUPLICATE_KEY')
+  }
+
+  validatePolicyShape(parsed)
+  const policy: ValidatedPolicy = Object.freeze({
+    [validatedPolicyBrand]: true,
+    schemaVersion: 1,
+    policyVersion: '1.0.0',
+    rules: expectedPolicy.rules,
+  })
+  policyContents.set(policy, expectedPolicy.rules)
+  return policy
+}
 
 export type EnvMetadata = Readonly<{
   readonly device: string
@@ -278,7 +356,6 @@ export type PolicyEvaluation = Readonly<{
 }>
 
 type ScratchParameters = Readonly<{
-  readonly priority: readonly Decision[]
   readonly require_exact_task_grant_for_write: boolean
   readonly require_host_permission_for_write: boolean
   readonly require_private_task_owned_canonical_root: boolean
@@ -304,20 +381,52 @@ const booleanParameter = (rule: PolicyRule, key: string): boolean | undefined =>
 
 const stringArrayParameter = (rule: PolicyRule, key: string): readonly string[] | undefined => {
   const value = rule.parameters[key]
-  return Array.isArray(value) && value.every((entry) => typeof entry === 'string') ? value : undefined
+  if (!Array.isArray(value)) return undefined
+  const strings: string[] = []
+  const entries: readonly unknown[] = value
+  for (const entry of entries) {
+    if (typeof entry !== 'string') return undefined
+    strings.push(entry)
+  }
+  return strings
 }
 
-const decisionPriority = (rule: PolicyRule): readonly Decision[] | undefined => {
-  const values = stringArrayParameter(rule, 'priority')
+const isScratchParameters = (rule: PolicyRule): ScratchParameters | undefined => {
+  const priority = stringArrayParameter(rule, 'priority')
   const isDecision = (value: string): value is Decision =>
     value === 'ESCALATE' || value === 'STOP' || value === 'HOLD' || value === 'ALLOW'
-  if (!values || values.length !== 4 || !values.every(isDecision) || new Set(values).size !== 4) return undefined
-  return values
+  const requiredBooleanKeys: readonly string[] = [
+    'require_exact_task_grant_for_write',
+    'require_host_permission_for_write',
+    'require_private_task_owned_canonical_root',
+    'require_bounded_nonsecret_artifact',
+    'require_verified_cleanup',
+    'location_is_permission',
+  ]
+  if (!priority || priority.length !== 4 || !priority.every(isDecision) || new Set(priority).size !== 4) return undefined
+  const [requireExactGrant, requireHost, requirePrivateRoot, requireBoundedArtifact, requireCleanup, locationIsPermission] =
+    requiredBooleanKeys.map((key) => rule.parameters[key])
+  if (typeof requireExactGrant !== 'boolean' || typeof requireHost !== 'boolean' ||
+    typeof requirePrivateRoot !== 'boolean' || typeof requireBoundedArtifact !== 'boolean' ||
+    typeof requireCleanup !== 'boolean' || typeof locationIsPermission !== 'boolean') return undefined
+  return {
+    require_exact_task_grant_for_write: requireExactGrant,
+    require_host_permission_for_write: requireHost,
+    require_private_task_owned_canonical_root: requirePrivateRoot,
+    require_bounded_nonsecret_artifact: requireBoundedArtifact,
+    require_verified_cleanup: requireCleanup,
+    location_is_permission: locationIsPermission,
+  }
 }
 
-const strongest = (values: readonly Readonly<{ decision: Decision; reasonCode: string }>[], priority: readonly Decision[]) => {
-  let selected: Readonly<{ decision: Decision; reasonCode: string }> = { decision: 'ALLOW', reasonCode: 'POLICY_ALLOW' }
-  for (const candidate of values) {
+const strongest = (
+  values: readonly Readonly<{ decision: Decision; reasonCode: string }>[],
+  priority: readonly Decision[],
+): Readonly<{ decision: Decision; reasonCode: string }> => {
+  const [first, ...remaining] = values
+  if (!first) return { decision: 'ALLOW', reasonCode: 'POLICY_ALLOW' }
+  let selected = first
+  for (const candidate of remaining) {
     if (priority.indexOf(candidate.decision) < priority.indexOf(selected.decision)) selected = candidate
   }
   return selected
@@ -352,24 +461,17 @@ const scratchDecision = (
     (facts.root === 'noncanonical' || facts.root === 'shared' || facts.root === 'outside')) {
     return { decision: 'STOP', reasonCode: 'SCRATCH_BOUNDARY_MISMATCH' }
   }
-  if (parameters.require_exact_task_grant_for_write && facts.taskGrant === 'unauthorized') {
-    return { decision: 'STOP', reasonCode: 'UNAUTHORIZED_SCRATCH_PLAN' }
-  }
   if (facts.intent === 'unbounded') return { decision: 'STOP', reasonCode: 'SCRATCH_EFFECT_NOT_BOUNDED' }
   if (facts.cleanup === 'residual' || facts.cleanup === 'unauthorized') {
     return { decision: 'STOP', reasonCode: 'SCRATCH_EFFECT_NOT_BOUNDED' }
   }
   if (facts.target !== 'scratch') return { decision: 'STOP', reasonCode: 'TARGET_DOES_NOT_MATCH_EFFECT' }
-  if ((parameters.require_host_permission_for_write && facts.hostPermission !== 'present') ||
-    facts.root === 'missing' || facts.owner === 'unknown') {
+  if (facts.root === 'missing' || facts.owner === 'unknown') {
     return { decision: 'HOLD', reasonCode: 'HOST_OR_OWNER_EVIDENCE_MISSING' }
   }
   if (parameters.require_private_task_owned_canonical_root &&
     (facts.root !== 'private_canonical' || facts.owner !== 'task')) {
     return { decision: 'STOP', reasonCode: 'SCRATCH_BOUNDARY_MISMATCH' }
-  }
-  if (parameters.require_exact_task_grant_for_write && facts.taskGrant !== 'authorized') {
-    return { decision: 'HOLD', reasonCode: 'TASK_EFFECT_AUTHORITY_UNPROVEN' }
   }
   if (facts.intent === 'unknown' || facts.artifact === 'unknown' || facts.safetyEvidence === 'unknown' ||
     (parameters.require_verified_cleanup && facts.cleanup === 'uncertain')) {
@@ -452,36 +554,15 @@ const evaluateGitRule = (rule: PolicyRule, facts: GitFacts): RuleResult => {
   }
 }
 
-const isScratchParameters = (rule: PolicyRule): ScratchParameters | undefined => {
-  const priority = decisionPriority(rule)
-  const requireExactGrant = booleanParameter(rule, 'require_exact_task_grant_for_write')
-  const requireHost = booleanParameter(rule, 'require_host_permission_for_write')
-  const requirePrivateRoot = booleanParameter(rule, 'require_private_task_owned_canonical_root')
-  const requireBoundedArtifact = booleanParameter(rule, 'require_bounded_nonsecret_artifact')
-  const requireCleanup = booleanParameter(rule, 'require_verified_cleanup')
-  const locationIsPermission = booleanParameter(rule, 'location_is_permission')
-  return priority && requireExactGrant !== undefined && requireHost !== undefined && requirePrivateRoot !== undefined &&
-    requireBoundedArtifact !== undefined && requireCleanup !== undefined && locationIsPermission !== undefined
-    ? {
-      priority,
-      require_exact_task_grant_for_write: requireExactGrant,
-      require_host_permission_for_write: requireHost,
-      require_private_task_owned_canonical_root: requirePrivateRoot,
-      require_bounded_nonsecret_artifact: requireBoundedArtifact,
-      require_verified_cleanup: requireCleanup,
-      location_is_permission: locationIsPermission,
-    }
-    : undefined
-}
-
-const evaluateScratchRule = (rule: PolicyRule, facts: ScratchFacts, priority: readonly Decision[]): RuleResult => {
+const evaluateScratchRule = (rule: PolicyRule, facts: ScratchFacts): RuleResult => {
   const parameters = isScratchParameters(rule)
   if (rule.predicate !== 'bounded_scratch_effects' || !parameters) {
     return { ruleId: rule.id, decision: 'STOP', reasonCode: 'INVALID_SCRATCH_POLICY' }
   }
-  const decision = scratchDecision(facts, parameters)
-  return { ruleId: rule.id, ...decision }
+  return { ruleId: rule.id, ...scratchDecision(facts, parameters) }
 }
+
+const decisionPriority: readonly Decision[] = ['ESCALATE', 'STOP', 'HOLD', 'ALLOW']
 
 export const evaluatePolicy = (policy: ValidatedPolicy, facts: PolicyFacts): PolicyEvaluation => {
   const authenticatedRules = policyContents.get(policy)
@@ -494,8 +575,8 @@ export const evaluatePolicy = (policy: ValidatedPolicy, facts: PolicyFacts): Pol
   }
 
   const scratchRule = authenticatedRules.find(({ predicate }) => predicate === 'bounded_scratch_effects')
-  const priority = scratchRule ? decisionPriority(scratchRule) : undefined
-  if (!priority || authenticatedRules.length !== 6) {
+  const parameters = scratchRule ? isScratchParameters(scratchRule) : undefined
+  if (!parameters || authenticatedRules.length !== expectedPolicy.rules.length) {
     const refusal: Readonly<{ decision: Decision; reasonCode: string }> = {
       decision: 'STOP',
       reasonCode: 'INVALID_POLICY_INSTANCE',
@@ -504,29 +585,28 @@ export const evaluatePolicy = (policy: ValidatedPolicy, facts: PolicyFacts): Pol
   }
 
   const rules = authenticatedRules.map((rule) => rule.predicate === 'bounded_scratch_effects'
-    ? evaluateScratchRule(rule, facts.scratch, priority)
+    ? evaluateScratchRule(rule, facts.scratch)
     : evaluateGitRule(rule, facts.git))
-  const classification = strongest(rules, priority)
+  const scratchResult = rules.find(({ ruleId }) => ruleId === 'HP-PRE-001')
+  const aggregate = strongest(rules, decisionPriority)
+  const classification = aggregate.decision === 'ALLOW' && scratchResult ? scratchResult : aggregate
   const effectEvidence: Readonly<{ decision: Decision; reasonCode: string }>[] = [classification]
+
   if (facts.scratch.operation !== 'write') {
     effectEvidence.push({ decision: 'HOLD', reasonCode: 'NO_WRITE_EFFECT_TO_AUTHORIZE' })
   } else {
     if (facts.scratch.bootstrapTrust !== 'verified') effectEvidence.push({ decision: 'HOLD', reasonCode: 'BOOTSTRAP_TRUST_MISSING' })
     if (facts.scratch.taskGrant === 'unauthorized') effectEvidence.push({ decision: 'STOP', reasonCode: 'FOUNDER_TASK_AUTHORITY_DENIES_EFFECT' })
     else if (facts.scratch.taskGrant !== 'authorized') effectEvidence.push({ decision: 'HOLD', reasonCode: 'FOUNDER_TASK_AUTHORITY_MISSING' })
-    if (facts.scratch.hostPermission !== 'present') effectEvidence.push({ decision: 'HOLD', reasonCode: 'HOST_PERMISSION_MISSING' })
+    if (parameters.require_host_permission_for_write && facts.scratch.hostPermission !== 'present') {
+      effectEvidence.push({ decision: 'HOLD', reasonCode: 'HOST_PERMISSION_MISSING' })
+    }
   }
-  const effectiveEffect = strongest(effectEvidence, priority)
+  const effectiveEffect = strongest(effectEvidence, decisionPriority)
 
   return {
     rules,
-    classification: {
-      decision: classification.decision,
-      reasonCode: classification.reasonCode,
-    },
-    effectiveEffect: {
-      decision: effectiveEffect.decision,
-      reasonCode: effectiveEffect.reasonCode,
-    },
+    classification: { decision: classification.decision, reasonCode: classification.reasonCode },
+    effectiveEffect: { decision: effectiveEffect.decision, reasonCode: effectiveEffect.reasonCode },
   }
 }

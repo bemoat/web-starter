@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
+import * as policyModule from '../../.agents/harness-policy'
 
 import committedRegistry from '../../.agents/harness-policy.json'
 import {
@@ -56,6 +57,10 @@ const defaultFacts = (): PolicyFacts => ({
   scratch: defaultScratch(),
 })
 
+const expectPolicyStop = (source: string, reason: string): void => {
+  expect(() => parseAndValidatePolicy(source)).toThrow(`STOP: ${reason}`)
+}
+
 const authorizedWrite = (overrides: Partial<ScratchFacts> = {}): ScratchFacts => ({
   operation: 'write',
   target: 'scratch',
@@ -76,6 +81,7 @@ const authorizedWrite = (overrides: Partial<ScratchFacts> = {}): ScratchFacts =>
 describe('harness policy parser and evaluator', () => {
   it('parses the committed Registry and keeps behavior across whitespace and key-order refactors', () => {
     const source = policyText()
+    const importedRegistryWasFrozen = Object.isFrozen(committedRegistry)
     const policy = parseAndValidatePolicy(source)
     const reordered = JSON.stringify({
       policy_version: committedRegistry.policy_version,
@@ -88,10 +94,15 @@ describe('harness policy parser and evaluator', () => {
       committedRegistry.rules.map(({ id, predicate }) => [id, predicate]),
     )
     expect(evaluatePolicy(policy, defaultFacts())).toEqual(evaluatePolicy(refactored, defaultFacts()))
+    expect(evaluatePolicy(policy, defaultFacts()).classification).toEqual({
+      decision: 'ALLOW',
+      reasonCode: 'READ_ONLY_NO_SCRATCH_EFFECT',
+    })
     expect(parseAndValidatePolicy(` \n${source}\n `).rules.map(({ id }) => id)).toEqual(policy.rules.map(({ id }) => id))
+    expect(Object.isFrozen(committedRegistry)).toBe(importedRegistryWasFrozen)
   })
 
-  it('refuses otherwise-valid duplicate keys, duplicate rules, and malformed or changed policy data', () => {
+  it('enforces the fixed schema and rejects duplicates, unknown fields, and weakened committed values', () => {
     const source = policyText()
     const duplicateTopLevel = source.replace(
       /"schema_version"\s*:\s*1/,
@@ -106,6 +117,7 @@ describe('harness policy parser and evaluator', () => {
       policy_version: committedRegistry.policy_version,
       rules: [...committedRegistry.rules.slice(0, 5), committedRegistry.rules[0]],
     })
+    const wrongRuleCount = JSON.stringify({ ...committedRegistry, rules: committedRegistry.rules.slice(0, 5) })
     const unknownRuleField = JSON.stringify({
       ...committedRegistry,
       rules: [
@@ -124,25 +136,26 @@ describe('harness policy parser and evaluator', () => {
       'https://github.com/bemoat/web-starter-v2.git',
       'https://example.invalid/repo.git',
     )
+    const changedLockLimit = source.replace('"maximum_locks": 0', '"maximum_locks": 1')
+    const changedRequiredGate = source.replace('"require_verified_cleanup": true', '"require_verified_cleanup": false')
 
-    for (const invalid of [
-      '{',
-      duplicateTopLevel,
-      duplicateNested,
-      duplicateRule,
-      unknownRuleField,
-      unknownField,
-      unsupportedVersion,
-      wrongType,
-      JSON.stringify({ schema_version: 1 }),
-      changedRuleId,
-      changedSemanticValue,
-    ]) {
-      expect(() => parseAndValidatePolicy(invalid)).toThrow(/^STOP:/)
-    }
+    expectPolicyStop('{', 'INVALID_JSON_OR_DUPLICATE_KEY')
+    expectPolicyStop(duplicateTopLevel, 'INVALID_JSON_OR_DUPLICATE_KEY')
+    expectPolicyStop(duplicateNested, 'INVALID_JSON_OR_DUPLICATE_KEY')
+    expectPolicyStop(duplicateRule, 'DUPLICATE_RULE_ID')
+    expectPolicyStop(wrongRuleCount, 'INVALID_RULE_COUNT')
+    expectPolicyStop(unknownRuleField, 'INVALID_PARAMETER_SHAPE')
+    expectPolicyStop(unknownField, 'INVALID_POLICY_SHAPE')
+    expectPolicyStop(unsupportedVersion, 'INVALID_POLICY_VERSION')
+    expectPolicyStop(wrongType, 'INVALID_POLICY_VERSION')
+    expectPolicyStop(JSON.stringify({ schema_version: 1 }), 'INVALID_POLICY_SHAPE')
+    expectPolicyStop(changedRuleId, 'UNKNOWN_RULE_ID')
+    expectPolicyStop(changedSemanticValue, 'POLICY_PARAMETER_MISMATCH')
+    expectPolicyStop(changedLockLimit, 'POLICY_PARAMETER_MISMATCH')
+    expectPolicyStop(changedRequiredGate, 'POLICY_PARAMETER_MISMATCH')
   })
 
-  it('returns immutable authenticated parsed data and rejects a forged policy instance', () => {
+  it('returns immutable parser-only policy values and rejects forged instances', () => {
     const policy = parseAndValidatePolicy(policyText())
     const originRule = policy.rules.find(({ predicate }) => predicate === 'canonical_origin')
     expect(originRule).toBeDefined()
@@ -160,6 +173,8 @@ describe('harness policy parser and evaluator', () => {
       classification: { decision: 'STOP', reasonCode: 'INVALID_POLICY_INSTANCE' },
       effectiveEffect: { decision: 'STOP', reasonCode: 'INVALID_POLICY_INSTANCE' },
     })
+    expect(Object.hasOwn(policyModule, 'ValidatedPolicy')).toBe(false)
+    expect(() => Reflect.construct(parseAndValidatePolicy, [policyText()])).toThrow()
   })
 
   it('evaluates the Registry predicates against injected facts', () => {
@@ -210,7 +225,7 @@ describe('harness policy parser and evaluator', () => {
     expect(rejected.rules.map(({ decision }) => decision)).toEqual(['STOP', 'STOP', 'STOP', 'STOP', 'STOP', 'ALLOW'])
   })
 
-  it('preserves severity when missing authority or Host evidence would otherwise mask a refusal', () => {
+  it('preserves STOP and ESCALATE severity over missing authority or Host evidence', () => {
     const policy = parseAndValidatePolicy(policyText())
     const stop = evaluatePolicy(policy, {
       ...defaultFacts(),
@@ -223,6 +238,7 @@ describe('harness policy parser and evaluator', () => {
     })
     expect(stop.classification.decision).toBe('STOP')
     expect(stop.effectiveEffect.decision).toBe('STOP')
+    expect(stop.effectiveEffect.reasonCode).toBe('UNSAFE_PATH_OR_OVERWRITE')
 
     const escalate = evaluatePolicy(policy, {
       ...defaultFacts(),
@@ -234,6 +250,7 @@ describe('harness policy parser and evaluator', () => {
     })
     expect(escalate.classification.decision).toBe('ESCALATE')
     expect(escalate.effectiveEffect.decision).toBe('ESCALATE')
+    expect(escalate.effectiveEffect.reasonCode).toBe('PROTECTED_DATA_OR_SECRET')
   })
 
   it('classifies safe reads and bounded scratch plans from the supplied facts', () => {
@@ -243,13 +260,49 @@ describe('harness policy parser and evaluator', () => {
     expect(readOnly.effectiveEffect.decision).toBe('HOLD')
 
     const allowed = evaluatePolicy(policy, { ...defaultFacts(), scratch: authorizedWrite() })
-    expect(allowed.classification.decision).toBe('ALLOW')
-    expect(allowed.effectiveEffect.decision).toBe('ALLOW')
+    expect(allowed.classification).toEqual({ decision: 'ALLOW', reasonCode: 'EXACT_BOUNDED_SCRATCH_POLICY_MATCH' })
+    expect(allowed.effectiveEffect).toEqual({ decision: 'ALLOW', reasonCode: 'EXACT_BOUNDED_SCRATCH_POLICY_MATCH' })
+
+    const missingFounderGrant = evaluatePolicy(policy, {
+      ...defaultFacts(),
+      scratch: authorizedWrite({ taskGrant: 'unknown' }),
+    })
+    expect(missingFounderGrant.classification.decision).toBe('ALLOW')
+    expect(missingFounderGrant.effectiveEffect).toEqual({ decision: 'HOLD', reasonCode: 'FOUNDER_TASK_AUTHORITY_MISSING' })
+
+    const deniedFounderGrant = evaluatePolicy(policy, {
+      ...defaultFacts(),
+      scratch: authorizedWrite({ taskGrant: 'unauthorized' }),
+    })
+    expect(deniedFounderGrant.classification.decision).toBe('ALLOW')
+    expect(deniedFounderGrant.effectiveEffect).toEqual({ decision: 'STOP', reasonCode: 'FOUNDER_TASK_AUTHORITY_DENIES_EFFECT' })
+
+    const missingHost = evaluatePolicy(policy, {
+      ...defaultFacts(),
+      scratch: authorizedWrite({ hostPermission: 'unknown' }),
+    })
+    expect(missingHost.classification.decision).toBe('ALLOW')
+    expect(missingHost.effectiveEffect).toEqual({ decision: 'HOLD', reasonCode: 'HOST_PERMISSION_MISSING' })
+
+    const missingSafetyEvidence = evaluatePolicy(policy, {
+      ...defaultFacts(),
+      scratch: authorizedWrite({ safetyEvidence: 'unknown' }),
+    })
+    expect(missingSafetyEvidence.classification).toEqual({
+      decision: 'HOLD',
+      reasonCode: 'BOUNDED_EFFECT_OR_CLEANUP_UNPROVEN',
+    })
+    expect(missingSafetyEvidence.effectiveEffect.decision).toBe('HOLD')
+
+    const strictReadOnlyScratch = evaluatePolicy(policy, {
+      ...defaultFacts(),
+      scratch: { ...defaultScratch(), target: 'scratch' },
+    })
+    expect(strictReadOnlyScratch.classification).toEqual({ decision: 'STOP', reasonCode: 'READ_ONLY_CANNOT_WRITE_SCRATCH' })
+    expect(strictReadOnlyScratch.effectiveEffect.decision).toBe('STOP')
 
     const expected: readonly [ScratchFacts, string][] = [
-      [authorizedWrite({ taskGrant: 'unauthorized' }), 'STOP'],
-      [authorizedWrite({ taskGrant: 'unauthorized', owner: 'unknown' }), 'STOP'],
-      [authorizedWrite({ taskGrant: 'unknown', hostPermission: 'unknown', owner: 'unknown' }), 'HOLD'],
+      [authorizedWrite({ owner: 'unknown' }), 'HOLD'],
       [authorizedWrite({ root: 'outside' }), 'STOP'],
       [authorizedWrite({ cleanup: 'residual' }), 'STOP'],
       [authorizedWrite({ owner: 'foreign' }), 'STOP'],
