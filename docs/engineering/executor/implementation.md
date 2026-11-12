@@ -18,7 +18,7 @@ Before a command, read the exact `package.json` script and referenced configurat
 | `pnpm run build` | Runs `next build`, writes build output, and uses `.wrangler-build/state/<pid>`. |
 | `pnpm run generate:types` | Rewrites `cloudflare-env.d.ts` and `src/payload-types.ts`. |
 
-The scripts select separate local persistence paths. Verify bindings, fixture identity, and collision risk before any writing command. Keep the original D1 and WAL/SHM closed and unchanged. `playwright.config.ts` imports `dotenv/config`, so Playwright may read `.env` indirectly. Never run a command that opens or changes a protected file, database, or unowned output.
+The scripts select separate local persistence paths. Verify bindings, fixture identity, and collision risk before any writing command. Keep the original D1 and WAL/SHM closed and unchanged. Vitest setup and Playwright may load the exact repository-root `.env` via `dotenv/config` for authorized local development. A read alone is not STOP; never disclose values or alter the file. Other `.env*` variants and production credentials are excluded. Never run commands that modify protected files, original databases, or unowned outputs.
 
 ### Platform triggers
 

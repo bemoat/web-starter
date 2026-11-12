@@ -39,7 +39,7 @@ The Writer independently rechecks the same path and literal version output exact
 
 ### Exact root .env path metadata
 
-Ordinary Git status may show the exact root entry `!! .env`. This is path metadata and does not require a STOP or an incident report. Preserve the file in place. Never open, read, print, log, hash, copy, move, modify, delete, or disclose its contents.
+Ordinary Git status may show the exact root entry `!! .env`. This is path metadata and does not require a STOP or an incident report. Preserve the file in place. This Git Guard remains metadata-only: it must not open, read, print, log, hash, copy, move, modify, delete, or disclose contents. Separately authorized local development tools may read the exact root `.env`; that exception does not expand Guard behavior or permit content disclosure or mutation.
 
 The guard accepts this entry only when the command runs at the canonical repository root and the root `.env` is a regular non-symlink file whose realpath is exact, whose owner UID matches the process, whose link count is one, and whose mode has no group or other write bits. Two consecutive `lstat` metadata snapshots must match for device, inode, size, timestamps, owner, link count, and mode. The check reads metadata only. A missing, unstable, non-regular, symlinked, non-canonical, or non-owner-controlled file remains rejected. The exact root entry is accepted without a per-task Founder attestation or invocation flag.
 

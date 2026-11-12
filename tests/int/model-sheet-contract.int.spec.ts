@@ -170,9 +170,10 @@ describe('project model sheet contract', () => {
       'Idle chats, open applications, and read-only agents are not competing Writers',
       'no Git lock',
       'tracked, untracked, ignored, generated, and editor-visible WIP',
-      'Never open, read, log, hash, copy, move, or change `.env`',
+      'Authorized local dev tasks may read exact root `.env`, including `dotenv/config`',
+      'never disclose values in prompts, logs, or receipts',
       'original D1 database and its WAL and SHM files closed and unchanged',
-      'Never read credentials',
+      'Never read production credentials',
       'Do not access remote Cloudflare resources, migrations, deployments, production, or settings without separate bounded authority',
       'HOST_CAPABILITY',
       'TASK_AUTHORIZED_WRITES',
@@ -341,7 +342,13 @@ describe('project model sheet contract', () => {
     expect(agents).toContain(
       'An Independent Reviewer is a native Child Reviewer instance distinct from the Writer Child.',
     )
-    expect(agents).toContain('Never read, hash, log, move, or modify `.env`.')
+    expect(agents).toContain('Authorized local development tasks and tools may read the exact repository-root `.env`')
+    expect(agents).toContain('Do not disclose values in prompts, logs, GitHub, or receipts')
+    expect(agents).toContain('Other `.env*` variants and production credentials remain protected')
+    expect(agents).not.toContain('Never read, hash, log, move, or modify `.env`.')
+    expect(read('docs/engineering/executor/admission.md')).toContain('Git Delivery guard inspects exact root `!! .env` metadata only')
+    expect(read('docs/engineering/executor/implementation.md')).toContain('Vitest setup and Playwright may load the exact repository-root `.env`')
+    expect(read('.agents/skills/git-delivery/SKILL.md')).toContain('This Git Guard remains metadata-only')
     expect(agents).toContain('D1 database and its WAL and SHM files closed and unchanged')
     expect(sheet).toContain('356c6e0f978df729eb16f227d795f34d221c5aad')
     expect(read('docs/engineering/executor/admission.md')).toContain('PSTACK_SOURCE_MODE=FILE_DIRECT_PINNED_LOCAL')

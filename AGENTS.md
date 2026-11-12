@@ -71,7 +71,7 @@ When an observed STOP is evidenced as false, unsupported, or contradictory, or a
 ## Safety kernel
 
 - The live task Issue and Founder-approved Work Order define permitted files, operations, owner, and environment. Skills define how to perform approved work. An open Issue, PR, parent task, prior approval, or instruction-source branch does not expand scope.
-- Preserve tracked, untracked, ignored, and generated WIP. Do not overwrite, remove, move, stash, reset, clean, or repair work you do not own. Never read, hash, log, move, or modify `.env`.
+- Preserve tracked, untracked, ignored, and generated WIP. Do not overwrite, remove, move, stash, reset, clean, or repair work you do not own. Authorized local development tasks and tools may read the exact repository-root `.env` as task-relevant input, including through `dotenv/config`. Do not disclose values in prompts, logs, GitHub, or receipts; do not hash, copy, move, modify, stage, commit, or delete the file. Other `.env*` variants and production credentials remain protected.
 - Keep the preserved D1 database and its WAL and SHM files closed and unchanged unless a distinct Founder-approved operation expressly names them. Do not access remote Cloudflare, production, migrations, or deployments without separate authority.
 - Verify actual Host permissions and approval behavior. `auto_review` does not grant Full Access. Do not escalate, add adapters, enable hooks, install PStack, or change Host configuration.
 - Do not add instruction files, CI, dependencies, plugins, hooks, loaders, routers, or other files outside the approved Work Order.
