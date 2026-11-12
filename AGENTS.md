@@ -13,7 +13,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 Default execution mode is NORMAL.
 
-Recovery authorization must be recorded in the owning GitHub Issue or exact Work Order and freshly verified before Source edits. A prior STOP or consumed Work Order never grants Recovery authority.
+HARNESS_RECOVERY requires explicit Founder authorization for this mode, the exact Issue/Work Order, allowed files/effects, one exclusive Maintenance Writer, and bounded repair attempts. Record the authorization in the owning GitHub Issue and verify it before edits. Agents cannot self-activate this mode; prior STOPs and consumed Work Orders grant no authority.
 
 In HARNESS_RECOVERY, bypass only the NORMAL Native Root/Child orchestration, PStack Stage A/B, frozen AC ledger, and NORMAL Source-admission sequence. Use this flow instead:
 
@@ -23,7 +23,7 @@ Formal RCA is required only when a root cause is supported by evidence. Unverifi
 
 Always preserve Founder authority, repository identity, Host permissions, exclusive checkout ownership, WIP and Git safety, secrets and D1 isolation, required Git delivery controls, CI, and Founder-only merge. No Agent may bypass a failed Guard or authorize its own delivery exception.
 
-In HARNESS_RECOVERY, Agents may edit only Founder-approved files on a Founder-prepared topic branch. Agents must not create or switch branches, commit, push, merge, or execute other Git mutations. The Founder alone performs and records Git/PR delivery under separate authorization, after verifying checkout ownership, refs, WIP, and locks. Independent final-head review and required exact-head CI remain mandatory. Never claim Git Guard or Native delivery PASS without observed evidence.
+In HARNESS_RECOVERY, the Maintenance Writer may edit only Founder-approved files on a Founder-prepared topic branch. Agents must not mutate canonical repository Git state, create/switch branches, commit, push, or merge. Git mutations inside explicitly authorized disposable local test fixtures are allowed only for isolated regression tests, never against the canonical checkout or real remotes. All Agent-controlled read-only Git probes must use GIT_OPTIONAL_LOCKS=0. The Founder alone performs and records canonical Git/PR delivery under separate authorization after checkout, ownership, WIP, ref, and lock verification. Independent final-head review and exact-head required CI remain mandatory. Never claim Guard or Native delivery PASS without observed evidence.
 
 Unsafe or unverified state requires STOP. Historical STOPs and consumed Work Orders remain consumed.
 
