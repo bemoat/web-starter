@@ -568,10 +568,10 @@ const evaluateGitRule = (rule: PolicyRule, facts: GitFacts): RuleResult => {
       )
       return ruleResult(rule, safe, 'ROOT_ENV_METADATA_UNSAFE')
     }
-    case 'bounded_scratch_effects':
-      return { ...rule, decision: 'STOP', reasonCode: 'INVALID_RULE_SCOPE' }
-    default:
-      return { ...rule, decision: 'STOP', reasonCode: 'UNKNOWN_POLICY_PREDICATE' }
+  case 'bounded_scratch_effects':
+      return { ruleId: rule.id, decision: 'STOP', reasonCode: 'INVALID_RULE_SCOPE' }
+  default:
+      return { ruleId: rule.id, decision: 'STOP', reasonCode: 'UNKNOWN_POLICY_PREDICATE' }
   }
 }
 
