@@ -13,17 +13,17 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 Default execution mode is NORMAL.
 
-HARNESS_RECOVERY is available only when the Founder explicitly authorizes a named Harness repair task, its allowed files/effects, and one exclusive Maintenance Writer. Agents cannot self-activate this mode.
+Recovery authorization must be recorded in the owning GitHub Issue or exact Work Order and freshly verified before Source edits. A prior STOP or consumed Work Order never grants Recovery authority.
 
 In HARNESS_RECOVERY, bypass only the NORMAL Native Root/Child orchestration, PStack Stage A/B, frozen AC ledger, and NORMAL Source-admission sequence. Use this flow instead:
 
-Triage / reproduce -> scoped fix -> independent patch review -> focused regression tests -> PR -> exact-head CI and independent final-head review -> Founder merge.
+Triage / reproduce -> scoped fix -> focused regression tests -> independent non-writing patch review by a Reviewer distinct from the Maintenance Writer -> PR -> exact-head CI and independent non-writing final-head review -> Founder merge.
 
 Formal RCA is required only when a root cause is supported by evidence. Unverified causes remain hypotheses. Bounded in-scope fix/retest iterations are permitted only as explicitly approved.
 
 Always preserve Founder authority, repository identity, Host permissions, exclusive checkout ownership, WIP and Git safety, secrets and D1 isolation, required Git delivery controls, CI, and Founder-only merge. No Agent may bypass a failed Guard or authorize its own delivery exception.
 
-If NORMAL Git delivery is blocked by the Harness defect under repair, agents must STOP Git mutations. Only the Founder may separately authorize and perform a manual branch/PR delivery for that repair, with recorded scope, independent final-head review, and required CI. Never claim Git Guard or Native delivery PASS without actual evidence.
+In HARNESS_RECOVERY, Agents may edit only Founder-approved files on a Founder-prepared topic branch. Agents must not create or switch branches, commit, push, merge, or execute other Git mutations. The Founder alone performs and records Git/PR delivery under separate authorization, after verifying checkout ownership, refs, WIP, and locks. Independent final-head review and required exact-head CI remain mandatory. Never claim Git Guard or Native delivery PASS without observed evidence.
 
 Unsafe or unverified state requires STOP. Historical STOPs and consumed Work Orders remain consumed.
 
