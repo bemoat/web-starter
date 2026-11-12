@@ -20,6 +20,8 @@ Before a command, read the exact `package.json` script and referenced configurat
 
 The scripts select separate local persistence paths. Verify bindings, fixture identity, and collision risk before any writing command. Keep the original D1 and WAL/SHM closed and unchanged. Vitest setup and Playwright may load the exact repository-root `.env` via `dotenv/config` for authorized local development. A read alone is not STOP; never disclose values or alter the file. Other `.env*` variants and production credentials are excluded. Never run commands that modify protected files, original databases, or unowned outputs.
 
+Before a loader reads an environment file, verify every effective input is the canonical repository-root `.env` and is a regular non-symlink file. Control `DOTENV_CONFIG_PATH` and `dotenv_config_path` arguments so they cannot redirect the input. Clear `DOTENV_KEY`, `DOTENV_CONFIG_DOTENV_KEY`, and `dotenv_config_DOTENV_KEY` to disable dotenv vault mode. Disable Vite env-file loading (`envFile: false`) to prevent reads of `.env*` variants. The Git Guard's metadata check does not verify a loader's effective input. STOP before loading if the path, file type, or vault mode is unverified.
+
 ### Platform triggers
 
 L3 Skills and framework guides load only on a real task trigger. Load an existing guide only when the task reaches its trigger.

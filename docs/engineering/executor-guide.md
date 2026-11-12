@@ -25,7 +25,7 @@ New NORMAL Source Work Orders must select `MANDATORY_PRE_PUBLISH`. Dispatcher pr
 
 Require `App15368` `check=PASS` on the exact immutable PR HEAD. A distinct native Reviewer Child inspects the full diff without changing Source, tests, generated output, Git, database, data, or PR. Record final head, findings, verdict, Host permissions, and before/after no-mutation proof. The Founder alone merges protected branches.
 
-On same-task reentry, reuse valid evidence only while Host/owner/ref/PStack are unchanged. For adopting Work Orders, pending CI/Reviewer may WAIT; load triggered Recovery L2 before Resume. STOP on unsafe or unproven effects, or when evidence is missing, stale, or conflicting. Never switch branches, clear state, repair fixtures, use another checkout or Writer, or bypass gates.
+Reuse evidence on reentry only if Host/owner/ref/PStack match. Reject stale proof. Adopting tasks may WAIT for pending CI/Reviewer if authority is valid and no dispatch is unresolved; load Recovery L2 on Resume. STOP on unsafe/unproven effects; STOP for absent/conflicting proof outside WAIT. Never switch refs, clear WIP, repair fixtures, change checkout or Writer, or bypass gates.
 
 ### Read task-triggered guidance only
 

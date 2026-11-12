@@ -185,8 +185,8 @@ describe('project model sheet contract', () => {
       'distinct native Reviewer Child',
       'inspects the full diff without changing Source, tests, generated output, Git, database, data, or PR',
       'Founder alone merges protected branches',
-      'On same-task reentry, reuse valid evidence',
-      'evidence is missing, stale, or conflicting',
+      'Reuse evidence on reentry only if Host/owner/ref/PStack match',
+      'absent/conflicting proof outside WAIT',
       'Before any command, verify its script, configuration, fixture, output paths, and effects against the Work Order',
       'Do not run broad suites by default',
     ]) {
@@ -355,6 +355,25 @@ describe('project model sheet contract', () => {
     const review = read('docs/engineering/executor/review.md')
     expect(review).toContain('HOST_ENFORCEMENT=workspace-write/NOT_ENFORCED')
     expect(review).toContain('A Reviewer is a distinct native Child, never the Writer.')
+  })
+
+  it('requires a verified env-loader target and permits waiting for replacement evidence', () => {
+    const implementation = read('docs/engineering/executor/implementation.md')
+    for (const requirement of [
+      'every effective input is the canonical repository-root `.env` and is a regular non-symlink file',
+      '`DOTENV_CONFIG_PATH` and `dotenv_config_path` arguments',
+      '`DOTENV_KEY`, `DOTENV_CONFIG_DOTENV_KEY`, and `dotenv_config_DOTENV_KEY`',
+      'Disable Vite env-file loading (`envFile: false`)',
+      "The Git Guard's metadata check does not verify a loader's effective input",
+      'STOP before loading if the path, file type, or vault mode is unverified',
+    ]) {
+      expect(implementation).toContain(requirement)
+    }
+
+    const guide = read('docs/engineering/executor-guide.md')
+    expect(guide).toContain('Reject stale proof')
+    expect(guide).toContain('WAIT for pending CI/Reviewer if authority is valid and no dispatch is unresolved')
+    expect(guide).toContain('STOP on unsafe/unproven effects; STOP for absent/conflicting proof outside WAIT')
   })
 
   it('routes the canonical Reviewer Acceptance contract only from final-HEAD review', () => {
