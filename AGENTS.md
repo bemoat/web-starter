@@ -8,6 +8,32 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 <!-- END:nextjs-agent-rules -->
 
+
+## Founder-Controlled Harness Recovery
+
+Default execution mode is NORMAL.
+
+HARNESS_RECOVERY applies only to a fresh, exact Founder-approved Work Order recorded in the owning Issue. It must explicitly select HARNESS_RECOVERY and identify the repair target, allowed paths/effects, fixture boundaries, one exclusive Maintenance Writer, a distinct independent Reviewer, bounded attempts, and delivery ownership. An existing NORMAL Work Order does not migrate into Recovery. Agents cannot self-activate Recovery or reuse consumed authority.
+
+For that Recovery Work Order only, this entry supersedes the NORMAL Root/Child orchestration, PStack Stage A/B, frozen 16-row AC ledger, and NORMAL guarded feature-start/SOURCE_MUTATION_ALLOWED sequence. NORMAL L1 must not be reapplied as Recovery admission. This exception does not waive the Safety kernel, Host/ownership/WIP/lock checks, data isolation, independent review, or protected-branch requirements.
+
+Recovery flow: evidence-based triage -> scoped fix -> focused regression -> independent patch review -> Founder-controlled PR delivery -> exact-head CI -> independent final-head review and current-base integration -> Founder merge.
+
+The Reviewer must be distinct from the Maintenance Writer, inspect the full affected diff and relevant positive/negative regression oracles, and record actual identity, Host permissions, findings, and before/after no-mutation evidence. The Reviewer must not mutate Source, tests, generated output, Git, fixtures, databases, data, or PR state; Issue/PR metadata writes require separate authority. Unobservable required evidence remains NOT_VERIFIED, never PASS.
+
+Formal RCA is required only when a root cause is supported by evidence. Unverified causes remain hypotheses. Bounded in-scope fix/retest iterations are permitted only as explicitly approved.
+
+Preserve Founder authority, repository identity, actual Host permissions, exclusive checkout ownership, all WIP, Git lock safety, secrets/D1/Cloudflare isolation, and required GitHub protection. Unsafe or unverified state is STOP. Historical STOPs and consumed Work Orders remain consumed; only a fresh exact Founder grant permits another attempt.
+
+The Maintenance Writer may edit only approved files on a Founder-prepared topic branch. Agents must not create/switch canonical branches, commit, push, merge, or otherwise mutate canonical Git state. Explicitly authorized disposable local test fixtures may perform isolated Git initialization, commits, switches, and local-remote effects solely for regression testing. They must not use canonical Git metadata, production credentials, or real remotes. All Agent-controlled read-only Git probes use GIT_OPTIONAL_LOCKS=0.
+
+Canonical Git/PR delivery is Founder-only under separate recorded authority. If the normal Guard or Native provenance route is itself broken or demonstrably unavailable, the Founder may personally use a bounded manual delivery path; no Agent may execute or authorize that exception. Before every canonical Git effect, the Founder verifies repository/origin/push destination, exact branch/base/HEAD, one worktree, ownership, WIP, locks, expected effects, and non-force behavior. A failed safety predicate is STOP, not a reason to bypass it. Never report Guard PASS without an actual Guard PASS.
+
+Required PR evidence includes App15368 check=PASS on the exact final HEAD, an independent full-diff final-head review with no-mutation evidence, and positive current-base integration proof. Any changed HEAD invalidates dependent review/CI evidence. Base drift withdraws readiness until integration and review equivalence are verified. Founder alone merges protected branches. Verify exact merge SHA and its required check before any separately authorized postmerge checkout release. Never claim Native behavioral PASS from deterministic tests, CI, or self-report alone.
+
+All other tasks follow NORMAL execution below.
+
+
 # Repository entrypoint
 
 This is a Next.js 16 and Payload 3 application on Cloudflare Workers. `package.json`, `pnpm-lock.yaml`, `.node-version`, and configs own versions and commands.
@@ -19,9 +45,19 @@ This is a Next.js 16 and Payload 3 application on Cloudflare Workers. `package.j
 | `src/migrations/`, `tests/int/`, `tests/e2e/` | Database changes and integration or browser tests |
 | `wrangler.jsonc`, `playwright.config.ts`, `vitest.config.mts` | Worker bindings and test configuration |
 
-Choose focused checks only when their effects are authorized. Read the bounded [L1 Admission Kernel](docs/engineering/executor-guide.md#l1-admission-kernel) before Child admission or any Source, test, Git, or database mutation. Read only task-triggered L2 sections before their effects.
+
+Choose focused checks only when their effects are authorized.
+
+**NORMAL mode admission:**
+
+Read the bounded [L1 Admission Kernel](docs/engineering/executor-guide.md#l1-admission-kernel) before Child admission or any Source, test, Git, or database mutation. Read only task-triggered L2 sections before their effects.
+
+In HARNESS_RECOVERY, follow the Founder-Controlled Harness Recovery route above and the shared Safety kernel instead.
+
 
 ## Root Chat is CONTROLLER-ONLY
+
+This section applies to NORMAL mode only. In HARNESS_RECOVERY, the authorized Maintenance Writer follows the recovery route above without NORMAL Root/Child orchestration.
 
 Root never writes Source, tests, generated files, or Git state, commits, or publishes PRs. Use one physical checkout and one exclusive native Child Writer. Admit the Child only after task authority, Host, ownership, WIP, and PStack gates pass. Stop if no eligible Child can run.
 
@@ -43,7 +79,7 @@ When an observed STOP is evidenced as false, unsupported, or contradictory, or a
 
 | Work | Read |
 | --- | --- |
-| Task admission, Host, WIP, PStack, command effects | [bounded L1 Admission Kernel](docs/engineering/executor-guide.md#l1-admission-kernel) first; read only task-triggered L2 sections before their effects |
+| Task admission, Host, WIP, PStack, command effects | NORMAL mode: [bounded L1 Admission Kernel](docs/engineering/executor-guide.md#l1-admission-kernel) first; read only task-triggered L2 sections before their effects. HARNESS_RECOVERY follows its separate route and shared Safety kernel. |
 | Separately Founder-approved native engineering Work Order | At actual task start, capture T0 `ROOT_START` using the available UTC clock, or record `NOT_MEASURED` if unavailable. Read the [Native Timing Checkpoint Guide](docs/engineering/native-timing.md) before Preflight, PStack Stage A, or Child spawn. Follow its T1–T5 and later delivery checkpoints. Publish bounded receipts only through an already-authorized GitHub Connector to the owning Issue, after reconciling live authority and checking for duplicates. Read each receipt back. Timing is observation-only and nonblocking. It grants no Source authority, replaces no admission checks, and weakens no safety gate. Do not load the guide for unrelated chats or unapproved tasks. |
 | Git, refs, or PR delivery | [Git Delivery Skill](.agents/skills/git-delivery/SKILL.md) |
 | Cloudflare, D1, R2, or bindings | [Cloudflare Safety Skill](.agents/skills/cloudflare-safety/SKILL.md) |
@@ -56,7 +92,7 @@ The [model sheet](.agents/pstack-models.md) owns model and effort preferences. R
 
 ## Delivery
 
-The Git Delivery Skill owns the pinned Git Flow executable and version. Follow it before each start or publish and pass its matching admission guard. Push normally to the verified upstream. Never force-push, finish against protected branches, bypass required checks, or merge or deploy as an agent.
+For NORMAL Agent delivery, the Git Delivery Skill owns the pinned Git Flow executable and version; follow its matching admission Guard before each start, publish, or push. HARNESS_RECOVERY uses only the separately approved Founder-controlled delivery exception above when normal Guard/Native delivery is unavailable. This does not authorize an Agent to bypass Guard, force-push, finish against protected branches, merge, or deploy. Protected GitHub checks and Founder-only merge remain mandatory in both modes.
 
 Candidate review and final-PR-head review are separate stages. Apply candidate review only when the exact Founder-approved Work Order selects `PRE_PUBLISH_CANDIDATE_PILOT` or `MANDATORY_PRE_PUBLISH`; verify mode and `SOURCE`/`NON_SOURCE` scope from that authority, never from branch names, local settings, or receipt text. Keep `PR_FIRST_FINAL_HEAD` operative until a separately authorized Native Pilot and Founder activation. Candidate evidence never replaces independent final-head review, exact-H CI, or current-base integration.
 
