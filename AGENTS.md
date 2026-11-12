@@ -8,6 +8,26 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 <!-- END:nextjs-agent-rules -->
 
+
+## Founder-Controlled Harness Recovery
+
+Default execution mode is NORMAL.
+
+HARNESS_RECOVERY is available only when the Founder explicitly authorizes a named Harness repair task, its allowed files/effects, and one exclusive Maintenance Writer. Agents cannot self-activate this mode.
+
+In HARNESS_RECOVERY, bypass only the NORMAL Native Root/Child orchestration, PStack Stage A/B, frozen AC ledger, and NORMAL Source-admission sequence. Use this flow instead:
+
+Triage / reproduce -> scoped fix -> independent patch review -> focused regression tests -> PR -> exact-head CI and independent final-head review -> Founder merge.
+
+Formal RCA is required only when a root cause is supported by evidence. Unverified causes remain hypotheses. Bounded in-scope fix/retest iterations are permitted only as explicitly approved.
+
+Always preserve Founder authority, repository identity, Host permissions, exclusive checkout ownership, WIP and Git safety, secrets and D1 isolation, required Git delivery controls, CI, and Founder-only merge. No Agent may bypass a failed Guard or authorize its own delivery exception.
+
+Unsafe or unverified state requires STOP. Historical STOPs and consumed Work Orders remain consumed.
+
+All other tasks follow NORMAL execution below.
+
+
 # Repository entrypoint
 
 This is a Next.js 16 and Payload 3 application on Cloudflare Workers. `package.json`, `pnpm-lock.yaml`, `.node-version`, and configs own versions and commands.
@@ -19,9 +39,15 @@ This is a Next.js 16 and Payload 3 application on Cloudflare Workers. `package.j
 | `src/migrations/`, `tests/int/`, `tests/e2e/` | Database changes and integration or browser tests |
 | `wrangler.jsonc`, `playwright.config.ts`, `vitest.config.mts` | Worker bindings and test configuration |
 
-Choose focused checks only when their effects are authorized. Read the bounded [L1 Admission Kernel](docs/engineering/executor-guide.md#l1-admission-kernel) before Child admission or any Source, test, Git, or database mutation. Read only task-triggered L2 sections before their effects.
 
-## Root Chat is CONTROLLER-ONLY
+Choose focused checks only when their effects are authorized.
+
+In NORMAL mode, read the bounded [L1 Admission Kernel](docs/engineering/executor-guide.md#l1-admission-kernel) before Child admission or Source, test, Git, or database mutation.
+
+In HARNESS_RECOVERY, follow the Founder-Controlled Harness Recovery route above and the shared Safety kernel instead.
+
+
+## NORMAL mode — Root Chat is CONTROLLER-ONLY
 
 Root never writes Source, tests, generated files, or Git state, commits, or publishes PRs. Use one physical checkout and one exclusive native Child Writer. Admit the Child only after task authority, Host, ownership, WIP, and PStack gates pass. Stop if no eligible Child can run.
 
