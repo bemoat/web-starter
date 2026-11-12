@@ -1,7 +1,7 @@
 # ADR — Execution Lifecycle: forward-only pre-publish review
 
 Status: Founder-directed policy cutover for Issue #70. Founder merge of PR #100 activates `MANDATORY_PRE_PUBLISH` for newly approved NORMAL Source Work Orders. The Founder supersedes the former Native Pilot activation prerequisite without claiming Native Pilot success. `NATIVE_BEHAVIOR=NOT_VERIFIED` until actual Native evidence exists. Decision owner: Founder. This ADR records WHY only and grants no task, Source, Host, Git, or metadata effects.
-Related normative lifecycle proposal: [execution-lifecycle.md](../specs/execution-lifecycle.md). This ADR records WHY and rollout conditions, not operative procedural HOW. Merging this ADR alone grants no task or Host authority.
+Related normative lifecycle contract: [execution-lifecycle.md](../specs/execution-lifecycle.md). This ADR records WHY and rollout conditions, not operative procedural HOW. Merging this ADR alone grants no task or Host authority.
 
 ## Context
 The current PR-first workflow provides exact-final-head CI and independent final-HEAD review, but repeated Writer/Reviewer/CI handoffs can delay bounded correction and create excess ChatGPT coordination. A pre-PR local Reviewer may catch issues earlier, yet positive Host capability, immutable candidate diff, current-base integration and Reviewer independence are not established by policy text or CI alone. #76 already owns AC/DoD/proof/receipt semantics.
@@ -38,4 +38,6 @@ Use an exact task-selected mode. `PRE_PUBLISH_CANDIDATE_PILOT` permits a separat
 4. A separately Founder-authorized Pilot precedes general activation. On unavailable/unsafe candidate capability, fail closed. There is no fallback from a task-selected candidate mode. Rollback or an exception requires a new Founder-controlled decision and exact scope; a Markdown relabel is not a policy rollback.
 
 ## Supersession
+The [durable Founder amendment](https://github.com/bemoat/web-starter-v2/issues/70#issuecomment-6819767251) records the activation boundary and Founder-controlled delivery authority. The canonical lifecycle now has a single sequence for new NORMAL Source tasks. The retained Guard enum values serve only already-authorized compatibility, not a menu of new Source workflows. TDD remains task-selected: expected RED establishes the missing behavior, GREEN passes it, and REFACTOR preserves behavior. Required tests must pass before candidate review and delivery. Operational HOW points to generic authority and proof procedures; issue-specific history stays here and in the owning Issue.
+
 The 2026-11-12 Founder decision above supersedes the historical Pilot-before-activation condition and the default for newly approved NORMAL Source tasks when PR #100 is Founder-merged. The historical decisions remain recorded as history. Any later rollback or exception requires a new exact Founder decision; it cannot be inferred from missing capability. Historical Issue #70/#76 receipts remain immutable evidence.

@@ -358,13 +358,13 @@ describe('project model sheet contract', () => {
     const currentTrigger =
       'Load this document only when `docs/engineering/executor/review.md` admits an independent final-head Reviewer for an authorized Source task.'
     const acceptanceLink = '[Reviewer acceptance contract](../reviewer-acceptance.md)'
-    const candidateStart = review.indexOf('### Committed-candidate route')
+    const candidateStart = review.indexOf('<!-- review:candidate -->')
     const finalHeadStart = review.indexOf('### Independent immutable final-HEAD route')
     const candidateRoute = review.slice(candidateStart, finalHeadStart)
     const finalHeadRoute = review.slice(finalHeadStart)
     const hasCanonicalFinalHeadRoute = (acceptanceSource: string, reviewSource: string) => {
       const candidate = reviewSource.slice(
-        reviewSource.indexOf('### Committed-candidate route'),
+        reviewSource.indexOf('<!-- review:candidate -->'),
         reviewSource.indexOf('### Independent immutable final-HEAD route'),
       )
       const final = reviewSource.slice(reviewSource.indexOf('### Independent immutable final-HEAD route'))
@@ -395,8 +395,8 @@ describe('project model sheet contract', () => {
       [
         acceptance,
         review.replace(
-          '### Committed-candidate route\n',
-          `### Committed-candidate route\n${acceptanceLink}\n`,
+          '<!-- review:candidate -->\n',
+          `<!-- review:candidate -->\n${acceptanceLink}\n`,
         ),
       ],
     ] as const
