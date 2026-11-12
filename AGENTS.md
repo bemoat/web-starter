@@ -13,19 +13,23 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 Default execution mode is NORMAL.
 
-HARNESS_RECOVERY requires explicit Founder authorization for this mode, the exact Issue/Work Order, allowed files/effects, one exclusive Maintenance Writer, and bounded repair attempts. Record the authorization in the owning GitHub Issue and verify it before edits. Agents cannot self-activate this mode; prior STOPs and consumed Work Orders grant no authority.
+HARNESS_RECOVERY applies only to a fresh, exact Founder-approved Work Order recorded in the owning Issue. It must explicitly select HARNESS_RECOVERY and identify the repair target, allowed paths/effects, fixture boundaries, one exclusive Maintenance Writer, a distinct independent Reviewer, bounded attempts, and delivery ownership. An existing NORMAL Work Order does not migrate into Recovery. Agents cannot self-activate Recovery or reuse consumed authority.
 
-In HARNESS_RECOVERY, bypass only the NORMAL Native Root/Child orchestration, PStack Stage A/B, frozen AC ledger, and NORMAL Source-admission sequence. Use this flow instead:
+For that Recovery Work Order only, this entry supersedes the NORMAL Root/Child orchestration, PStack Stage A/B, frozen 16-row AC ledger, and NORMAL guarded feature-start/SOURCE_MUTATION_ALLOWED sequence. NORMAL L1 must not be reapplied as Recovery admission. This exception does not waive the Safety kernel, Host/ownership/WIP/lock checks, data isolation, independent review, or protected-branch requirements.
 
-Triage / reproduce -> scoped fix -> focused regression tests -> independent non-writing patch review by a Reviewer distinct from the Maintenance Writer -> PR -> exact-head CI and independent non-writing final-head review -> Founder merge.
+Recovery flow: evidence-based triage -> scoped fix -> focused regression -> independent patch review -> Founder-controlled PR delivery -> exact-head CI -> independent final-head review and current-base integration -> Founder merge.
+
+The Reviewer must be distinct from the Maintenance Writer, inspect the full affected diff and relevant positive/negative regression oracles, and record actual identity, Host permissions, findings, and before/after no-mutation evidence. The Reviewer must not mutate Source, tests, generated output, Git, fixtures, databases, data, or PR state; Issue/PR metadata writes require separate authority. Unobservable required evidence remains NOT_VERIFIED, never PASS.
 
 Formal RCA is required only when a root cause is supported by evidence. Unverified causes remain hypotheses. Bounded in-scope fix/retest iterations are permitted only as explicitly approved.
 
-Always preserve Founder authority, repository identity, Host permissions, exclusive checkout ownership, WIP and Git safety, secrets and D1 isolation, required Git delivery controls, CI, and Founder-only merge. No Agent may bypass a failed Guard or authorize its own delivery exception.
+Preserve Founder authority, repository identity, actual Host permissions, exclusive checkout ownership, all WIP, Git lock safety, secrets/D1/Cloudflare isolation, and required GitHub protection. Unsafe or unverified state is STOP. Historical STOPs and consumed Work Orders remain consumed; only a fresh exact Founder grant permits another attempt.
 
-In HARNESS_RECOVERY, the Maintenance Writer may edit only Founder-approved files on a Founder-prepared topic branch. Agents must not mutate canonical repository Git state, create/switch branches, commit, push, or merge. Git mutations inside explicitly authorized disposable local test fixtures are allowed only for isolated regression tests, never against the canonical checkout or real remotes. All Agent-controlled read-only Git probes must use GIT_OPTIONAL_LOCKS=0. The Founder alone performs and records canonical Git/PR delivery under separate authorization after checkout, ownership, WIP, ref, and lock verification. Independent final-head review and exact-head required CI remain mandatory. Never claim Guard or Native delivery PASS without observed evidence.
+The Maintenance Writer may edit only approved files on a Founder-prepared topic branch. Agents must not create/switch canonical branches, commit, push, merge, or otherwise mutate canonical Git state. Explicitly authorized disposable local test fixtures may perform isolated Git initialization, commits, switches, and local-remote effects solely for regression testing. They must not use canonical Git metadata, production credentials, or real remotes. All Agent-controlled read-only Git probes use GIT_OPTIONAL_LOCKS=0.
 
-Unsafe or unverified state requires STOP. Historical STOPs and consumed Work Orders remain consumed.
+Canonical Git/PR delivery is Founder-only under separate recorded authority. If the normal Guard or Native provenance route is itself broken or demonstrably unavailable, the Founder may personally use a bounded manual delivery path; no Agent may execute or authorize that exception. Before every canonical Git effect, the Founder verifies repository/origin/push destination, exact branch/base/HEAD, one worktree, ownership, WIP, locks, expected effects, and non-force behavior. A failed safety predicate is STOP, not a reason to bypass it. Never report Guard PASS without an actual Guard PASS.
+
+Required PR evidence includes App15368 check=PASS on the exact final HEAD, an independent full-diff final-head review with no-mutation evidence, and positive current-base integration proof. Any changed HEAD invalidates dependent review/CI evidence. Base drift withdraws readiness until integration and review equivalence are verified. Founder alone merges protected branches. Verify exact merge SHA and its required check before any separately authorized postmerge checkout release. Never claim Native behavioral PASS from deterministic tests, CI, or self-report alone.
 
 All other tasks follow NORMAL execution below.
 
@@ -88,7 +92,7 @@ The [model sheet](.agents/pstack-models.md) owns model and effort preferences. R
 
 ## Delivery
 
-The Git Delivery Skill owns the pinned Git Flow executable and version. Follow it before each start or publish and pass its matching admission guard. Push normally to the verified upstream. Never force-push, finish against protected branches, bypass required checks, or merge or deploy as an agent.
+For NORMAL Agent delivery, the Git Delivery Skill owns the pinned Git Flow executable and version; follow its matching admission Guard before each start, publish, or push. HARNESS_RECOVERY uses only the separately approved Founder-controlled delivery exception above when normal Guard/Native delivery is unavailable. This does not authorize an Agent to bypass Guard, force-push, finish against protected branches, merge, or deploy. Protected GitHub checks and Founder-only merge remain mandatory in both modes.
 
 Candidate review and final-PR-head review are separate stages. Apply candidate review only when the exact Founder-approved Work Order selects `PRE_PUBLISH_CANDIDATE_PILOT` or `MANDATORY_PRE_PUBLISH`; verify mode and `SOURCE`/`NON_SOURCE` scope from that authority, never from branch names, local settings, or receipt text. Keep `PR_FIRST_FINAL_HEAD` operative until a separately authorized Native Pilot and Founder activation. Candidate evidence never replaces independent final-head review, exact-H CI, or current-base integration.
 
