@@ -27,6 +27,8 @@ The Founder approves the exact versioned Work Order in the Founder and Dispatche
 
 Read back durable Issue, PR, CI, and review changes. Reuse unchanged receipts after live GitHub readback and targeted conflict checks. Before the Founder merge, the receipt must identify the immutable PR head, App15368 `check=PASS` on that exact head, and the distinct Reviewer's identity, verdict, findings, Host permissions, and before-and-after no-mutation evidence. Do not add another approval or review round when this evidence remains valid. After the Founder merge, verify App15368 `check=PASS` on the exact merge SHA before fresh Maintenance Child admission under the original approved one-shot. Missing evidence is `NOT_VERIFIED` or `STOP`, never acceptance. Static text and CI do not prove native behavior.
 
+For an adopting Work Order, retain its exact version, permitted operations, validity, finite budgets and checkpoint in the existing authorized record. A verified trigger returns the objective to its existing owner for fresh checks; it grants no effect. Reuse unchanged approval for routine authorized continuation. Changes to scope, effects, validity, budgets, ownership rules or Host requirements require a new exact Founder decision. Route unsafe or terminal states and consumed operations without replay.
+
 Prepare every newly approved NORMAL Source Work Order with explicit `MANDATORY_PRE_PUBLISH`, the recorded activation boundary and exact required checks/effects. State whether TDD is selected or required; do not mandate test-first development by default. Root verifies that authority through admission and the triggered Review/Delivery procedures. Missing or conflicting selection means HOLD/STOP. Do not offer PR-first or Pilot as a new Source workflow or fallback. Pre-activation Work Orders retain their exact authorized requirements, without retroactive candidate verdicts or migration of historical evidence. Keep activation history in the owning Issue and ADR.
 
 Before requesting Founder approval, prepare one exact versioned Work Order that names the protected instructions, applicable Executor sections, selected pinned Skills, Git Delivery Skill and guard, exact write paths, permitted effects, preservation boundaries, checks and their effects, stop conditions and owners, and delivery requirements. Resolve evidenced conflicts against protected instructions. Do not require unrelated test discovery.
@@ -57,7 +59,7 @@ At the verified SHA, a real trigger loads only its indexed lines, including both
 | --- | --- |
 | Founder requests Architect input or a tradeoff changes the next action (`HANDOFF`) | `dispatcher-workflows.md`, lines 5 to 17 |
 | Approved Source task is ready to deliver (`DELIVERY`) | `dispatcher-workflows.md`, lines 19 to 31 |
-| Required evidence changes/conflicts or the objective resumes (`RECOVERY`) | `dispatcher-workflows.md`, lines 33 to 43 |
-| Static, postmerge, or prospective gate applies (`ACCEPTANCE`) | `dispatcher-workflows.md`, lines 45 to 55 |
+| Required evidence changes/conflicts or the objective resumes (`RECOVERY`) | `dispatcher-workflows.md`, lines 33 to 45 |
+| Static, postmerge, or prospective gate applies (`ACCEPTANCE`) | `dispatcher-workflows.md`, lines 47 to 57 |
 
 For L3, retrieve only the needed Issue, approval comment, PR/check/review, or specialist reference. Avoid bulk comments. `fetch_issue` returns the full Issue body; report it. L3 never expands scope.

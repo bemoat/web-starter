@@ -54,6 +54,8 @@ Read the bounded [L1 Admission Kernel](docs/engineering/executor-guide.md#l1-adm
 
 In HARNESS_RECOVERY, follow the Founder-Controlled Harness Recovery route above and the shared Safety kernel instead.
 
+For an exact Work Order adopting bounded event-driven execution, use the [Execution Lifecycle Contract](docs/specs/execution-lifecycle.md#event-driven-execution-v1) and triggered Executor guidance for WAIT, Resume and terminal STOP. An event grants no authority or retry. This routing does not alter NORMAL admission or HARNESS_RECOVERY.
+
 
 ## Root Chat is CONTROLLER-ONLY
 

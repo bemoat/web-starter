@@ -22,9 +22,9 @@ If GitHub writing is not authorized or available, label the draft `UNPOSTED`. St
 Use this section only after the selected task has an exact Founder-approved Work Order.
 
 1. Verify the approved objective, protected `dev` SHA, canonical checkout, ownership and lease, Host permissions, locks, and tracked, ignored, generated, and untracked WIP. Preserve Issue #34 state and all unrelated data.
-2. Dispatcher hands off to a fresh admitted Execution Controller. The Controller admits one exclusive native Writer.
-3. Only the Writer starts a feature from protected `dev` with the pinned Git Delivery Skill and matching guard, `--no-fetch`, and `--no-worktree`; only the Writer edits approved paths and runs permitted focused checks.
-4. After each Writer push, Dispatcher reads back the live PR, protected base, immutable head SHA, CI, and review state. Rerun required checks after every push.
+2. Dispatcher hands off to an admitted Execution Controller. For an adopting Work Order, the same Controller may continue after verification; a fresh session requires fresh applicable admission. The Controller admits one exclusive native Writer.
+3. When a feature start is authorized and still required, only the Writer starts it from protected `dev` with the pinned Git Delivery Skill and matching guard, `--no-fetch`, and `--no-worktree`. Only the Writer edits approved paths and runs permitted focused checks.
+4. After each authorized Writer push, read back the live PR, protected base, immutable head, CI, and review state. Require exact-head checks; a CI rerun is a separate operation requiring explicit authority and remaining budget.
 5. Before asking the Founder to merge, require App15368 `check=PASS` and a distinct Reviewer verdict on the exact same full diff. Record the immutable head and review result.
 
 The Founder alone merges protected branches; a Child never deploys. A postmerge checkout release is allowed only when the original Work Order expressly contains the exact conditional preauthorization in Git Delivery and a separately admitted maintenance Child freshly verifies every stated predicate. There is no implicit permission. When drafting an appropriate feature→dev Work Order, present the Git Delivery Skill's complete conditional one-shot postmerge release clause for explicit Founder choice; do not fragment a requested safe switch/fetch/fast-forward lifecycle into incompatible grants or infer consent.
@@ -33,7 +33,9 @@ The Founder alone merges protected branches; a Child never deploys. A postmerge 
 <!-- BEGIN:mission-control:dispatcher:RECOVERY -->
 ## Recover without repeating stale checks
 
-Use this section when a required fact is missing, stale, changed, or conflicting, or when the same objective resumes after a STOP.
+Use this section when a required fact is missing, stale, changed or conflicting, or when an adopting objective awaits an expected event. A terminal STOP cannot resume.
+
+For an adopting Work Order, hand off the exact checkpoint, pending dependency, next permitted operation and remaining validity and budgets. An expected pending CI or Reviewer response may WAIT only with valid authority and no unresolved consequential dispatch. On a trigger, the Controller verifies live exact evidence and applicable admission before continuation. Reuse unchanged approval; a trigger does not authorize an effect, retry, automatic wake-up or terminal reentry. A fresh session needs attributable consumption evidence and fresh positive ownership. Route unsafe or uncertain effects to terminal STOP.
 
 - `REUSE` valid Host, ownership, ref, WIP, and PStack evidence only for the same Issue and approved objective while each fact remains unchanged.
 - `FRESH` requires a fresh Root conversation for a different or separately approved objective, even on the same Issue, after the prior Writer releases the checkout. No Child permission carries forward.

@@ -1,7 +1,9 @@
 <!-- BEGIN:executor-guide:L2:checkout-release -->
 ## Checkout release
 
-Read only after a Founder merge and exact-merge checks, when the original task separately grants an objective-specific local checkout release. No Source or premerge delivery permission implies release authority. The Founder alone merges protected branches.
+Read after a Founder merge when the original task separately grants an objective-specific local checkout release. Verify exact-merge checks before admission or checkout mutation. No Source or premerge delivery permission implies release authority. The Founder alone merges protected branches.
+
+For an adopting Work Order, a verified Founder merge of the exact PR triggers inspection of actual merge SHA M; it does not permit checkout mutation. If exact-M CI is pending, WAIT only while the original grant expressly permits nonterminal waiting, remains valid and unused, and positive evidence proves no command was dispatched. Wrong-M or synthetic evidence cannot qualify. Resume after live readback and fresh admission; never convert Resume to Retry.
 
 Verify the actual merge SHA M and App15368 `check=PASS` on exact M. The prior Writer must release its ownership. Root then admits one fresh, exclusive Maintenance Child under the exact unused grant. Recheck actual Host effects, canonical checkout/origin, live protected ref, one worktree, ownership, locks, all tracked/untracked/ignored/generated WIP, and safe expected path effects and fast-forward ancestry. The Writer lease does not transfer to Maintenance.
 
