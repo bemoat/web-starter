@@ -73,7 +73,7 @@ Keep each proof linked to its adopted AC, observable oracle, immutable H or M, f
 
 ## Event-driven execution V1
 
-Status: `EVENT_DRIVEN_EXECUTION_V1` is a proposed bounded-resume contract pending Founder acceptance and the separately authorized implementation. This section does not activate a Host capability or override protected admission. It applies only when an exact Founder-approved Work Order adopts it. Existing tasks do not migrate automatically. The [ADR](../adr/execution-lifecycle-adr.md#event-driven-execution-v1-decision) records the decision and rollout boundary.
+Status: `EVENT_DRIVEN_EXECUTION_V1` is Founder-accepted and its implementation is included in PR #100, pending independent final-head review and Founder merge. `NATIVE_BEHAVIOR=NOT_VERIFIED` remains unchanged. This section does not activate a Host capability or override protected admission. It applies only when an exact Founder-approved Work Order adopts it. Existing tasks do not migrate automatically. The [ADR](../adr/execution-lifecycle-adr.md#event-driven-execution-v1-decision) records the decision and rollout boundary.
 
 ### Work Order authority and operation authority
 
