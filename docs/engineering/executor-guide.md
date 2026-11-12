@@ -21,7 +21,7 @@ Record requested model and effort separately from Host UI selection, Host accept
 
 Verify repository-local pinned PStack provenance and the Parent's read-only Stage A. The admitted Child must complete Stage B before any mutation. Stop on failed gates.
 
-Before first publish or any later push, load Review and Delivery L2 for an exact task selecting `PRE_PUBLISH_CANDIDATE_PILOT` or activated `MANDATORY_PRE_PUBLISH`. Root verifies mode and `SOURCE`/`NON_SOURCE` scope from the exact Work Order. Each candidate effect requires fresh committed-Hn Reviewer PASS, Root provenance, and its matching Guard; fail closed with no PR-first fallback. This cutover PR explicitly selects legacy `PR_FIRST_FINAL_HEAD`.
+After Founder merge of PR #100, newly approved NORMAL Source Work Orders must select `MANDATORY_PRE_PUBLISH`. Dispatcher prepares; Root verifies. Missing/conflicting mode means HOLD/STOP. Legacy is only for pre-activation approvals. No migration or PR-first fallback. Before candidate delivery, load Review/Delivery L2. Require tested committed Hn, distinct Reviewer PASS, Root provenance and matching Guard before Publish/Push. Retest/review new Hn. Missing proof means STOP. `NATIVE_BEHAVIOR=NOT_VERIFIED`.
 
 Require `App15368` `check=PASS` on the exact immutable PR HEAD. A distinct native Reviewer Child inspects the full diff without changing Source, tests, generated output, Git, database, data, or PR. Record final head, findings, verdict, Host permissions, and before/after no-mutation proof. The Founder alone merges protected branches.
 

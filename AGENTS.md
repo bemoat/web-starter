@@ -99,7 +99,9 @@ For NORMAL Agent delivery, the Git Delivery Skill owns the pinned Git Flow execu
 
 Candidate review and final-PR-head review are separate stages.
 
-For a Founder-approved task selecting `PRE_PUBLISH_CANDIDATE_PILOT`, or `MANDATORY_PRE_PUBLISH` after explicit Founder activation, use this execution sequence:
+Founder decision for Issue #70: Founder merge of PR #100 activates `MANDATORY_PRE_PUBLISH` for every newly approved NORMAL `SOURCE` task. Its exact Work Order must explicitly select that mode; Dispatcher prepares it and Root verifies it. Missing or conflicting selection means HOLD/STOP. A new Source task must not select legacy or pilot mode to avoid Candidate Review. A Native Pilot is no longer an activation prerequisite; `NATIVE_BEHAVIOR=NOT_VERIFIED` until actual Native evidence exists.
+
+For a task selecting `MANDATORY_PRE_PUBLISH`, or an explicitly approved pre-activation `PRE_PUBLISH_CANDIDATE_PILOT` Work Order, use this execution sequence:
 
 1. Writer DO: implement or correct only approved Source paths.
 2. Writer CHECK: run authorized, scoped local test scripts and verify their actual effects. On failure, correct and retest before proceeding.
@@ -109,6 +111,6 @@ For a Founder-approved task selecting `PRE_PUBLISH_CANDIDATE_PILOT`, or `MANDATO
 6. On `PRE_PR_REVIEW_PASS`, Root independently verifies Reviewer identity and provenance. Only then may the matching Git Delivery Guard authorize first publish and PR creation, or a guarded later push updating the existing PR.
 7. After PR creation or update, require exact-final-HEAD App15368 CI PASS, distinct independent final-HEAD review, positive current-base integration proof, and Founder-only protected merge.
 
-Keep `PR_FIRST_FINAL_HEAD` operative for explicitly authorized legacy tasks until the separately approved real Native Pilot and Founder activation. Never infer a candidate mode from this entrypoint alone, migrate an existing Work Order, or fall back to PR-first after a selected candidate mode fails.
+Preserve `PR_FIRST_FINAL_HEAD` only for Work Orders explicitly approved before activation, including this existing cutover PR and parked PR #89. Do not retroactively migrate existing PRs, Work Orders, consumed grants, historical STOPs, or acceptance evidence. If required Candidate Review evidence cannot be observed, STOP before Publish/Push. No automatic fallback to PR-first. This decision leaves `HARNESS_RECOVERY` unchanged.
 
 Read GitHub back after each Issue, PR, ref, CI, or review change. Require App15368 `check=PASS` on the immutable final PR HEAD, then an independent review under the currently operative policy. The Founder alone merges protected branches. Follow the approved conditional checkout-release clause only after verified Founder merge.
