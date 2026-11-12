@@ -23,6 +23,8 @@ Formal RCA is required only when a root cause is supported by evidence. Unverifi
 
 Always preserve Founder authority, repository identity, Host permissions, exclusive checkout ownership, WIP and Git safety, secrets and D1 isolation, required Git delivery controls, CI, and Founder-only merge. No Agent may bypass a failed Guard or authorize its own delivery exception.
 
+If NORMAL Git delivery is blocked by the Harness defect under repair, agents must STOP Git mutations. Only the Founder may separately authorize and perform a manual branch/PR delivery for that repair, with recorded scope, independent final-head review, and required CI. Never claim Git Guard or Native delivery PASS without actual evidence.
+
 Unsafe or unverified state requires STOP. Historical STOPs and consumed Work Orders remain consumed.
 
 All other tasks follow NORMAL execution below.
@@ -42,12 +44,16 @@ This is a Next.js 16 and Payload 3 application on Cloudflare Workers. `package.j
 
 Choose focused checks only when their effects are authorized.
 
-In NORMAL mode, read the bounded [L1 Admission Kernel](docs/engineering/executor-guide.md#l1-admission-kernel) before Child admission or Source, test, Git, or database mutation.
+**NORMAL mode admission:**
+
+Read the bounded [L1 Admission Kernel](docs/engineering/executor-guide.md#l1-admission-kernel) before Child admission or any Source, test, Git, or database mutation. Read only task-triggered L2 sections before their effects.
 
 In HARNESS_RECOVERY, follow the Founder-Controlled Harness Recovery route above and the shared Safety kernel instead.
 
 
-## NORMAL mode — Root Chat is CONTROLLER-ONLY
+## Root Chat is CONTROLLER-ONLY
+
+This section applies to NORMAL mode only. In HARNESS_RECOVERY, the authorized Maintenance Writer follows the recovery route above without NORMAL Root/Child orchestration.
 
 Root never writes Source, tests, generated files, or Git state, commits, or publishes PRs. Use one physical checkout and one exclusive native Child Writer. Admit the Child only after task authority, Host, ownership, WIP, and PStack gates pass. Stop if no eligible Child can run.
 
@@ -69,7 +75,7 @@ When an observed STOP is evidenced as false, unsupported, or contradictory, or a
 
 | Work | Read |
 | --- | --- |
-| Task admission, Host, WIP, PStack, command effects | [bounded L1 Admission Kernel](docs/engineering/executor-guide.md#l1-admission-kernel) first; read only task-triggered L2 sections before their effects |
+| Task admission, Host, WIP, PStack, command effects | NORMAL mode: [bounded L1 Admission Kernel](docs/engineering/executor-guide.md#l1-admission-kernel) first; read only task-triggered L2 sections before their effects. HARNESS_RECOVERY follows its separate route and shared Safety kernel. |
 | Separately Founder-approved native engineering Work Order | At actual task start, capture T0 `ROOT_START` using the available UTC clock, or record `NOT_MEASURED` if unavailable. Read the [Native Timing Checkpoint Guide](docs/engineering/native-timing.md) before Preflight, PStack Stage A, or Child spawn. Follow its T1–T5 and later delivery checkpoints. Publish bounded receipts only through an already-authorized GitHub Connector to the owning Issue, after reconciling live authority and checking for duplicates. Read each receipt back. Timing is observation-only and nonblocking. It grants no Source authority, replaces no admission checks, and weakens no safety gate. Do not load the guide for unrelated chats or unapproved tasks. |
 | Git, refs, or PR delivery | [Git Delivery Skill](.agents/skills/git-delivery/SKILL.md) |
 | Cloudflare, D1, R2, or bindings | [Cloudflare Safety Skill](.agents/skills/cloudflare-safety/SKILL.md) |
