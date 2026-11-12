@@ -94,6 +94,21 @@ The [model sheet](.agents/pstack-models.md) owns model and effort preferences. R
 
 For NORMAL Agent delivery, the Git Delivery Skill owns the pinned Git Flow executable and version; follow its matching admission Guard before each start, publish, or push. HARNESS_RECOVERY uses only the separately approved Founder-controlled delivery exception above when normal Guard/Native delivery is unavailable. This does not authorize an Agent to bypass Guard, force-push, finish against protected branches, merge, or deploy. Protected GitHub checks and Founder-only merge remain mandatory in both modes.
 
-Candidate review and final-PR-head review are separate stages. Apply candidate review only when the exact Founder-approved Work Order selects `PRE_PUBLISH_CANDIDATE_PILOT` or `MANDATORY_PRE_PUBLISH`; verify mode and `SOURCE`/`NON_SOURCE` scope from that authority, never from branch names, local settings, or receipt text. Keep `PR_FIRST_FINAL_HEAD` operative until a separately authorized Native Pilot and Founder activation. Candidate evidence never replaces independent final-head review, exact-H CI, or current-base integration.
+
+### NORMAL Source workflow — Writer Do ↔ Independent Check → Git Delivery
+
+Candidate review and final-PR-head review are separate stages.
+
+For a Founder-approved task selecting `PRE_PUBLISH_CANDIDATE_PILOT`, or `MANDATORY_PRE_PUBLISH` after explicit Founder activation, use this execution sequence:
+
+1. Writer DO: implement or correct only approved Source paths.
+2. Writer CHECK: run authorized, scoped local test scripts and verify their actual effects. On failure, correct and retest before proceeding.
+3. Writer commits immutable candidate Hn under the existing authorized Git workflow.
+4. Independent Reviewer CHECK: a distinct native Reviewer inspects Hn, the complete candidate diff, relevant test oracles, and before/after no-mutation evidence.
+5. On `PRE_PR_REVIEW_FAIL`, the same Writer makes bounded corrections, reruns tests, commits a new Hn, and requests a new independent candidate review. No publish or push occurs while candidate review is failing, missing, or stale.
+6. On `PRE_PR_REVIEW_PASS`, Root independently verifies Reviewer identity and provenance. Only then may the matching Git Delivery Guard authorize first publish and PR creation, or a guarded later push updating the existing PR.
+7. After PR creation or update, require exact-final-HEAD App15368 CI PASS, distinct independent final-HEAD review, positive current-base integration proof, and Founder-only protected merge.
+
+Keep `PR_FIRST_FINAL_HEAD` operative for explicitly authorized legacy tasks until the separately approved real Native Pilot and Founder activation. Never infer a candidate mode from this entrypoint alone, migrate an existing Work Order, or fall back to PR-first after a selected candidate mode fails.
 
 Read GitHub back after each Issue, PR, ref, CI, or review change. Require App15368 `check=PASS` on the immutable final PR HEAD, then an independent review under the currently operative policy. The Founder alone merges protected branches. Follow the approved conditional checkout-release clause only after verified Founder merge.
