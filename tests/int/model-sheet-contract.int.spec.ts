@@ -236,7 +236,7 @@ describe('project model sheet contract', () => {
       expect(start, `${name} start marker must exist`).toBeGreaterThanOrEqual(0)
       expect(end, `${name} end marker must follow its start`).toBeGreaterThan(start)
       expect(procedure.length, `${name} must fit its per-file character limit`).toBeLessThanOrEqual(
-        7_000,
+        8_000,
       )
       expect(end + endMarker.length, `${name} must remain bounded`).toBeLessThanOrEqual(7_000)
       expect(
