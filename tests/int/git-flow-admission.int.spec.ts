@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import {
   chmodSync,
+  existsSync,
   lstatSync,
   linkSync,
   mkdirSync,
@@ -9,6 +10,7 @@ import {
   readdirSync,
   readFileSync,
   readlinkSync,
+  realpathSync,
   renameSync,
   rmSync,
   symlinkSync,
@@ -21,12 +23,14 @@ import { describe, expect, it } from 'vitest'
 
 import {
   assertGitFlowAdmission,
+  assertPolicyBlobProvenance,
   parsePublishProof,
   readGitFlowAdmissionState,
   runGitFlowAdmissionInput,
 } from '../../.agents/skills/git-delivery/scripts/admission'
 
 const skillPath = resolve('.agents/skills/git-delivery/SKILL.md')
+const admissionGuardPath = resolve('.agents/skills/git-delivery/scripts/admission.ts')
 const workflowPath = resolve('.github/workflows/ci.yml')
 const deliveryPath = resolve('docs/engineering/executor/delivery.md')
 
@@ -108,6 +112,54 @@ const readFixtureRemoteRefs = (_cwd: string, remote: string) => {
     refs.set(ref, sha)
   }
   return refs
+}
+
+const fixturePrefix = 'web-starter-v2-git-flow-'
+const ownedFixtureRoots = new Map<string, Readonly<{ device: bigint; inode: bigint }>>()
+
+const createFixtureRoot = () => {
+  const parent = realpathSync(tmpdir())
+  const fixtureRoot = mkdtempSync(join(parent, fixturePrefix))
+  const metadata = lstatSync(fixtureRoot, { bigint: true })
+  ownedFixtureRoots.set(fixtureRoot, { device: metadata.dev, inode: metadata.ino })
+  if (
+    !metadata.isDirectory() ||
+    metadata.isSymbolicLink() ||
+    dirname(fixtureRoot) !== parent ||
+    !fixtureRoot.startsWith(join(parent, fixturePrefix)) ||
+    realpathSync(fixtureRoot) !== fixtureRoot
+  ) {
+    const identityFailure = new Error('fixture root identity is not canonical')
+    try {
+      removeOwnedFixtureRoot(fixtureRoot)
+    } catch (cleanupError) {
+      throw new AggregateError([identityFailure, cleanupError], 'fixture root failed identity and safe cleanup checks')
+    }
+    throw identityFailure
+  }
+  return fixtureRoot
+}
+
+const removeOwnedFixtureRoot = (fixtureRoot: string) => {
+  const expectedIdentity = ownedFixtureRoots.get(fixtureRoot)
+  if (!expectedIdentity) throw new Error('fixture cleanup refused an unowned root')
+
+  const metadata = lstatSync(fixtureRoot, { bigint: true })
+  const parent = realpathSync(tmpdir())
+  if (
+    !metadata.isDirectory() ||
+    metadata.isSymbolicLink() ||
+    metadata.dev !== expectedIdentity.device ||
+    metadata.ino !== expectedIdentity.inode ||
+    dirname(fixtureRoot) !== parent ||
+    !fixtureRoot.startsWith(join(parent, fixturePrefix)) ||
+    realpathSync(fixtureRoot) !== fixtureRoot
+  ) {
+    throw new Error('fixture cleanup refused a changed or noncanonical root')
+  }
+
+  rmSync(fixtureRoot, { recursive: true, force: false })
+  ownedFixtureRoots.delete(fixtureRoot)
 }
 
 const snapshotFixtureFiles = (root: string) => {
@@ -255,38 +307,47 @@ const assertFixtureAdmission = (
   proof?: ReturnType<typeof createProof>,
 ) => assertGitFlowAdmission(action, kind, cwd, proof, fixtureTransport(cwd, remote))
 
-const createFixture = (initializeGitFlow: boolean) => {
-  const fixtureRoot = mkdtempSync(join(tmpdir(), 'web-starter-v2-git-flow-'))
+const createFixture = (initializeGitFlow: boolean, beforeReturn?: (fixtureRoot: string) => void) => {
+  const fixtureRoot = createFixtureRoot()
   const remote = join(fixtureRoot, 'remote.git')
   const seed = join(fixtureRoot, 'seed')
   const work = join(fixtureRoot, 'work')
 
-  runGit(fixtureRoot, ['init', '--bare', remote])
-  runGit(fixtureRoot, ['init', '--initial-branch=main', seed])
-  configureIdentity(seed)
-  writeFileSync(join(seed, 'tracked.txt'), 'fixture tracked content\n')
-  runGit(seed, ['add', 'tracked.txt'])
-  runGit(seed, ['commit', '--allow-empty', '-m', 'fixture main'])
-  runGit(seed, ['remote', 'add', 'origin', remote])
-  runGit(seed, ['push', 'origin', 'main'])
-  runGit(seed, ['switch', '-c', 'dev'])
-  runGit(seed, ['commit', '--allow-empty', '-m', 'fixture dev'])
-  runGit(seed, ['push', '--set-upstream', 'origin', 'dev'])
-  runGit(fixtureRoot, ['clone', remote, work])
-  configureIdentity(work)
-  runGit(work, ['switch', 'dev'])
-  if (initializeGitFlow) {
-    runGitFlow(work, [
-      'init',
-      '--local',
-      '--main=main',
-      '--develop=dev',
-      '--no-create-branches',
-      '--defaults',
-    ])
+  try {
+    runGit(fixtureRoot, ['init', '--bare', remote])
+    runGit(fixtureRoot, ['init', '--initial-branch=main', seed])
+    configureIdentity(seed)
+    writeFileSync(join(seed, 'tracked.txt'), 'fixture tracked content\n')
+    runGit(seed, ['add', 'tracked.txt'])
+    runGit(seed, ['commit', '--allow-empty', '-m', 'fixture main'])
+    runGit(seed, ['remote', 'add', 'origin', remote])
+    runGit(seed, ['push', 'origin', 'main'])
+    runGit(seed, ['switch', '-c', 'dev'])
+    runGit(seed, ['commit', '--allow-empty', '-m', 'fixture dev'])
+    runGit(seed, ['push', '--set-upstream', 'origin', 'dev'])
+    runGit(fixtureRoot, ['clone', remote, work])
+    configureIdentity(work)
+    runGit(work, ['switch', 'dev'])
+    if (initializeGitFlow) {
+      runGitFlow(work, [
+        'init',
+        '--local',
+        '--main=main',
+        '--develop=dev',
+        '--no-create-branches',
+        '--defaults',
+      ])
+    }
+    beforeReturn?.(fixtureRoot)
+    return { fixtureRoot, remote, work }
+  } catch (error) {
+    try {
+      removeOwnedFixtureRoot(fixtureRoot)
+    } catch (cleanupError) {
+      throw new AggregateError([error, cleanupError], 'fixture setup failed and owned cleanup could not be verified')
+    }
+    throw error
   }
-
-  return { fixtureRoot, remote, work }
 }
 
 const hasPinnedNativeGitFlow = nativeGitFlowVersion.trim() === '2.1.0 (git-flow-next)'
@@ -325,6 +386,58 @@ const appearsInOrder = (source: string, requirements: string[]) => {
 }
 
 describe('Git Flow delivery admission', () => {
+  it('fails closed when policy blob provenance differs from the approved identity', () => {
+    const protectedBytes = Buffer.from('protected policy fixture bytes\n')
+    const expectedBlob = createHash('sha1')
+      .update(`blob ${protectedBytes.length}\0`)
+      .update(protectedBytes)
+      .digest('hex')
+    const wrongProtectedBlob = `${expectedBlob.slice(0, -1)}${expectedBlob.endsWith('0') ? '1' : '0'}`
+    const alteredBytes = Buffer.from('altered policy fixture bytes\n')
+
+    expect(() => assertPolicyBlobProvenance(expectedBlob, protectedBytes, expectedBlob)).not.toThrow()
+    expect(() => assertPolicyBlobProvenance(wrongProtectedBlob, protectedBytes, expectedBlob)).toThrow(
+      'STOP: POLICY_PROVENANCE_MISMATCH',
+    )
+    expect(() => assertPolicyBlobProvenance(expectedBlob, alteredBytes, expectedBlob)).toThrow(
+      'STOP: POLICY_PROVENANCE_MISMATCH',
+    )
+    expect(readFileSync(admissionGuardPath, 'utf8')).toContain(
+      'assertPolicyBlobProvenance(protectedBlob, bytes, expectedBlob)',
+    )
+  })
+
+  it('cleans up its recorded fixture root when setup fails before returning', () => {
+    let failedRoot: string | undefined
+    const setupFailure = new Error('synthetic fixture setup failure')
+
+    expect(() =>
+      createFixture(false, (fixtureRoot) => {
+        failedRoot = fixtureRoot
+        throw setupFailure
+      }),
+    ).toThrow(setupFailure)
+
+    expect(failedRoot).toBeDefined()
+    const fixtureRoot = failedRoot
+    if (!fixtureRoot) throw new Error('setup-failure fixture root was not recorded')
+    expect(existsSync(fixtureRoot)).toBe(false)
+    expect(ownedFixtureRoots.has(fixtureRoot)).toBe(false)
+  })
+
+  it('refuses cleanup for a path outside its recorded fixture roots', () => {
+    const { fixtureRoot, work } = createFixture(false)
+    const unownedPath = join(fixtureRoot, 'work')
+
+    try {
+      expect(() => removeOwnedFixtureRoot(unownedPath)).toThrow('unowned root')
+      expect(existsSync(unownedPath)).toBe(true)
+      expect(runGit(work, ['rev-parse', '--show-toplevel']).trim()).toBe(work)
+    } finally {
+      removeOwnedFixtureRoot(fixtureRoot)
+    }
+  })
+
   it('keeps the required check on both protected branch paths', () => {
     const workflow = readFileSync(workflowPath, 'utf8')
     const devFilters = workflow.match(/^\s+- dev$/gm) ?? []
@@ -600,7 +713,7 @@ describe('Git Flow delivery admission', () => {
       })
       expect(runGit(work, ['branch', '--list', 'feature/4-wrong-ref']).trim()).toBe('')
     } finally {
-      rmSync(fixtureRoot, { recursive: true, force: true })
+      removeOwnedFixtureRoot(fixtureRoot)
     }
   })
 
@@ -806,7 +919,7 @@ describe('Git Flow delivery admission', () => {
         expectedError: 'first publish requires the remote topic ref to be absent',
       })
     } finally {
-      rmSync(fixtureRoot, { recursive: true, force: true })
+      removeOwnedFixtureRoot(fixtureRoot)
     }
   })
 
@@ -880,7 +993,7 @@ describe('Git Flow delivery admission', () => {
               expect(state.upstream).toEqual({ remote: 'origin', ref: topicRef })
             }
           } finally {
-            rmSync(fixtureRoot, { recursive: true, force: true })
+            removeOwnedFixtureRoot(fixtureRoot)
           }
         }
       }
@@ -951,7 +1064,7 @@ describe('Git Flow delivery admission', () => {
               expect(state.upstream).toEqual({ remote: 'origin', ref: topicRef })
             }
           } finally {
-            rmSync(fixtureRoot, { recursive: true, force: true })
+            removeOwnedFixtureRoot(fixtureRoot)
           }
         }
       }
@@ -986,7 +1099,7 @@ describe('Git Flow delivery admission', () => {
         [...remoteRefsBefore.entries()].sort(),
       )
     } finally {
-      rmSync(fixtureRoot, { recursive: true, force: true })
+      removeOwnedFixtureRoot(fixtureRoot)
     }
   })
 
@@ -1033,7 +1146,7 @@ describe('Git Flow delivery admission', () => {
         [...expectedRemoteRefs.entries()].sort(),
       )
     } finally {
-      rmSync(fixtureRoot, { recursive: true, force: true })
+      removeOwnedFixtureRoot(fixtureRoot)
     }
   })
 
@@ -1095,7 +1208,7 @@ describe('Git Flow delivery admission', () => {
       expect(runGit(work, ['rev-parse', 'HEAD']).trim()).toBe(headBefore)
       expect(runGit(work, ['status', '--porcelain', '--untracked-files=all'])).toBe(statusBefore)
     } finally {
-      rmSync(fixtureRoot, { recursive: true, force: true })
+      removeOwnedFixtureRoot(fixtureRoot)
     }
   })
 
@@ -1205,7 +1318,7 @@ describe('Git Flow delivery admission', () => {
         runGit(work, ['config', '--unset-all', option.key])
       }
     } finally {
-      rmSync(fixtureRoot, { recursive: true, force: true })
+      removeOwnedFixtureRoot(fixtureRoot)
     }
   })
 
@@ -1232,7 +1345,7 @@ describe('Git Flow delivery admission', () => {
         expectedError: 'proof reviewed/current base does not match live protected base',
       })
     } finally {
-      rmSync(fixtureRoot, { recursive: true, force: true })
+      removeOwnedFixtureRoot(fixtureRoot)
     }
   })
 
@@ -1261,7 +1374,7 @@ describe('Git Flow delivery admission', () => {
         expectedError: 'proof H does not match current HEAD',
       })
     } finally {
-      rmSync(fixtureRoot, { recursive: true, force: true })
+      removeOwnedFixtureRoot(fixtureRoot)
     }
   })
 
@@ -1305,7 +1418,7 @@ describe('Git Flow delivery admission', () => {
         'proof H does not match current HEAD',
       )
     } finally {
-      rmSync(fixtureRoot, { recursive: true, force: true })
+      removeOwnedFixtureRoot(fixtureRoot)
     }
   })
 
@@ -1321,7 +1434,7 @@ describe('Git Flow delivery admission', () => {
       rmSync(indexLock)
       expect(() => assertGitFlowAdmission('start', 'feature', work)).not.toThrow()
     } finally {
-      rmSync(fixtureRoot, { recursive: true, force: true })
+      removeOwnedFixtureRoot(fixtureRoot)
     }
   })
 
@@ -1358,7 +1471,7 @@ describe('Git Flow delivery admission', () => {
       else process.env.GIT_OPTIONAL_LOCKS = originalOptionalLocks
       if (originalLog === undefined) delete process.env.GIT_OPTIONAL_LOCKS_LOG
       else process.env.GIT_OPTIONAL_LOCKS_LOG = originalLog
-      rmSync(fixtureRoot, { recursive: true, force: true })
+      removeOwnedFixtureRoot(fixtureRoot)
     }
   })
 
@@ -1376,7 +1489,7 @@ describe('Git Flow delivery admission', () => {
         assertFixtureAdmission('publish', 'feature', work, remote, createProof(work, remote, 'publish', 'feature')),
       ).not.toThrow()
     } finally {
-      rmSync(fixtureRoot, { recursive: true, force: true })
+      removeOwnedFixtureRoot(fixtureRoot)
     }
   })
 
@@ -1423,7 +1536,7 @@ describe('Git Flow delivery admission', () => {
         'tracked or unowned WIP is present',
       )
     } finally {
-      rmSync(fixtureRoot, { recursive: true, force: true })
+      removeOwnedFixtureRoot(fixtureRoot)
     }
   })
 
@@ -1445,7 +1558,7 @@ describe('Git Flow delivery admission', () => {
         'feature start requires local dev to match origin/dev',
       )
     } finally {
-      rmSync(fixtureRoot, { recursive: true, force: true })
+      removeOwnedFixtureRoot(fixtureRoot)
     }
   })
 
@@ -1496,7 +1609,7 @@ describe('Git Flow delivery admission', () => {
             runGit(work, ['rev-parse', 'HEAD']).trim(),
           )
         } finally {
-          rmSync(fixtureRoot, { recursive: true, force: true })
+          removeOwnedFixtureRoot(fixtureRoot)
         }
       }
 

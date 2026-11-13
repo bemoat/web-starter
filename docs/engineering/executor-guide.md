@@ -5,6 +5,8 @@
 
 The live task Issue and Founder-approved Work Order own authority; `AGENTS.md` owns Root safety; Skills define procedures.
 
+The existing `.agents/harness-policy.json` Registry is the semantic owner of `HP-GIT-001…005` and `HP-PRE-001`; `.agents/harness-policy.ts` validates and evaluates it. Consumers pass observed facts through that Adapter and reference Registry rule IDs. Its classification is not task authority or Git-effect authorization.
+
 Root Chat is CONTROLLER-ONLY. Read L1 and only task-triggered L2. Root never writes Source, tests, generated output, Git state, commits, or PRs. Admit one exclusive native Child Writer after all gates pass.
 
 Before Source/test/Git/database mutation, reconcile the live Issue, exact Founder Work Order, and current Dispatcher attestation. Verify scope/effects/owner/base/delivery/amendments/supersession; no parent Issue, prior approval, resource, or instruction branch expands authority.

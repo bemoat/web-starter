@@ -23,5 +23,9 @@ The Writer independently completes Stage B before any mutation: record Child ide
 
 If Host source selection is observable, confirm the pinned local plugin. A conflict is STOP. If activation is not observable and no evidence conflicts, use `PSTACK_SOURCE_MODE=FILE_DIRECT_PINNED_LOCAL` and record `NATIVE_PLUGIN_ACTIVATION=NOT_OBSERVABLE`; this is HOW provenance only, not authority or permission. The local PStack package is hook-free. Do not install, update, configure, or enable hooks.
 
+### Singleton policy consumers
+
+The existing `.agents/harness-policy.json` Registry owns the meanings and parameters of `HP-GIT-001…005` and `HP-PRE-001`; `.agents/harness-policy.ts` is its validating parser and evaluator. Before trusting either, verify its immutable protected blob identity, import closure, and runtime provenance. A version string or consumer-local copy of policy values is insufficient. The Git Delivery Guard passes observed origin, worktree, WIP, lock, and exact root `.env` metadata facts to the Adapter and fails closed unless the Git rule results allow. Keep branch, upstream, ancestry, proof, task-authority, Host, Founder, protected-data, and GitHub checks independent. `HP-PRE-001` classifies bounded scratch effects; its result never authorizes a Git action.
+
 Use pre-task checkout acquisition only when the original Work Order explicitly grants it and local `dev` trails live protected `dev`. A separate exclusive Maintenance Child may fetch and fast-forward only after fresh Host, ref, lock, worktree, owner, WIP, and ancestry checks. If already synchronized, verify the authorized no-op and ownership. Terminal PASS or STOP consumes that one-shot. Do not borrow or replay a historical grant.
 <!-- END:executor-guide:L2:admission -->

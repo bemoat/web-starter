@@ -1,9 +1,13 @@
 import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { lstatSync, readSync, readdirSync, realpathSync } from 'node:fs'
+import { lstatSync, readFileSync, readSync, readdirSync, realpathSync, type BigIntStats } from 'node:fs'
 import { TextDecoder } from 'node:util'
-import { join, resolve } from 'node:path'
+import { runInThisContext } from 'node:vm'
+import { dirname, join, resolve } from 'node:path'
+import ts from 'typescript'
+
+import type { PolicyFacts, ValidatedPolicy } from '../../../harness-policy'
 
 export type GitFlowAction = 'start' | 'publish' | 'push'
 export type GitFlowKind = 'feature' | 'release' | 'hotfix'
@@ -65,7 +69,7 @@ export type GitFlowAdmissionState = {
   cwd: string
   worktrees: string[]
   gitLocks: string[]
-  rootEnvSafe: boolean
+  rootEnv: PolicyFacts['git']['env']
 }
 
 export type GitFlowAdmissionDependencies = {
@@ -75,23 +79,19 @@ export type GitFlowAdmissionDependencies = {
 type GitFlowAdmissionReadOptions = {
   dependencies?: GitFlowAdmissionDependencies
   proof?: PublishProof
+  policy?: ValidatedPolicy
 }
 
-const expectedOrigin = 'https://github.com/bemoat/web-starter-v2.git'
+const policyBaseline = 'ba7e03224823cb86d862fa747b1cc8cf434ea89a'
+const expectedPolicyBlob = 'ab3e6af363e33d9aca20ce8369847e76e8956cb7'
+const expectedAdapterBlob = 'eecda1cc802659a4c246aebdf2c678ac789a0e0f'
+const moduleDirectory = dirname(fileURLToPath(import.meta.url))
+const repositoryRoot = resolve(moduleDirectory, '../../../..')
+const policyJsonPath = resolve(moduleDirectory, '../../../harness-policy.json')
+const policyAdapterPath = resolve(moduleDirectory, '../../../harness-policy.ts')
+const policyJsonRelativePath = '.agents/harness-policy.json'
+const policyAdapterRelativePath = '.agents/harness-policy.ts'
 const maximumProofBytes = 32 * 1024
-const preservedUntrackedWip = new Set(['AGENTS.md', 'CLAUDE.md'])
-const preservedIgnoredWip = new Set([
-  '.next',
-  '.open-next',
-  '.wrangler',
-  '.wrangler-build',
-  '.wrangler-test',
-  'node_modules',
-  'next-env.d.ts',
-  'playwright-report',
-  'test-results',
-  'tsconfig.tsbuildinfo',
-])
 
 const runGit = (cwd: string, args: string[]) =>
   execFileSync('git', args, {
@@ -101,6 +101,123 @@ const runGit = (cwd: string, args: string[]) =>
     maxBuffer: 50 * 1024 * 1024,
     stdio: ['ignore', 'pipe', 'pipe'],
   })
+
+const samePolicyFileSnapshot = (left: BigIntStats, right: BigIntStats): boolean =>
+  left.dev === right.dev &&
+  left.ino === right.ino &&
+  left.size === right.size &&
+  left.mtimeNs === right.mtimeNs &&
+  left.ctimeNs === right.ctimeNs &&
+  left.uid === right.uid &&
+  left.gid === right.gid &&
+  left.nlink === right.nlink &&
+  left.mode === right.mode
+
+const gitBlobId = (bytes: Buffer): string =>
+  createHash('sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex')
+
+export const assertPolicyBlobProvenance = (
+  protectedBlob: string,
+  bytes: Buffer,
+  expectedBlob: string,
+): void => {
+  if (protectedBlob !== expectedBlob || gitBlobId(bytes) !== expectedBlob) {
+    throw new Error('STOP: POLICY_PROVENANCE_MISMATCH')
+  }
+}
+
+const readVerifiedPolicyBlob = (path: string, relativePath: string, expectedBlob: string): Buffer => {
+  const before = lstatSync(path, { bigint: true })
+  if (!before.isFile() || before.isSymbolicLink() || realpathSync(path) !== path) {
+    throw new Error('STOP: POLICY_PROVENANCE_MISMATCH')
+  }
+  const protectedBlob = runGit(repositoryRoot, ['rev-parse', `${policyBaseline}:${relativePath}`]).trim()
+  const bytes = readFileSync(path)
+  const after = lstatSync(path, { bigint: true })
+  assertPolicyBlobProvenance(protectedBlob, bytes, expectedBlob)
+  if (
+    !samePolicyFileSnapshot(before, after) ||
+    realpathSync(path) !== path
+  ) {
+    throw new Error('STOP: POLICY_PROVENANCE_MISMATCH')
+  }
+  return bytes
+}
+
+type PolicyAdapter = typeof import('../../../harness-policy')
+let trustedAdapter: PolicyAdapter | undefined
+
+type AdapterModuleFactory = (
+  exports: Record<string, unknown>,
+  module: { exports: unknown },
+) => unknown
+
+const isAdapterModuleFactory = (value: unknown): value is AdapterModuleFactory =>
+  typeof value === 'function'
+
+const isPolicyAdapter = (value: unknown): value is PolicyAdapter => {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false
+  if (!('evaluatePolicy' in value) || !('parseAndValidatePolicy' in value)) return false
+  const names = Object.keys(value).sort()
+  return names.length === 2 &&
+    names[0] === 'evaluatePolicy' &&
+    names[1] === 'parseAndValidatePolicy' &&
+    typeof value.evaluatePolicy === 'function' &&
+    typeof value.parseAndValidatePolicy === 'function'
+}
+
+const evaluateVerifiedAdapter = (source: Buffer): PolicyAdapter => {
+  const { diagnostics, outputText } = ts.transpileModule(source.toString('utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+    reportDiagnostics: true,
+  })
+  if (diagnostics?.some(({ category }) => category === ts.DiagnosticCategory.Error) || /\brequire\s*\(/.test(outputText)) {
+    throw new Error('STOP: POLICY_IMPORT_CLOSURE_MISMATCH')
+  }
+
+  const adapterExports: Record<string, unknown> = {}
+  const moduleRecord: { exports: unknown } = { exports: adapterExports }
+  const moduleFactory: unknown = runInThisContext(`(function (exports, module) {\n${outputText}\n})`)
+  if (!isAdapterModuleFactory(moduleFactory)) throw new Error('STOP: POLICY_ADAPTER_FACTORY_INVALID')
+  moduleFactory(adapterExports, moduleRecord)
+  if (!isPolicyAdapter(moduleRecord.exports)) throw new Error('STOP: POLICY_ADAPTER_EXPORTS_INVALID')
+  return moduleRecord.exports
+}
+
+const loadTrustedAdapter = (): PolicyAdapter => {
+  const adapterBytes = readVerifiedPolicyBlob(policyAdapterPath, policyAdapterRelativePath, expectedAdapterBlob)
+  trustedAdapter ??= evaluateVerifiedAdapter(adapterBytes)
+  return trustedAdapter
+}
+
+const loadTrustedPolicy = (): ValidatedPolicy => {
+  if (realpathSync(repositoryRoot) !== repositoryRoot) throw new Error('STOP: POLICY_PROVENANCE_MISMATCH')
+  const registryBytes = readVerifiedPolicyBlob(policyJsonPath, policyJsonRelativePath, expectedPolicyBlob)
+  return loadTrustedAdapter().parseAndValidatePolicy(registryBytes.toString('utf8'))
+}
+
+const policyRule = (policy: ValidatedPolicy, id: string, predicate: string) => {
+  const rule = policy.rules.find((candidate) => candidate.id === id && candidate.predicate === predicate)
+  if (!rule) throw new Error('STOP: INVALID_POLICY_INSTANCE')
+  return rule
+}
+
+const stringParameter = (policy: ValidatedPolicy, id: string, predicate: string, key: string): string => {
+  const value = policyRule(policy, id, predicate).parameters[key]
+  if (typeof value !== 'string') throw new Error('STOP: INVALID_POLICY_INSTANCE')
+  return value
+}
+
+const stringArrayParameter = (policy: ValidatedPolicy, id: string, predicate: string, key: string): readonly string[] => {
+  const value = policyRule(policy, id, predicate).parameters[key]
+  if (!Array.isArray(value) || !value.every((entry): entry is string => typeof entry === 'string')) {
+    throw new Error('STOP: INVALID_POLICY_INSTANCE')
+  }
+  return value
+}
+
+const canonicalOrigin = (policy: ValidatedPolicy): string =>
+  stringParameter(policy, 'HP-GIT-001', 'canonical_origin', 'canonical_url')
 
 const readGitConfig = (cwd: string, key: string) => {
   try {
@@ -224,43 +341,170 @@ const readGitLocks = (cwd: string) => {
   return recheckedLocks.length > 0 ? recheckedLocks : locks
 }
 
-const hasSafeRootEnvMetadata = (workspace: string, cwd: string): boolean => {
-  if (workspace !== cwd || typeof process.getuid !== 'function') return false
+const emptyEnvMetadata: PolicyFacts['git']['env']['before'] = {
+  device: '',
+  inode: '',
+  size: '',
+  mtime_ns: '',
+  ctime_ns: '',
+  uid: '',
+  gid: '',
+  links: '',
+  mode: '',
+}
 
-  try {
-    const envPath = join(workspace, '.env')
-    const ownerUid = BigInt(process.getuid())
-    const first = lstatSync(envPath, { bigint: true })
+const envMetadata = (metadata: BigIntStats): PolicyFacts['git']['env']['before'] => ({
+  device: String(metadata.dev),
+  inode: String(metadata.ino),
+  size: String(metadata.size),
+  mtime_ns: String(metadata.mtimeNs),
+  ctime_ns: String(metadata.ctimeNs),
+  uid: String(metadata.uid),
+  gid: String(metadata.gid),
+  links: String(metadata.nlink),
+  mode: String(metadata.mode),
+})
 
-    if (
-      !first.isFile() ||
-      first.isSymbolicLink() ||
-      first.uid !== ownerUid ||
-      first.nlink !== 1n ||
-      (first.mode & 0o022n) !== 0n
-    ) {
-      return false
-    }
-
-    if (realpathSync(workspace) !== workspace || realpathSync(envPath) !== envPath) {
-      return false
-    }
-
-    const second = lstatSync(envPath, { bigint: true })
-    return (
-      first.dev === second.dev &&
-      first.ino === second.ino &&
-      first.size === second.size &&
-      first.mtimeNs === second.mtimeNs &&
-      first.ctimeNs === second.ctimeNs &&
-      first.uid === second.uid &&
-      first.gid === second.gid &&
-      first.nlink === second.nlink &&
-      first.mode === second.mode
-    )
-  } catch {
-    return false
+const readRootEnvFacts = (
+  workspace: string,
+  cwd: string,
+  statusEntry: string | null,
+  path: string,
+): PolicyFacts['git']['env'] => {
+  const defaultFacts: PolicyFacts['git']['env'] = {
+    statusEntry,
+    path,
+    regularFile: false,
+    symlink: false,
+    canonicalPath: false,
+    uidMatchesCurrent: false,
+    hardLinkCount: 0,
+    groupOrOtherWritable: true,
+    before: emptyEnvMetadata,
+    after: emptyEnvMetadata,
   }
+  if (statusEntry === null) return defaultFacts
+
+  const envPath = join(workspace, path)
+  let first: BigIntStats | undefined
+  let second: BigIntStats | undefined
+  try {
+    first = lstatSync(envPath, { bigint: true })
+    second = lstatSync(envPath, { bigint: true })
+  } catch {
+    return defaultFacts
+  }
+
+  let canonicalPath = false
+  try {
+    canonicalPath =
+      realpathSync(workspace) === workspace && realpathSync(envPath) === envPath && workspace === cwd
+  } catch {
+    canonicalPath = false
+  }
+
+  const uidMatchesCurrent =
+    typeof process.getuid === 'function' && first.uid === BigInt(process.getuid())
+  return {
+    statusEntry,
+    path,
+    regularFile: first.isFile(),
+    symlink: first.isSymbolicLink(),
+    canonicalPath,
+    uidMatchesCurrent,
+    hardLinkCount: Number(first.nlink),
+    groupOrOtherWritable: (first.mode & 0o022n) !== 0n,
+    before: envMetadata(first),
+    after: envMetadata(second),
+  }
+}
+
+const policyGitFailures = (state: GitFlowAdmissionState, policy: ValidatedPolicy): string[] => {
+  const untrackedPaths = stringArrayParameter(policy, 'HP-GIT-003', 'preserved_wip', 'allowed_untracked_exact')
+  const ignoredRoots = stringArrayParameter(policy, 'HP-GIT-003', 'preserved_wip', 'allowed_ignored_roots')
+  const envPath = stringParameter(policy, 'HP-GIT-005', 'root_env_metadata_exception', 'path')
+  const envStatusEntry = stringParameter(policy, 'HP-GIT-005', 'root_env_metadata_exception', 'status_entry')
+  const untracked: Array<{ path: string; owned: boolean }> = []
+  const ignored: Array<{ path: string; owned: boolean }> = []
+
+  for (const line of state.status.split(/\r?\n/).filter(Boolean)) {
+    const path = line.slice(3).replace(/^"(.*)"$/, '$1')
+    if (line.startsWith('?? ')) {
+      untracked.push({ path, owned: untrackedPaths.includes(path) })
+    } else if (line.startsWith('!! ')) {
+      if (path !== envPath) {
+        const owned = ignoredRoots.some((root) => path === root || path.startsWith(`${root}/`))
+        ignored.push({ path, owned })
+      }
+    } else {
+      untracked.push({ path, owned: false })
+    }
+  }
+
+  const facts: PolicyFacts = {
+    git: {
+      origin: { fetchUrls: state.originUrls, pushUrls: state.pushOrigins },
+      worktree: {
+        count: state.worktrees.length,
+        canonicalRoot: state.worktrees.length === 1 && state.worktrees[0] === state.workspace,
+        canonicalCwd: state.workspace === state.cwd,
+      },
+      wip: { untracked, ignored },
+      lockCount: state.gitLocks.length,
+      env: {
+        ...state.rootEnv,
+        statusEntry: state.status.split(/\r?\n/).includes(envStatusEntry) ? envStatusEntry : null,
+      },
+    },
+    scratch: {
+      operation: 'read_only',
+      target: 'none',
+      bootstrapTrust: 'unverified',
+      taskGrant: 'unknown',
+      hostPermission: 'unknown',
+      root: 'missing',
+      owner: 'unknown',
+      artifact: 'none',
+      pathSafety: 'safe',
+      intent: 'unknown',
+      cleanup: 'uncertain',
+      safetyEvidence: 'safe',
+      observedUnsafeHistory: false,
+    },
+  }
+  const evaluation = loadTrustedAdapter().evaluatePolicy(policy, facts)
+  const policyRuleIds = policy.rules.filter(({ id }) => id.startsWith('HP-GIT-')).map(({ id }) => id)
+  const results = evaluation.rules.filter(({ ruleId }) => ruleId.startsWith('HP-GIT-'))
+  if (
+    evaluation.classification.decision !== 'ALLOW' ||
+    policyRuleIds.length === 0 ||
+    results.length !== policyRuleIds.length
+  ) {
+    const failedRules = results.filter(({ decision }) => decision !== 'ALLOW')
+    if (failedRules.length === 0) throw new Error('STOP: POLICY_EVALUATION_FAILED')
+    const url = canonicalOrigin(policy)
+    return failedRules.map(({ ruleId }) => {
+      if (ruleId === 'HP-GIT-001') {
+        if (state.originUrls.length > 1) return 'origin fetch URL is not canonical and singular'
+        if (state.origin !== url) return 'origin is not canonical'
+        if (state.originUrls.length !== 1 || state.originUrls[0] !== url) {
+          return 'origin fetch URL is not canonical and singular'
+        }
+        return 'origin push URL is not canonical and singular'
+      }
+      if (ruleId === 'HP-GIT-002') {
+        return state.workspace !== state.cwd
+          ? 'cwd is not the repository root'
+          : 'exactly one canonical worktree is required'
+      }
+      if (ruleId === 'HP-GIT-003' || ruleId === 'HP-GIT-005') {
+        return 'tracked or unowned WIP is present'
+      }
+      if (ruleId === 'HP-GIT-004') return 'Git lock files are present'
+      return 'STOP: POLICY_EVALUATION_FAILED'
+    })
+  }
+  return []
 }
 
 const targetBaseBranch = (kind: GitFlowKind): 'dev' | 'main' =>
@@ -311,45 +555,27 @@ const readPushConfigurationViolations = (cwd: string, branch: string): string[] 
   return violations
 }
 
+const effectiveOriginViolations = (state: GitFlowAdmissionState, policy: ValidatedPolicy): string[] => {
+  const origin = canonicalOrigin(policy)
+  const violations: string[] = []
+  if (state.effectiveFetchUrls.length !== 1 || state.effectiveFetchUrls[0] !== origin) {
+    violations.push('effective origin fetch URL is not canonical and singular')
+  }
+  if (state.effectivePushUrls.length !== 1 || state.effectivePushUrls[0] !== origin) {
+    violations.push('effective origin push URL is not canonical and singular')
+  }
+  return violations
+}
+
 const gitFlowLocalAdmissionViolations = (
   cwd: string,
   action: GitFlowAction,
   kind: GitFlowKind,
   state: GitFlowAdmissionState,
+  policy: ValidatedPolicy,
 ): string[] => {
-  const violations: string[] = []
-  if (state.origin !== expectedOrigin) violations.push('origin is not canonical')
-  if (state.originUrls.length !== 1 || state.originUrls[0] !== expectedOrigin) {
-    violations.push('origin fetch URL is not canonical and singular')
-  }
-  if (state.pushOrigins.length === 0 || state.pushOrigins.length > 1 || state.pushOrigins.some((url) => url !== expectedOrigin)) {
-    violations.push('origin push URL is not canonical and singular')
-  }
-  if (state.effectiveFetchUrls.length !== 1 || state.effectiveFetchUrls[0] !== expectedOrigin) {
-    violations.push('effective origin fetch URL is not canonical and singular')
-  }
-  if (state.effectivePushUrls.length !== 1 || state.effectivePushUrls[0] !== expectedOrigin) {
-    violations.push('effective origin push URL is not canonical and singular')
-  }
+  const violations = effectiveOriginViolations(state, policy)
   violations.push(...state.pushConfigurationViolations)
-  if (state.workspace !== state.cwd) violations.push('cwd is not the repository root')
-  const unownedWip = state.status
-    .split('\n')
-    .filter(Boolean)
-    .filter((line) => {
-      const path = line.slice(3).replace(/^"(.*)"$/, '$1')
-      const root = path.split('/')[0]
-      const preserved = line.startsWith('?? ')
-        ? preservedUntrackedWip.has(path)
-        : line.startsWith('!! ') &&
-          (preservedIgnoredWip.has(root) || (line === '!! .env' && state.rootEnvSafe))
-      return !preserved
-    })
-  if (unownedWip.length > 0) violations.push('tracked or unowned WIP is present')
-  if (state.worktrees.length !== 1 || state.worktrees[0] !== state.workspace) {
-    violations.push('exactly one canonical worktree is required')
-  }
-  if (state.gitLocks.length > 0) violations.push('Git lock files are present')
 
   if (action === 'start') {
     const requiredBase = kind === 'hotfix' ? 'main' : 'dev'
@@ -412,6 +638,8 @@ export const readGitFlowAdmissionState = (
   kind: GitFlowKind = 'feature',
   options: GitFlowAdmissionReadOptions = {},
 ): GitFlowAdmissionState => {
+  const policy = options.policy ?? loadTrustedPolicy()
+  const expectedOrigin = canonicalOrigin(policy)
   const origin = readGitConfig(cwd, 'remote.origin.url')
   const originUrls = readGitConfigValues(cwd, 'remote.origin.url')
   const configuredPushOrigins = readGitConfigValues(cwd, 'remote.origin.pushurl')
@@ -432,9 +660,14 @@ export const readGitFlowAdmissionState = (
   const status = runGit(cwd, ['status', '--porcelain', '--untracked-files=all', '--ignored'])
   const workspace = realpathSync(runGit(cwd, ['rev-parse', '--show-toplevel']).trim())
   const resolvedCwd = realpathSync(resolve(cwd))
-  const rootEnvSafe = status.split('\n').includes('!! .env')
-    ? hasSafeRootEnvMetadata(workspace, resolvedCwd)
-    : false
+  const envPath = stringParameter(policy, 'HP-GIT-005', 'root_env_metadata_exception', 'path')
+  const envStatusEntry = stringParameter(policy, 'HP-GIT-005', 'root_env_metadata_exception', 'status_entry')
+  const rootEnv = readRootEnvFacts(
+    workspace,
+    resolvedCwd,
+    status.split(/\r?\n/).includes(envStatusEntry) ? envStatusEntry : null,
+    envPath,
+  )
   const remoteBranchHead = branch ? readRef(cwd, `refs/remotes/origin/${branch}`) : null
 
   const tree = action === 'start' ? null : runGit(cwd, ['rev-parse', 'HEAD^{tree}']).trim()
@@ -460,12 +693,14 @@ export const readGitFlowAdmissionState = (
     status,
     workspace,
     cwd: resolvedCwd,
-    rootEnvSafe,
+    rootEnv,
     worktrees: readWorktrees(cwd),
     gitLocks: readGitLocks(cwd),
   }
 
-  const localViolations = gitFlowLocalAdmissionViolations(cwd, action, kind, localState)
+  const policyViolations = policyGitFailures(localState, policy)
+  if (policyViolations.length > 0) throw new Error(policyViolations.join('; '))
+  const localViolations = gitFlowLocalAdmissionViolations(cwd, action, kind, localState, policy)
   if (localViolations.length > 0) throw new Error(localViolations.join('; '))
   const proofLocalViolations = options.proof
     ? gitFlowProofLocalViolations(action, localState, options.proof)
@@ -573,6 +808,7 @@ const requiredString = (record: Record<string, unknown>, key: (typeof proofStrin
 }
 
 export const parsePublishProof = (source: string, action: 'publish' | 'push', kind: GitFlowKind): PublishProof => {
+  const policy = loadTrustedPolicy()
   if (Buffer.byteLength(source, 'utf8') > maximumProofBytes) throw new Error('proof input is too large')
 
   let parsed: unknown
@@ -646,7 +882,7 @@ export const parsePublishProof = (source: string, action: 'publish' | 'push', ki
   }
   if (proof_action !== 'publish' && proof_action !== 'push') throw new Error('proof action is unsupported')
   if (proof_kind !== kind || proof_action !== action) throw new Error('proof action or kind does not match Guard')
-  if (origin !== expectedOrigin) throw new Error('proof origin is not canonical')
+  if (origin !== canonicalOrigin(policy)) throw new Error('proof origin is not canonical')
   if (root_provenance !== 'ROOT_PROVENANCE_VERIFIED') throw new Error('Root provenance is not verified')
   if (mode === 'PR_FIRST_FINAL_HEAD') {
     if (reviewer_verdict !== 'LEGACY_PR_FIRST_AUTHORIZED') throw new Error('legacy task mode is not positively selected')
@@ -728,41 +964,12 @@ export const gitFlowAdmissionViolations = (
   kind: GitFlowKind,
   state: GitFlowAdmissionState,
   proof?: PublishProof,
+  policy: ValidatedPolicy = loadTrustedPolicy(),
 ): string[] => {
   const violations: string[] = []
 
-  if (state.origin !== expectedOrigin) violations.push('origin is not canonical')
-  if (state.originUrls.length !== 1 || state.originUrls[0] !== expectedOrigin) {
-    violations.push('origin fetch URL is not canonical and singular')
-  }
-  if (state.effectiveFetchUrls.length !== 1 || state.effectiveFetchUrls[0] !== expectedOrigin) {
-    violations.push('effective origin fetch URL is not canonical and singular')
-  }
-  if (state.effectivePushUrls.length !== 1 || state.effectivePushUrls[0] !== expectedOrigin) {
-    violations.push('effective origin push URL is not canonical and singular')
-  }
-  if (state.pushOrigins.length === 0 || state.pushOrigins.some((url) => url !== expectedOrigin)) {
-    violations.push('origin push URL is not canonical')
-  }
+  violations.push(...effectiveOriginViolations(state, policy))
   violations.push(...state.pushConfigurationViolations)
-  if (state.workspace !== state.cwd) violations.push('cwd is not the repository root')
-  const unownedWip = state.status
-    .split('\n')
-    .filter(Boolean)
-    .filter((line) => {
-      const path = line.slice(3).replace(/^"(.*)"$/, '$1')
-      const root = path.split('/')[0]
-      const preserved = line.startsWith('?? ')
-        ? preservedUntrackedWip.has(path)
-        : line.startsWith('!! ') &&
-          (preservedIgnoredWip.has(root) || (line === '!! .env' && state.rootEnvSafe))
-      return !preserved
-    })
-  if (unownedWip.length > 0) violations.push('tracked or unowned WIP is present')
-  if (state.worktrees.length !== 1 || state.worktrees[0] !== state.workspace) {
-    violations.push('exactly one canonical worktree is required')
-  }
-  if (state.gitLocks.length > 0) violations.push('Git lock files are present')
 
   if (action === 'start') {
     const requiredBase = kind === 'hotfix' ? 'main' : 'dev'
@@ -827,8 +1034,9 @@ export const assertGitFlowAdmission = (
   dependencies: GitFlowAdmissionDependencies = {},
 ): GitFlowAdmissionState => {
   if (action !== 'start' && !proof) throw new Error('publish/push proof is required')
-  const state = readGitFlowAdmissionState(cwd, action, kind, { dependencies, proof })
-  const violations = gitFlowAdmissionViolations(action, kind, state, proof)
+  const policy = loadTrustedPolicy()
+  const state = readGitFlowAdmissionState(cwd, action, kind, { dependencies, proof, policy })
+  const violations = gitFlowAdmissionViolations(action, kind, state, proof, policy)
 
   if (violations.length > 0) throw new Error(violations.join('; '))
   return state

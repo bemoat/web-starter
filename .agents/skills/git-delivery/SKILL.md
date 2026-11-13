@@ -21,6 +21,12 @@ Before any Git Flow start or publish, verify all of the following in the one can
 - Publish is allowed only for the matching `feature/*`, `release/*`, or `hotfix/*` branch.
 - The current ref matches the command. Stop on a wrong ref, wrong origin, dirty unowned WIP, or an unexpected branch.
 
+### Singleton Registry and Guard
+
+`.agents/harness-policy.json` owns the meanings and values of `HP-GIT-001…005` and `HP-PRE-001`; `.agents/harness-policy.ts` is the validating parser and evaluator. The Guard verifies the Registry and Adapter against their immutable blobs at the approved protected baseline before evaluating the Registry file. It passes observed configured origin, worktree, WIP, lock, and exact root `.env` metadata facts to `evaluatePolicy`; it does not maintain a second set of rule values or authorize from a declared version alone. A missing, altered, stale, conflicting, or unverified Registry/Adapter fails closed.
+
+The Guard uses the Registry's Git-rule classification while preserving independent effective-URL, branch, upstream, ancestry, proof, Host, Founder, protected-data, and GitHub checks. `HP-PRE-001` classifies bounded scratch effects only; its `effectiveEffect` never authorizes a Git command. A policy `ALLOW` cannot override task authority or the Guard's existing action-specific checks.
+
 ### Pinned CLI handoff
 
 For an adopting Work Order, bind each consequential Git operation to the grant version, action, actor, target, expected pre-state and attempt ordinal in existing task evidence. Before or when releasing the command, record committed dispatch and consume its attempt and any dispatch-bound grant. Never record single-use Guard proof bytes. Guard PASS and operation dispatch are separate facts; preserve the existing Guard and proof protocol.
