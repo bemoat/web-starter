@@ -54,6 +54,8 @@ Read the bounded [L1 Admission Kernel](docs/engineering/executor-guide.md#l1-adm
 
 In HARNESS_RECOVERY, follow the Founder-Controlled Harness Recovery route above and the shared Safety kernel instead.
 
+For an exact Work Order adopting bounded event-driven execution, use the [Execution Lifecycle Contract](docs/specs/execution-lifecycle.md#event-driven-execution-v1) and triggered Executor guidance for WAIT, Resume and terminal STOP. An event grants no authority or retry. This routing does not alter NORMAL admission or HARNESS_RECOVERY.
+
 
 ## Root Chat is CONTROLLER-ONLY
 
@@ -69,7 +71,7 @@ When an observed STOP is evidenced as false, unsupported, or contradictory, or a
 ## Safety kernel
 
 - The live task Issue and Founder-approved Work Order define permitted files, operations, owner, and environment. Skills define how to perform approved work. An open Issue, PR, parent task, prior approval, or instruction-source branch does not expand scope.
-- Preserve tracked, untracked, ignored, and generated WIP. Do not overwrite, remove, move, stash, reset, clean, or repair work you do not own. Never read, hash, log, move, or modify `.env`.
+- Preserve tracked, untracked, ignored, and generated WIP. Do not overwrite, remove, move, stash, reset, clean, or repair work you do not own. Authorized local development tasks and tools may read the exact repository-root `.env` as task-relevant input, including through `dotenv/config`. Do not disclose values in prompts, logs, GitHub, or receipts; do not hash, copy, move, modify, stage, commit, or delete the file. Other `.env*` variants and production credentials remain protected.
 - Keep the preserved D1 database and its WAL and SHM files closed and unchanged unless a distinct Founder-approved operation expressly names them. Do not access remote Cloudflare, production, migrations, or deployments without separate authority.
 - Verify actual Host permissions and approval behavior. `auto_review` does not grant Full Access. Do not escalate, add adapters, enable hooks, install PStack, or change Host configuration.
 - Do not add instruction files, CI, dependencies, plugins, hooks, loaders, routers, or other files outside the approved Work Order.
@@ -94,6 +96,22 @@ The [model sheet](.agents/pstack-models.md) owns model and effort preferences. R
 
 For NORMAL Agent delivery, the Git Delivery Skill owns the pinned Git Flow executable and version; follow its matching admission Guard before each start, publish, or push. HARNESS_RECOVERY uses only the separately approved Founder-controlled delivery exception above when normal Guard/Native delivery is unavailable. This does not authorize an Agent to bypass Guard, force-push, finish against protected branches, merge, or deploy. Protected GitHub checks and Founder-only merge remain mandatory in both modes.
 
-Candidate review and final-PR-head review are separate stages. Apply candidate review only when the exact Founder-approved Work Order selects `PRE_PUBLISH_CANDIDATE_PILOT` or `MANDATORY_PRE_PUBLISH`; verify mode and `SOURCE`/`NON_SOURCE` scope from that authority, never from branch names, local settings, or receipt text. Keep `PR_FIRST_FINAL_HEAD` operative until a separately authorized Native Pilot and Founder activation. Candidate evidence never replaces independent final-head review, exact-H CI, or current-base integration.
+
+### Canonical NORMAL Source workflow
+
+Every newly approved NORMAL `SOURCE` Work Order must explicitly select `MANDATORY_PRE_PUBLISH`. Dispatcher prepares that selection and Root verifies it against the recorded Founder activation boundary. Missing or conflicting authority means HOLD/STOP. PR-first and Pilot are not workflow options for new Source tasks. There is no automatic fallback.
+
+The [Execution Lifecycle Contract](docs/specs/execution-lifecycle.md) defines the single lifecycle and its immutable evidence:
+
+1. The Writer implements only approved Source changes. TDD applies when selected or required by the Work Order; it is not mandatory for every task.
+2. Required authorized local tests must pass before the Writer commits immutable candidate Hn for independent review.
+3. A distinct native Reviewer checks the complete candidate diff, relevant tests, Host permissions and before/after no-mutation evidence.
+4. On `PRE_PR_REVIEW_FAIL`, the same Writer corrects, retests, commits a new Hn and obtains fresh independent review. Missing, failing or stale candidate evidence blocks Publish/Push.
+5. On `PRE_PR_REVIEW_PASS`, Root verifies Reviewer identity, provenance, immutable Hn and required evidence. The matching existing Git Delivery Guard must then pass before first Publish or any later Push.
+6. Create or update the PR, require exact-head App15368 CI PASS, independent final-head review and positive current-base integration, then hand off for Founder-only protected merge.
+
+Work Orders explicitly approved before the recorded activation retain their exact authorized delivery requirements. This compatibility does not grant new tasks a legacy or Pilot option and does not retroactively require an unavailable candidate verdict. Preserve existing PRs, consumed grants, historical STOPs and acceptance evidence. The Guard's retained legacy protocol support does not select task authority.
+
+Candidate and final-head review remain separate stages. `NATIVE_BEHAVIOR=NOT_VERIFIED` until actual Native evidence exists. `HARNESS_RECOVERY` and Postmerge Maintenance remain separate safety/maintenance processes with their existing authority and semantics.
 
 Read GitHub back after each Issue, PR, ref, CI, or review change. Require App15368 `check=PASS` on the immutable final PR HEAD, then an independent review under the currently operative policy. The Founder alone merges protected branches. Follow the approved conditional checkout-release clause only after verified Founder merge.

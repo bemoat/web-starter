@@ -170,9 +170,10 @@ describe('project model sheet contract', () => {
       'Idle chats, open applications, and read-only agents are not competing Writers',
       'no Git lock',
       'tracked, untracked, ignored, generated, and editor-visible WIP',
-      'Never open, read, log, hash, copy, move, or change `.env`',
+      'Authorized local dev tasks may read exact root `.env`, including `dotenv/config`',
+      'never disclose values in prompts, logs, or receipts',
       'original D1 database and its WAL and SHM files closed and unchanged',
-      'Never read credentials',
+      'Never read production credentials',
       'Do not access remote Cloudflare resources, migrations, deployments, production, or settings without separate bounded authority',
       'HOST_CAPABILITY',
       'TASK_AUTHORIZED_WRITES',
@@ -184,8 +185,8 @@ describe('project model sheet contract', () => {
       'distinct native Reviewer Child',
       'inspects the full diff without changing Source, tests, generated output, Git, database, data, or PR',
       'Founder alone merges protected branches',
-      'On same-task reentry, reuse valid evidence',
-      'evidence is missing, stale, or conflicting',
+      'Reuse evidence on reentry only if Host/owner/ref/PStack match',
+      'absent/conflicting proof outside WAIT',
       'Before any command, verify its script, configuration, fixture, output paths, and effects against the Work Order',
       'Do not run broad suites by default',
     ]) {
@@ -341,13 +342,38 @@ describe('project model sheet contract', () => {
     expect(agents).toContain(
       'An Independent Reviewer is a native Child Reviewer instance distinct from the Writer Child.',
     )
-    expect(agents).toContain('Never read, hash, log, move, or modify `.env`.')
+    expect(agents).toContain('Authorized local development tasks and tools may read the exact repository-root `.env`')
+    expect(agents).toContain('Do not disclose values in prompts, logs, GitHub, or receipts')
+    expect(agents).toContain('Other `.env*` variants and production credentials remain protected')
+    expect(agents).not.toContain('Never read, hash, log, move, or modify `.env`.')
+    expect(read('docs/engineering/executor/admission.md')).toContain('Git Delivery guard inspects exact root `!! .env` metadata only')
+    expect(read('docs/engineering/executor/implementation.md')).toContain('Vitest setup and Playwright may load the exact repository-root `.env`')
+    expect(read('.agents/skills/git-delivery/SKILL.md')).toContain('This Git Guard remains metadata-only')
     expect(agents).toContain('D1 database and its WAL and SHM files closed and unchanged')
     expect(sheet).toContain('356c6e0f978df729eb16f227d795f34d221c5aad')
     expect(read('docs/engineering/executor/admission.md')).toContain('PSTACK_SOURCE_MODE=FILE_DIRECT_PINNED_LOCAL')
     const review = read('docs/engineering/executor/review.md')
     expect(review).toContain('HOST_ENFORCEMENT=workspace-write/NOT_ENFORCED')
     expect(review).toContain('A Reviewer is a distinct native Child, never the Writer.')
+  })
+
+  it('requires a verified env-loader target and permits waiting for replacement evidence', () => {
+    const implementation = read('docs/engineering/executor/implementation.md')
+    for (const requirement of [
+      'every effective input is the canonical repository-root `.env` and is a regular non-symlink file',
+      '`DOTENV_CONFIG_PATH` and `dotenv_config_path` arguments',
+      '`DOTENV_KEY`, `DOTENV_CONFIG_DOTENV_KEY`, and `dotenv_config_DOTENV_KEY`',
+      'Disable Vite env-file loading (`envFile: false`)',
+      "The Git Guard's metadata check does not verify a loader's effective input",
+      'STOP before loading if the path, file type, or vault mode is unverified',
+    ]) {
+      expect(implementation).toContain(requirement)
+    }
+
+    const guide = read('docs/engineering/executor-guide.md')
+    expect(guide).toContain('Reject stale proof')
+    expect(guide).toContain('WAIT for pending CI/Reviewer if authority is valid and no dispatch is unresolved')
+    expect(guide).toContain('STOP on unsafe/unproven effects; STOP for absent/conflicting proof outside WAIT')
   })
 
   it('routes the canonical Reviewer Acceptance contract only from final-HEAD review', () => {
@@ -358,13 +384,13 @@ describe('project model sheet contract', () => {
     const currentTrigger =
       'Load this document only when `docs/engineering/executor/review.md` admits an independent final-head Reviewer for an authorized Source task.'
     const acceptanceLink = '[Reviewer acceptance contract](../reviewer-acceptance.md)'
-    const candidateStart = review.indexOf('### Optional committed-candidate route')
+    const candidateStart = review.indexOf('<!-- review:candidate -->')
     const finalHeadStart = review.indexOf('### Independent immutable final-HEAD route')
     const candidateRoute = review.slice(candidateStart, finalHeadStart)
     const finalHeadRoute = review.slice(finalHeadStart)
     const hasCanonicalFinalHeadRoute = (acceptanceSource: string, reviewSource: string) => {
       const candidate = reviewSource.slice(
-        reviewSource.indexOf('### Optional committed-candidate route'),
+        reviewSource.indexOf('<!-- review:candidate -->'),
         reviewSource.indexOf('### Independent immutable final-HEAD route'),
       )
       const final = reviewSource.slice(reviewSource.indexOf('### Independent immutable final-HEAD route'))
@@ -395,8 +421,8 @@ describe('project model sheet contract', () => {
       [
         acceptance,
         review.replace(
-          '### Optional committed-candidate route\n',
-          `### Optional committed-candidate route\n${acceptanceLink}\n`,
+          '<!-- review:candidate -->\n',
+          `<!-- review:candidate -->\n${acceptanceLink}\n`,
         ),
       ],
     ] as const

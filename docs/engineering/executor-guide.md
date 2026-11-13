@@ -13,7 +13,7 @@ Keep the same Root and exclusive Writer Child after approval. Root verifies Stag
 
 Verify canonical physical checkout, `origin`, branch, HEAD, live protected ref, and PR head. Require one physical worktree, no Git lock, and a task-scoped lease bound to checkout, ref, WIP, and locks. One exclusive native Child Writer owns the task. Idle chats, open applications, and read-only agents are not competing Writers. `upstream` is metadata, not authority.
 
-Preserve tracked, untracked, ignored, generated, and editor-visible WIP; assign each path an owner and expected effects. Clean tracked status omits ignored files. Record `EDITOR_UI/UNSAVED_BUFFER_STATE=NOT_OBSERVABLE` when unavailable; it is not a stop or proof of no unsaved work. No editor listing, screenshot, or attestation is required solely for this. Stop on conflicting unsaved work. Never open, read, log, hash, copy, move, or change `.env` or another secret. Keep the original D1 database and its WAL and SHM files closed and unchanged. Never read credentials. Do not access remote Cloudflare resources, migrations, deployments, production, or settings without separate bounded authority.
+Preserve tracked, untracked, ignored, generated, and editor-visible WIP; verify owners. Missing editor state: `EDITOR_UI/UNSAVED_BUFFER_STATE=NOT_OBSERVABLE`; not STOP or WIP-clear proof; no screenshot. Stop on conflicting unsaved work. Authorized local dev tasks may read exact root `.env`, including `dotenv/config`; never disclose values in prompts, logs, or receipts, or hash, copy, move, change, stage, commit, or delete it. Other `.env*` and production credentials remain protected. Keep the original D1 database and its WAL and SHM files closed and unchanged. Never read production credentials. Do not access remote Cloudflare resources, migrations, deployments, production, or settings without separate bounded authority.
 
 Record `HOST_CAPABILITY` separately from `TASK_AUTHORIZED_WRITES`. Verify writable roots and approval mode. `workspace-write` and `auto_review` do not grant read-only or Full Access. Reject unknown roots; never widen permissions.
 
@@ -21,11 +21,11 @@ Record requested model and effort separately from Host UI selection, Host accept
 
 Verify repository-local pinned PStack provenance and the Parent's read-only Stage A. The admitted Child must complete Stage B before any mutation. Stop on failed gates.
 
-Before first publish or any later push, load Review and Delivery L2 for an exact task selecting `PRE_PUBLISH_CANDIDATE_PILOT` or activated `MANDATORY_PRE_PUBLISH`. Root verifies mode and `SOURCE`/`NON_SOURCE` scope from the exact Work Order. Each candidate effect requires fresh committed-Hn Reviewer PASS, Root provenance, and its matching Guard; fail closed with no PR-first fallback. This cutover PR explicitly selects legacy `PR_FIRST_FINAL_HEAD`.
+New NORMAL Source Work Orders must select `MANDATORY_PRE_PUBLISH`. Dispatcher prepares; Root verifies authority and activation. Missing/conflicting mode means HOLD/STOP; no PR-first/Pilot option or fallback. Keep exact pre-activation requirements. Load Review/Delivery L2 at review/delivery. Candidate Publish/Push requires tested immutable Hn, distinct Reviewer PASS, Root provenance and matching Guard. New Hn requires retest/review. Missing proof means STOP. Keep unobserved Native proof NOT_VERIFIED.
 
 Require `App15368` `check=PASS` on the exact immutable PR HEAD. A distinct native Reviewer Child inspects the full diff without changing Source, tests, generated output, Git, database, data, or PR. Record final head, findings, verdict, Host permissions, and before/after no-mutation proof. The Founder alone merges protected branches.
 
-On same-task reentry, reuse valid evidence while Host, owner, ref, and PStack remain unchanged. Recheck after material changes or conflicts. Stop if authority, ownership, Host, provenance, WIP, fixture identity, protected refs, or command effects are unclear, or evidence is missing, stale, or conflicting. Never switch branches, clear state, repair fixtures, use another checkout or Writer, or bypass gates.
+Reuse evidence on reentry only if Host/owner/ref/PStack match. Reject stale proof. Adopting tasks may WAIT for pending CI/Reviewer if authority is valid and no dispatch is unresolved; load Recovery L2 on Resume. STOP on unsafe/unproven effects; STOP for absent/conflicting proof outside WAIT. Never switch refs, clear WIP, repair fixtures, change checkout or Writer, or bypass gates.
 
 ### Read task-triggered guidance only
 

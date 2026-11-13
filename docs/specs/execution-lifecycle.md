@@ -1,65 +1,186 @@
-# Execution Lifecycle Contract — V1.2 (Forward-only, task-gated candidate review)
+# Execution Lifecycle Contract — V1.5
 
-Status: `PR_FIRST_FINAL_HEAD` remains operative for ordinary tasks. The exact Issue #70 Work Order adopts this forward-only design and cutover acceptance baseline, but does not activate either candidate mode. Issue: #70. A new Source task may use `MANDATORY_PRE_PUBLISH` only after a separately authorized Native Pilot and explicit Founder activation. A task-specific Pilot likewise requires its own exact Founder-approved Work Order. This Spec grants no Source, Git, Host, Reviewer Issue-metadata, PR, checkout or protected-merge rights, and does not migrate in-flight work such as parked PR #89.
+Status: One canonical NORMAL `SOURCE` lifecycle under `MANDATORY_PRE_PUBLISH`. The recorded Founder activation boundary determines which Work Orders are new. The [ADR](../adr/execution-lifecycle-adr.md) records decision history; the owning Issue records exact authority. This Spec grants no Source, Git, Host, Reviewer metadata, PR, checkout or protected-merge rights. `NATIVE_BEHAVIOR=NOT_VERIFIED` until actual Native evidence exists.
 
 ## Ownership, precedence and progressive disclosure
 
-- The live Issue, exact Founder-approved Work Order and verified current decision own scope, effects, AC baseline and timing. Root `AGENTS.md` owns global safety. This Spec defines lifecycle states, phase boundaries, immutable identities, proof transitions and failure semantics only when selected by an authorized task.
-- WHAT belongs here. WHY belongs to the [ADR](../adr/execution-lifecycle-adr.md). Mandatory admission and selective WHEN-to-load belong to the retained `docs/engineering/executor-guide.md` L1. Triggered procedures belong to its six real files under `docs/engineering/executor/`; pinned Git Flow command and guard HOW remains in `.agents/skills/git-delivery/SKILL.md`. The canonical [Reviewer acceptance contract](../engineering/reviewer-acceptance.md) owns per-AC proof, refusal and any separately authorized Reviewer receipt. This Spec does not duplicate those procedures or oracles.
-- Read this Spec only for an authorized lifecycle mode or phase question. Load the relevant Executor L2 and existing Skill immediately before its effect; load Reviewer acceptance only at its authorized final-HEAD trigger. Do not recursively preload lifecycle, ADR, L2 or L3 documents.
-- The six checkpoints are logical transitions, not persistent state, a daemon, an agent router, a hook, a CI job, or a duplicate evidence registry.
+- The live Issue, exact Founder-approved Work Order and verified current decision own scope, effects, AC baseline and timing. Root `AGENTS.md` owns global safety.
+- This Spec owns lifecycle states, immutable identities, invariants and failure semantics. The ADR owns rationale. Executor L1 owns admission and progressive disclosure. Triggered Executor Review and Delivery L2 own procedures; the Git Delivery Skill owns Git Flow, Guard and proof transport HOW.
+- The canonical [Reviewer acceptance contract](../engineering/reviewer-acceptance.md) owns per-AC proof, refusal and separately authorized Reviewer receipts. Load it only at its independent final-head review trigger.
+- Read only task-triggered guidance. These states are logical transitions, not an engine, hook, router, daemon, CI job or duplicate evidence registry.
 
-## Mode, scope and action selection
+## Authority and compatibility boundary
 
-Root reads mode and `SOURCE`/`NON_SOURCE` scope from the exact current Founder-approved task Work Order. Neither mode nor scope may be inferred from local configuration, branch name, receipt text, an Issue header, or a same-account comment. The selected mode applies to `start`, first `publish`, and each later `push`:
+Newly approved NORMAL Source Work Orders must explicitly select `MANDATORY_PRE_PUBLISH`. Dispatcher prepares the selection and Root verifies exact task authority, `SOURCE` scope and the recorded activation boundary. Missing or conflicting selection means HOLD/STOP. Branch name, receipt text, local configuration, Issue header or same-account authorship cannot select a workflow. PR-first and Pilot are not options for new Source tasks; unavailable capability does not permit fallback.
 
-| Exact task mode | `start` | First `publish` | Later `push` |
-| --- | --- | --- | --- |
-| `PR_FIRST_FINAL_HEAD` | Existing protected-base start guard | Existing task-authorized PR-first path | Existing origin/upstream safety; no retroactive candidate requirement |
-| `PRE_PUBLISH_CANDIDATE_PILOT` | Existing start guard | Candidate PASS + Root provenance + matching guard | Fresh candidate PASS for the new H + separate guard |
-| `MANDATORY_PRE_PUBLISH` | Existing start guard | Mandatory candidate PASS + Root provenance + matching guard | Fresh candidate PASS for each new H + separate guard |
+Work Orders explicitly approved before activation retain only their already-authorized requirements. Historical PR-first work does not need a candidate verdict retroactively. Historical candidate approvals retain their required proof. Existing PRs, consumed grants, historical STOPs and acceptance evidence are neither migrated nor upgraded. This compatibility is not a second canonical lifecycle for new work.
 
-`release` and `hotfix` remain branch kinds, not exemptions for Source work. A Source-containing branch cannot be relabeled `NON_SOURCE` to bypass review. Unknown mode, scope, kind, or action fails closed before a Git effect. This cutover PR and parked PR #89 remain isolated in explicitly authorized legacy mode. There is no automatic fallback from a selected candidate mode.
+The existing Guard retains three protocol enum values for compatibility. Protocol support does not authorize selecting them for a new Source task; the Git Delivery Skill documents transport. No Guard implementation or proof-schema change is implied. A Source release/hotfix cannot be relabeled `NON_SOURCE` to bypass this policy. Non-Source operations require their own exact authority.
 
-## 1. ADMIT
+## Canonical states and transitions
 
-A task enters an admitted lifecycle only with current, exact authority, scope, effects, ownership, Host, checkout, WIP, protected-ref, provenance and required evidence. Root remains controller-only; one exclusive Writer owns Source changes. The Writer's first Source edit follows positive Stage B, guarded feature start, verified expected ref/base/HEAD and Root `SOURCE_MUTATION_ALLOWED`. A design, prior grant, or completed checklist alone does not admit a task. Missing or stale evidence remains HOLD/STOP as appropriate and produces no unauthorized effect.
+### 1. Admitted
 
-## 2. IMPLEMENT ↔ CANDIDATE REVIEW
+Admission requires current exact authority, scope, allowed effects, exclusive ownership, Host capability, canonical checkout, WIP preservation, protected refs, PStack provenance and required evidence. Root remains controller-only. One exclusive native Writer owns Source changes in one physical checkout. The first Source edit follows positive Stage B, guarded feature start, verified expected ref/base/HEAD and Root `SOURCE_MUTATION_ALLOWED`. A prior grant, design or completed checklist cannot admit a task.
 
-The selected Work Order determines whether optional candidate review is authorized. The Issue #70 cutover implementation uses explicitly authorized `PR_FIRST_FINAL_HEAD`; it does not activate candidate review. In a candidate mode, implementation yields committed Hn before candidate review. The rules below define lifecycle boundaries; `docs/engineering/executor/review.md` owns their procedure and evidence equivalence. Candidate PASS is scoped to Hn and never substitutes for independent final-PR-HEAD `REVIEW_PASS`.
+### 2. Implementing and testing
 
-- A genuinely distinct Native Reviewer inspects the complete committed Hn diff against Bn/Gn, relevant oracle/fixture/Host inputs, actual Host permissions, and before/after no-mutation evidence. Missing visibility, identity, or evidence is `NOT_VERIFIED`/HOLD. Findings yield `PRE_PR_REVIEW_FAIL`; only the same Writer may make a safe in-scope correction, create a new Hn, and obtain a fresh review. A FAIL or stale receipt denies publish before Git effect. No fixed retries or hidden approval.
+The Writer implements only approved behavior and runs only authorized checks with verified effects and fixtures. TDD is used when selected or required by the Work Order:
 
-## 3. PUBLISH / AUTO CI / CORRECT
+- RED writes and runs a failing test demonstrating the intended behavior.
+- GREEN implements the minimum behavior that passes that test.
+- REFACTOR improves structure without changing required behavior and reruns required tests.
 
-For PR-first delivery, the first authorized publish establishes the remote topic ref before the actual PR exists. PR creation is followed by readback of PR identity, base, immutable H, required check and review state. Later same-Writer corrections create a new H and require a normal subsequent push; old-H CI, review, receipt and current-base evidence no longer proves the new H. The distinction between first publish, PR creation and later push is deliberate; `docs/engineering/executor/delivery.md` owns the command sequence and readbacks.
+An expected RED result is evidence for the TDD cycle, not a delivery failure. A test that fails for an unrelated setup error does not establish RED. Regardless of development method, all required authorized local tests must pass before candidate review. Failed, skipped or unobserved required checks cannot be reported as PASS.
 
-Automatic App15368 `check` applies to the actual PR head. A pending, failed, or stale check is not PASS. If a permitted in-scope correction changes H, obtain fresh checks and any required independent review on the new immutable head. Do not expand Source scope or treat CI as review, current-base proof, or global acceptance.
+### 3. Committed candidate and independent check
 
-## 4. READINESS / FOUNDER MERGE
+After required tests pass, the Writer commits immutable Hn under the authorized Git workflow. A genuinely distinct native Reviewer inspects the complete Hn diff against Bn/Gn, relevant tests/oracles, fixture and Host inputs, actual permissions and before/after no-mutation evidence.
 
-Readiness is evaluated against current H, live base Bcur, merge base Gcur, complete effective diff, relevant oracle/fixture/Host inputs, exact-H CI, independent final-HEAD review, current-base integration, and every adopted premerge blocker. Exact-H green CI alone is insufficient when protected `dev` moves under non-strict required-check integration. Base drift withdraws readiness until review identity/equivalence or a fresh independent review, and positive `INTEGRATION_CURRENT_PASS`, are established.
+Candidate evidence binds Hn, its tree, Bn/Gn, changed paths/modes/blobs, material inputs and Reviewer identity. `PRE_PR_REVIEW_FAIL` returns to the same Writer for bounded in-scope correction, required retesting, a new immutable candidate and fresh independent review. No fixed retries or extra approval are inferred. Missing visibility, identity or evidence remains `NOT_VERIFIED` and blocks delivery.
 
-Only the Founder decides and performs protected merge. A Reviewer source/diff PASS, CI PASS, or static documentation proof alone is not merge readiness or Issue acceptance. Per-AC classifications and evidence remain owned by the canonical Reviewer acceptance contract and the exact controlling Issue.
+### 4. Verified candidate and guarded delivery
 
-## 5. POSTMERGE RELEASE
+Only `PRE_PR_REVIEW_PASS` on the exact candidate permits Root to verify provenance, distinct Writer/Reviewer identities and complete evidence. The existing matching Guard must then pass before first Publish or each later Push. A failing, missing, stale or unobservable required predicate means STOP before the Git effect, with no PR-first fallback. Every changed Hn requires retesting and fresh independent candidate review.
 
-After Founder merge, actual merge SHA M and App15368 `check=PASS` on exact M are separate required proof. A local checkout release is another operation: it requires a separate unused objective-specific one-shot, released Writer ownership, a newly exclusive Maintenance Child and fresh Host/ref/lock/WIP/ancestry checks. A safe no-op and a switch/fast-forward-only release are both governed by that grant. PASS or terminal STOP consumes it; no checkout release is implied by Source delivery. See `docs/engineering/executor/checkout-release.md` for procedure.
+First publish establishes the remote topic ref before PR creation. A later push updates that ref and the existing PR. Read back remote/upstream, PR identity, base and immutable head after each effect. Git Flow publish must not be repeated on an already-published branch.
 
-## 6. TRACE / ISSUE ACCEPTANCE
+### 5. Exact-head CI, final review and current-base integration
 
-Keep proof linked to its adopted AC, observable oracle, immutable H or M, actual fixture/Host where material, independent verdict, and remaining owner/trigger using existing Issue, PR, CI, Reviewer and Native evidence. Do not create a trace database, mandatory per-task spec, extra approval layer, or false backfill.
+Automatic App15368 `check=PASS` must match the exact immutable PR head. An independent native final-head Reviewer inspects the complete effective PR diff. Candidate PASS never substitutes for final-head `REVIEW_PASS`. Any reused candidate evidence requires independently verified identity/equivalence across B/G/H, full diff and material inputs.
 
-Distinguish Source/diff `REVIEW_PASS`, exact-H `CI_PASS`, `INTEGRATION_CURRENT_PASS`, Founder merge readiness, delivery, and Issue acceptance. Delivery does not imply that every adopted AC passed. Missing evidence is `NOT_VERIFIED`; only genuinely preauthorized and evidenced `NOT_APPLICABLE` is allowed. Deferred Native/Human proof remains incomplete, not PASS.
+Positive `INTEGRATION_CURRENT_PASS` must cover live protected base Bcur/Gcur. Exact-H green CI alone is insufficient under non-strict required-check freshness. Base drift withdraws readiness until review equivalence or fresh independent review, and positive current-base integration, are established. Changed H invalidates old-H CI, review, receipts and current-base proof.
 
-## Fail-closed transition semantics
+### 6. Ready for Founder merge
 
-- `CORRECT` means the next safe in-scope Writer action supported by evidence. `HOLD` waits for external CI/Founder action or missing positive evidence without prohibited effects. `STOP` marks an unsafe authority, ownership, Host, budget, or no-safe-path boundary. `NOT_VERIFIED` means a predicate is unproved and blocks wherever required. Report the minimum exact failure, current H/base or checkout, and next safe owner/action.
-- A missing local Reviewer capability cannot yield candidate PASS. H or B drift cannot inherit stale final-head or current-base proof. A matching SHA with a wrong oracle or absent negative evidence cannot yield AC PASS. A Reviewer without Issue-write permission cannot publish a receipt; Root cannot impersonate that Reviewer. No merge proceeds with an incomplete premerge gate. A spent one-shot cannot be reused.
-- These definitions do not claim observed Native behavior. An actual separately authorized pilot is required before operational acceptance is reported.
+Root reconciles current H, live base, full effective diff, exact-head CI, independent final-head review, current-base integration and every adopted premerge blocker. Only the Founder decides and performs protected merge. CI PASS or Source/diff review PASS alone is neither merge readiness nor Issue acceptance.
 
-## Adoption and migration boundary
+## Fail-closed invariants
 
-- A narrowly authorized task-gated Codex committed-candidate pre-PR pilot requires verified Founder V2 adoption; a separately authorized exact-path Phase-2 delivery separating Spec WHAT, ADR WHY, and Executor L1/six L2 HOW; Founder merge and App15368 `check=PASS` on exact M; a fresh Founder-approved task Work Order selecting `PRE_PUBLISH_CANDIDATE_PILOT or post-activation MANDATORY_PRE_PUBLISH`; and positive admission-time Host capability and distinct Reviewer availability. This Spec defines proof boundaries, not agent execution commands; Executor L2 and the Git Delivery Skill own procedural HOW. Candidate-scoped full-diff/no-mutation PASS never substitutes for independent immutable final-PR-HEAD `REVIEW_PASS`. Cursor retains its existing final-PR-HEAD path unless separately authorized and proved. Issue #76/PR #80 are not retroactively migrated. A real Native pilot alone establishes operational proof. No additional files, engine, or approval are implied absent independently evidenced incompatibility and separate exact Founder authorization.
-- If Host support or compatibility is unavailable, do not infer V2 activation from a merged Markdown file. There is no automatic fallback from a selected candidate mode. A task must select its mode in its exact Work Order; otherwise HOLD/STOP. Change or rollback of the operative policy requires its own Founder-controlled compatibility decision.
+- `CORRECT` permits only the next safe in-scope Writer action. `HOLD` waits for missing evidence or external action without prohibited effects. `STOP` marks an unsafe authority, ownership, Host, budget or no-safe-path boundary.
+- Required tests cannot be failing at candidate review or Git Delivery. Candidate review cannot be missing, failing or stale before Publish/Push. Wrong oracle or missing negative evidence cannot produce AC PASS.
+- Reviewer permission does not grant Source, test, generated-output, Git, database, data, PR or Issue mutation. Root cannot impersonate a Reviewer. Actual Host permissions and before/after no-mutation evidence remain required; workspace-write is not enforced read-only.
+- Preserve tracked, untracked, ignored, generated and editor-visible WIP, secrets, the original D1 database and its WAL/SHM. No unapproved remote Cloudflare, migration, deployment or production access.
+- No static document, deterministic test or CI result proves Native behavior. Keep unobserved Native evidence `NOT_VERIFIED`. A Native Pilot requires separate task authority if undertaken and is not an activation prerequisite.
+
+## Separate maintenance and acceptance boundaries
+
+`HARNESS_RECOVERY` retains its exact separate admission and safety semantics. It is not an alternative NORMAL Source workflow.
+
+Postmerge Maintenance is separate from Source delivery. After Founder merge, verify actual merge SHA M and App15368 `check=PASS` on M. Checkout release requires its own unused objective-specific one-shot, prior Writer release, new exclusive Maintenance ownership and fresh Host/ref/lock/WIP/ancestry checks. A safe no-op and FF-only release are both governed by that grant. Terminal PASS/STOP consumes it. See the triggered [Checkout release procedure](../engineering/executor/checkout-release.md).
+
+Keep each proof linked to its adopted AC, observable oracle, immutable H or M, fixture/Host identity, independent verdict and remaining owner/trigger. Distinguish delivery, merge readiness and Issue acceptance. Missing evidence is `NOT_VERIFIED`; only genuinely preauthorized and evidenced `NOT_APPLICABLE` is allowed. Do not create a trace database, extra approval layer or false backfill.
+
+## Event-driven execution V1
+
+Status: `EVENT_DRIVEN_EXECUTION_V1` is Founder-accepted and its implementation is included in PR #100, pending independent final-head review and Founder merge. `NATIVE_BEHAVIOR=NOT_VERIFIED` remains unchanged. This section does not activate a Host capability or override protected admission. It applies only when an exact Founder-approved Work Order adopts it. Existing tasks do not migrate automatically. The [ADR](../adr/execution-lifecycle-adr.md#event-driven-execution-v1-decision) records the decision and rollout boundary.
+
+### Work Order authority and operation authority
+
+Work Order authorization approves one objective within stated boundaries. Execution operations exercise that authority. Resume continues from a verified checkpoint. Operation-specific grants determine which effects may occur and which permissions are consumed. None of these is interchangeable. A GitHub event supplies evidence to inspect, never new authorization.
+
+An adopted Work Order identifies the following bounds in its existing authority record:
+
+| Bound | Required meaning |
+| --- | --- |
+| Identity and scope | Exact versioned Work Order and Founder decision, repository, Issue, objective, approved paths, canonical Source policy, PR and branch when established. |
+| Ownership and environment | Controller, exclusive Writer, distinct Reviewer, one physical checkout, actual Host permissions, allowed fixtures and data boundaries. Ownership must be positively verified at admission and consequential effects. |
+| Permitted operations | Named effects, responsible actors, targets and preconditions. A conditional postmerge grant is explicit and separate. No operation is inferred from the objective alone. |
+| Validity | Explicit expiry or objective/PR completion boundary, cancellation, supersession and other terminal conditions. Any required postmerge outcome must fit within its explicit grant validity. Merge and waiting never extend authority. |
+| Budgets | Finite operation attempts and bounded correction cycles, including any permitted retries, authorized test reruns and CI reruns. No unspecified retry or correction budget is inferred. |
+| Checkpoint and completion | Last verified lifecycle phase, expected next trigger and operation, exact evidence identities, dispatch/consumption facts and the required terminal outcomes. |
+
+Missing or conflicting required authority blocks execution. Known validity expiry or no remaining budget for a required next operation is `AUTHORITY_EXHAUSTED`. A successful last permitted attempt may still be verified read-only within valid authority. Conflicting or unprovable authority is `STOP_TERMINAL`. A verified Founder cancellation is `CANCELLED`. If an in-flight effect cannot be resolved, safety takes precedence and the outcome is `STOP_TERMINAL`, even if authority has also ended.
+
+Routine authorized transitions require verification, not another Founder approval. Changed scope, effects, validity, budgets, ownership rules or Host permission requirements require a new exact Founder decision. Fresh admission verifies an existing permission; it cannot manufacture one. This contract grants no Issue or PR metadata write permission.
+
+### Work Order state and legal transitions
+
+These states describe the execution status of the existing lifecycle. They do not add another Source workflow or replace its candidate, delivery, CI, review, integration or maintenance phases. `AUTHORIZED` records verified Work Order approval before execution admission. `RUNNING` means admitted work within that approval. It is not a blanket effect permit.
+
+`WAITING_EVENT` means a named, expected external dependency is pending, authority remains valid, and no unresolved consequential dispatch exists. `HOLD` maps to this state only under those conditions. A pending check or an expected Reviewer response can qualify. An unsafe or contradictory admission cannot be relabeled WAIT. Expected TDD RED stays within the authorized development cycle.
+
+Only the following transitions are legal:
+
+| From | To | Required condition |
+| --- | --- | --- |
+| `AUTHORIZED` | `RUNNING` | Exact authority and all applicable admission predicates pass. |
+| `RUNNING` | `RUNNING` | The next authorized operation or bounded correction passes its own effect boundary. |
+| `RUNNING` | `WAITING_EVENT` | The checkpoint names the pending dependency, trigger, next operation and current evidence; dispatch state is resolved. |
+| `WAITING_EVENT` | `WAITING_EVENT` | The dependency remains pending, or a duplicate/stale event adds no valid evidence. No effect or budget extension occurs. |
+| `WAITING_EVENT` | `RUNNING` | The exact trigger is verified against live authoritative state; checkpoint, authority, ownership and applicable safety predicates still pass. |
+| `RUNNING` | `COMPLETED` | Every authorized required outcome has verified terminal evidence, including separately granted postmerge release when required. Merge readiness alone is insufficient. |
+| Any nonterminal state | `STOP_TERMINAL` | Safety, identity, authority or consequential completion is invalid or cannot be proven; or an operative rule requires terminal STOP. |
+| Any nonterminal state | `CANCELLED` | The Founder cancels this authorization and no unresolved effect remains. |
+| Any nonterminal state | `AUTHORITY_EXHAUSTED` | Known validity expires or the next required operation/correction exceeds its budget, with no unresolved effect. |
+
+All unlisted transitions are forbidden. In particular, there is no direct `AUTHORIZED` to `WAITING_EVENT` or `COMPLETED`, no event-driven completion from WAIT, and no exit from any terminal state. `COMPLETED`, `STOP_TERMINAL`, `CANCELLED` and `AUTHORITY_EXHAUSTED` allow read-only verification of their receipts, never effect replay. A fresh Founder decision creates distinct authority and admission; it does not reopen the old execution or restore a consumed grant.
+
+### WAIT, RESUME and RETRY
+
+WAIT suspends execution for the named dependency. RESUME verifies that dependency and continues to the next still-authorized operation. RETRY repeats an attempted operation, including an unsuccessful attempt. RETRY requires an explicit permission, remaining attempt budget and a new fully verified effect boundary. Resume does not reset a budget, repeat publish, rerun CI, reapply a correction or replay a checkout transition.
+
+An authorized new correction for a failed candidate is a new bounded correction cycle with retesting, new Hn and fresh independent review. It is not permission to repeat a previous failed Git command. Expected RED followed by GREEN and REFACTOR retains the existing TDD semantics; required tests must pass before candidate review and delivery. Neither a generic correction instruction nor this extension supplies unbounded cycles.
+
+### Checkpoint identity and trigger contract
+
+A checkpoint uses the existing authorized task record or session evidence, not a new database or registry. Its minimum identity binds the Work Order version and approval, repository/Issue/PR, lifecycle phase, Host/checkout/owner, branch and H/tree/B/G or M as applicable. It also identifies the last completed operation, any committed dispatch, grant and attempt consumption, the expected dependency, next permitted operation and remaining bounds. Only relevant material inputs belong in the checkpoint; secrets and single-use Guard proof payloads never do.
+
+An event is a hint to inspect live state. Event delivery ID or timestamp alone cannot prove freshness, Reviewer identity, authority or operation completion. The checkpoint's operation identity determines whether work was already dispatched or completed. Manual notification and Host continuation use the same verification contract.
+
+| Observed trigger | Evidence required before continuation | Permitted next boundary |
+| --- | --- | --- |
+| CI reports SUCCESS | Live App15368 `check=PASS` on exact current PR H, correct PR/repository and required check identity. Old, cancelled, superseded or unrelated runs do not qualify. | Reconcile final review and current-base integration. CI cannot permit publish, merge or a CI rerun. |
+| Independent Reviewer evidence arrives | Genuine distinct native identity, complete candidate or final-head diff as applicable, exact immutable inputs, verdict, actual Host permissions and before/after no-mutation evidence. | Candidate PASS permits Root provenance verification and the matching Guard. Final PASS permits readiness reconciliation. FAIL permits only an explicitly budgeted in-scope correction; missing evidence remains pending only when safely obtainable under existing authority. |
+| Bounded Writer correction completes | Same exclusive Writer, authorized paths/effects, cycle budget, passed required local tests and new immutable Hn where candidate review is required. | Fresh candidate review before guarded delivery. Old-H review and CI cannot qualify. |
+| PR appears merge-ready | Exact live H/base/full diff, current App15368 check, independent final-head review, positive current-base integration and all adopted blockers reconciled. | Ready for Founder decision. The Agent cannot perform or infer protected merge. |
+| Founder merges the exact PR | Live merged PR and destination, authenticated Founder merge evidence under the operative authority model, actual M and covered H/diff. A synthetic test merge SHA is not M. | Observe merge; wait for exact-M check if pending. No checkout mutation follows from the event alone. |
+| Exact merge evidence is complete | Verified Founder merge and App15368 `check=PASS` on actual M, plus the original explicit unused objective-specific postmerge grant. | Fresh Postmerge Maintenance admission, including prior Writer release and new positive exclusive Maintenance ownership. Admission and dispatch remain separate. |
+
+Changed H withdraws all dependent old-H CI, review, receipts and integration evidence. Same H does not rescue a review with wrong base, diff, material inputs, permissions or oracle. Protected-base drift withdraws readiness until independent review equivalence or fresh review and positive current-base integration are verified. Revalidation permits only authorized checks and effects within remaining budgets. Expected missing replacement evidence may WAIT; unsafe drift, current-window interference or a required terminal STOP cannot. No event authorizes merge, base repair, push or rerun to restore readiness.
+
+### Dispatch, idempotency and grant consumption
+
+Each consequential operation has a stable task-local identity binding its grant/version, action, actor, target, expected pre-state and attempt ordinal. A duplicate event cannot create a new identity for the same effect. The existing authorized record distinguishes not dispatched, committed dispatch, verified completion and terminal uncertainty. These are facts about an operation, not another workflow service.
+
+Before dispatch, all relevant authority, Host, ownership, WIP, locks, refs, fixtures, data and operation predicates must pass. Existing Guard, provenance and single-use proof requirements still apply. The dispatch boundary commits that operation's attempt and any dispatch-bound one-shot before or when the command is released, even if the process never starts. Missing reliable dispatch evidence prevents further effects. This is a procedural rule; it makes no atomic or exactly-once delivery guarantee.
+
+Duplicate or delayed events cause live verification without a repeated mutation. A verified completed operation is read back, not reissued. A different event ID for the same H or operation does not reset consumption. Later push is a distinct authorized operation; publish is never repeated on an already-published branch.
+
+A crash before dispatch permits continuation only if evidence positively proves no command was released and no pending actor/effect remains. A committed dispatch record still spends the attempt, even when no process started; repeating that operation requires explicit remaining retry authority. Read-only reconciliation may establish exact completion and continue to the next authorized boundary. Proven failure permits RETRY only under explicit remaining retry authority. Unknown dispatch or unknown Git completion produces `STOP_TERMINAL` with no redispatch, automatic repair or inferred success. Matching refs alone do not prove the authorized actor/effect.
+
+The existing postmerge one-shot remains separate. Terminal PASS, including a verified no-op, or terminal STOP consumes it. It cannot be reused on resume, under another session, after cancel/expiry or after an apparent recovery. A pre-dispatch WAIT does not spend an unused grant only when the exact grant permits nonterminal waiting and positive no-dispatch evidence exists. The existing narrowly authorized pre-commit-hold exception retains its own bounds; this extension does not broaden it. No new blanket hold exception applies to historical grants.
+
+After merge, the Source Writer's lease never transfers to Maintenance. Fresh Host/ref/lock/WIP/ancestry checks and a separately admitted exclusive Maintenance owner remain mandatory under the original unused grant. An authorized release or no-op must be verified before completion. An absent release grant confers no checkout rights; a required but unavailable release remains an unresolved outcome, never a false PASS.
+
+### Native Host capability boundary
+
+| Continuation form | Contract and limitation |
+| --- | --- |
+| Manual resume | Founder manually returns control to the session. Existing unchanged authorization can be reused after verification; the message grants no implicit retry, new operation or permission. |
+| Supported same-session continuation | An actually available Host continuation can continue the admitted task after the same checks. Session existence alone proves no background persistence or wake-up capability. |
+| Fresh-session continuation | Reconstruct exact authority, checkpoint and consumption from attributable evidence, then perform fresh applicable admission and positive ownership checks. Missing prior Writer release or unresolved dispatch blocks effects. No lease transfers by transcript. |
+| Automatic GitHub-event wake-up | `AUTO_WAKE=NOT_VERIFIED` without actual task-bound Host evidence. This design adds no webhook, daemon, polling service, adapter, persistent state database, auto-spawn or Host configuration. Unattended execution is deferred even if a future Host exposes wake-up. |
+
+Host capability and task-authorized effects are separate evidence. No routine authorized transition adds an approval step, but no contract can enlarge actual permissions or bypass Root controller-only and distinct Reviewer requirements. Under a sequential, no-subagent Work Order that lacks direct Writer admission, the output is a proposed patch for Founder application. A specification-authoring session is not Native Writer or Reviewer admission.
+
+### Proposed safety and regression acceptance criteria
+
+These are prospective Event-Driven criteria. They neither replace adopted Issue AC nor claim implementation, fixture execution or Native acceptance. Structural oracles inspect the complete authority and effect boundaries. Behavioral oracles observe dispatch count, exact identities, consumed attempts and preserved state in separately authorized isolated fixtures or real tasks. No negative test targets the live checkout.
+
+| ID | Scenario and observable oracle |
+| --- | --- |
+| ED-01 | Valid unchanged Work Order waits for CI, then resumes to the next authorized phase with zero additional approval requests. Wrong-version, generic same-account approval, expired or superseded authority causes zero effect dispatch; known expiry ends `AUTHORITY_EXHAUSTED`. |
+| ED-02 | Pending CI and expected Reviewer evidence enter WAIT with the named checkpoint. An unsafe lock, ownership conflict, repository mismatch or current-window interference terminates before effects. A later green event cannot resume terminal STOP. |
+| ED-03 | Manual resume, duplicate success and failed-command notification never repeat the previous operation. An explicitly authorized retry spends the next finite attempt; no retry permission or exhausted budget produces zero redispatch. Expected TDD RED remains development evidence; failing required tests block candidate review and delivery. |
+| ED-04 | Duplicate, delayed, reordered and differently identified events for the same operation produce at most its one authorized dispatch. A completed publish is never republished. Unrelated PR/repository events cause zero dispatch and no phase advancement. |
+| ED-05 | H1 CI/review cannot qualify H2. Same-H wrong check identity, stale verdict or changed material inputs cannot qualify. Base drift withdraws readiness until valid review equivalence or fresh review and positive current-base integration exist. No automatic rerun or repair occurs. |
+| ED-06 | Dispatch consumes its attempt even when command start is absent. Verified no-op/PASS and terminal STOP consume postmerge one-shots. Resume and fresh-session admission cannot restore them; a permitted pre-dispatch WAIT must prove zero released commands. |
+| ED-07 | A proven pre-dispatch crash can continue after fresh verification. Proven completed dispatch advances without replay. Unknown dispatch, unresolved actor or unknown Git completion terminates with zero redispatch. Verified failure alone never grants retry. |
+| ED-08 | Candidate review PASS cannot bypass matching Guard; final review cannot be replaced by candidate PASS. Wrong Reviewer identity or missing no-mutation evidence blocks delivery/readiness. A bounded correction produces new tested Hn and fresh candidate evidence, without an extra approval inside its original bounds. |
+| ED-09 | Merge-ready events cause zero Agent merge effects. Unmerged PR, synthetic merge SHA or wrong-M check causes zero checkout effects. Verified Founder merge plus exact-M PASS and unused grant enables only fresh Maintenance admission. |
+| ED-10 | Prior Writer still owning checkout, no positive new Maintenance owner, consumed grant, unsafe WIP/ancestry or missing exact-M evidence blocks release. Valid fresh admission can release once under the unused grant; required readback determines completion. Original D1/WAL/SHM, secrets and unrelated WIP remain unchanged. |
+| ED-11 | Host evidence labels manual, supported same-session and freshly admitted continuation separately. With no task-bound auto-wake proof, `AUTO_WAKE=NOT_VERIFIED`; no automatic session, service, permission change or infrastructure appears. No-subagent authoring returns a patch when direct writing is unavailable. |
+| ED-12 | Full affected-diff inspection preserves the canonical `MANDATORY_PRE_PUBLISH` sequence for new Source work, pre-activation task requirements, TDD, consumed grants, historical terminal receipts, HARNESS_RECOVERY and Issue #97 isolation. No old task migrates and no new Source task selects PR-first fallback. |
+
+Actual Native behavioral PASS requires task-bound observations of the relevant continuation, identities, dispatch and no-mutation evidence. Static documents, fixture tests and CI cannot establish it. Unobserved outcomes remain `NOT_VERIFIED`; unmeasured efficiency remains `NOT_MEASURED`.
