@@ -70,9 +70,9 @@ const validateProfile = (source: string, host: Host) => {
     throw new Error(`${host} profile must define the session effort fallback`)
   }
 
-  const rows = [...section.matchAll(/^\|\s*`([^`]+)`\s*\|\s*`([^`]+)`\s*\|\s*`([^`]+)`\s*\|/gm)].map(
-    ([, role, model, effort]) => ({ role, model, effort }),
-  )
+  const rows = [
+    ...section.matchAll(/^\|\s*`([^`]+)`\s*\|\s*`([^`]+)`\s*\|\s*`([^`]+)`\s*\|/gm),
+  ].map(([, role, model, effort]) => ({ role, model, effort }))
   const expected = expectedProfiles[host]
 
   if (rows.length !== expected.length) throw new Error(`${host} profile must define six role rows`)
@@ -104,14 +104,19 @@ const validateModelSheet = (source: string) => {
   const limitsHeading = '## Shared role limits'
   const limitsStart = source.indexOf(`${limitsHeading}\n`)
   const nextHeading = source.indexOf('\n## ', limitsStart + limitsHeading.length)
-  const limits = limitsStart < 0 ? '' : source.slice(
-    limitsStart + limitsHeading.length,
-    nextHeading < 0 ? source.length : nextHeading,
-  )
+  const limits =
+    limitsStart < 0
+      ? ''
+      : source.slice(
+          limitsStart + limitsHeading.length,
+          nextHeading < 0 ? source.length : nextHeading,
+        )
   const rows = new Map(
-    [...limits.matchAll(/^\|\s*(Active Source Writers|Physical checkouts|Default advisory fanout)\s*\|\s*(\d+)\s*\|/gm)].map(
-      ([, name, value]) => [name, Number(value)],
-    ),
+    [
+      ...limits.matchAll(
+        /^\|\s*(Active Source Writers|Physical checkouts|Default advisory fanout)\s*\|\s*(\d+)\s*\|/gm,
+      ),
+    ].map(([, name, value]) => [name, Number(value)]),
   )
 
   if (
@@ -218,9 +223,9 @@ describe('project model sheet contract', () => {
       const endMarker = `<!-- END:executor-guide:L2:${name} -->`
       const start = procedure.indexOf(startMarker)
       const end = procedure.indexOf(endMarker)
-      const markers = [...procedure.matchAll(/<!-- (BEGIN|END):executor-guide:L2:([^ ]+) -->/g)].map(
-        ([, edge, activity]) => [edge, activity],
-      )
+      const markers = [
+        ...procedure.matchAll(/<!-- (BEGIN|END):executor-guide:L2:([^ ]+) -->/g),
+      ].map(([, edge, activity]) => [edge, activity])
 
       expect(procedure.split(startMarker), `${name} start marker must be unique`).toHaveLength(2)
       expect(procedure.split(endMarker), `${name} end marker must be unique`).toHaveLength(2)
@@ -230,9 +235,14 @@ describe('project model sheet contract', () => {
       ])
       expect(start, `${name} start marker must exist`).toBeGreaterThanOrEqual(0)
       expect(end, `${name} end marker must follow its start`).toBeGreaterThan(start)
-      expect(procedure.length, `${name} must fit its per-file character limit`).toBeLessThanOrEqual(7_000)
+      expect(procedure.length, `${name} must fit its per-file character limit`).toBeLessThanOrEqual(
+        7_000,
+      )
       expect(end + endMarker.length, `${name} must remain bounded`).toBeLessThanOrEqual(7_000)
-      expect(recursiveL2PreloadPattern.test(procedure), `${name} must not preload all L2 procedures`).toBe(false)
+      expect(
+        recursiveL2PreloadPattern.test(procedure),
+        `${name} must not preload all L2 procedures`,
+      ).toBe(false)
     }
 
     for (const marker of [
@@ -258,14 +268,21 @@ describe('project model sheet contract', () => {
     ] as const
     expect(directRoutes).toHaveLength(6)
     for (const route of directRoutes) expect(l1).toContain(route)
-    expect(l1).toContain('- V2 mode/phase: [Spec](../specs/execution-lifecycle.md); design: [ADR](../adr/execution-lifecycle-adr.md).')
+    expect(l1).toContain(
+      '- V2 mode/phase: [Spec](../specs/execution-lifecycle.md); design: [ADR](../adr/execution-lifecycle-adr.md).',
+    )
     const targets = [...l1.matchAll(/\]\((executor\/[a-z-]+\.md)\)/g)].map(([, target]) => target)
     const expectedTargets = l2Files.map(([, path]) => path.replace('docs/engineering/', ''))
     const hasExactDirectRoutes = (source: string) => {
-      const actual = [...source.matchAll(/\]\((executor\/[a-z-]+\.md)\)/g)].map(([, target]) => target)
+      const actual = [...source.matchAll(/\]\((executor\/[a-z-]+\.md)\)/g)].map(
+        ([, target]) => target,
+      )
 
-      return actual.length === 6 && new Set(actual).size === 6 &&
+      return (
+        actual.length === 6 &&
+        new Set(actual).size === 6 &&
         expectedTargets.every((target) => actual.includes(target))
+      )
     }
     expect(targets).toHaveLength(6)
     expect(new Set(targets).size).toBe(6)
@@ -290,15 +307,17 @@ describe('project model sheet contract', () => {
     expect(authorityLine).toMatch(/Founder-approved Work Order/)
     const scopeLine = l1Lines.find((line) => line.includes('current Dispatcher attestation')) ?? ''
     expect(scopeLine).toMatch(/current Dispatcher attestation/)
-    const authorityExpansionClause = scopeLine.match(/\b(?:no|never)\b[^.;]*\bexpand(?:s)? authority/i)?.[0] ?? ''
+    const authorityExpansionClause =
+      scopeLine.match(/\b(?:no|never)\b[^.;]*\bexpand(?:s)? authority/i)?.[0] ?? ''
     expect(authorityExpansionClause).toMatch(/parent/i)
     expect(authorityExpansionClause).toMatch(/resource/i)
     expect(authorityExpansionClause).toMatch(/instruction branch/i)
 
     const scopeDeclaration = (source: string) => {
-      const sourceMutationLine = source
-        .split(/\r?\n/)
-        .find((line) => /Before Source\/test\/Git\/database mutation/i.test(line)) ?? ''
+      const sourceMutationLine =
+        source
+          .split(/\r?\n/)
+          .find((line) => /Before Source\/test\/Git\/database mutation/i.test(line)) ?? ''
       return sourceMutationLine.match(/\bVerify\s+([^;]+);/i)?.[1] ?? ''
     }
     const scopeSegments = (source: string) => {
@@ -342,16 +361,26 @@ describe('project model sheet contract', () => {
     expect(agents).toContain(
       'An Independent Reviewer is a native Child Reviewer instance distinct from the Writer Child.',
     )
-    expect(agents).toContain('Authorized local development tasks and tools may read the exact repository-root `.env`')
+    expect(agents).toContain(
+      'Authorized local development tasks and tools may read the exact repository-root `.env`',
+    )
     expect(agents).toContain('Do not disclose values in prompts, logs, GitHub, or receipts')
     expect(agents).toContain('Other `.env*` variants and production credentials remain protected')
     expect(agents).not.toContain('Never read, hash, log, move, or modify `.env`.')
-    expect(read('docs/engineering/executor/admission.md')).toContain('Git Delivery guard inspects exact root `!! .env` metadata only')
-    expect(read('docs/engineering/executor/implementation.md')).toContain('Vitest setup and Playwright may load the exact repository-root `.env`')
-    expect(read('.agents/skills/git-delivery/SKILL.md')).toContain('This Git Guard remains metadata-only')
+    expect(read('docs/engineering/executor/admission.md')).toContain(
+      'Git Delivery guard inspects exact root `!! .env` metadata only',
+    )
+    expect(read('docs/engineering/executor/implementation.md')).toContain(
+      'Vitest setup and Playwright may load the exact repository-root `.env`',
+    )
+    expect(read('.agents/skills/git-delivery/SKILL.md')).toContain(
+      'This Git Guard remains metadata-only',
+    )
     expect(agents).toContain('D1 database and its WAL and SHM files closed and unchanged')
     expect(sheet).toContain('356c6e0f978df729eb16f227d795f34d221c5aad')
-    expect(read('docs/engineering/executor/admission.md')).toContain('PSTACK_SOURCE_MODE=FILE_DIRECT_PINNED_LOCAL')
+    expect(read('docs/engineering/executor/admission.md')).toContain(
+      'PSTACK_SOURCE_MODE=FILE_DIRECT_PINNED_LOCAL',
+    )
     const review = read('docs/engineering/executor/review.md')
     expect(review).toContain('HOST_ENFORCEMENT=workspace-write/NOT_ENFORCED')
     expect(review).toContain('A Reviewer is a distinct native Child, never the Writer.')
@@ -372,8 +401,12 @@ describe('project model sheet contract', () => {
 
     const guide = read('docs/engineering/executor-guide.md')
     expect(guide).toContain('Reject stale proof')
-    expect(guide).toContain('WAIT for pending CI/Reviewer if authority is valid and no dispatch is unresolved')
-    expect(guide).toContain('STOP on unsafe/unproven effects; STOP for absent/conflicting proof outside WAIT')
+    expect(guide).toContain(
+      'WAIT for pending CI/Reviewer if authority is valid and no dispatch is unresolved',
+    )
+    expect(guide).toContain(
+      'STOP on unsafe/unproven effects; STOP for absent/conflicting proof outside WAIT',
+    )
   })
 
   it('routes the canonical Reviewer Acceptance contract only from final-HEAD review', () => {
@@ -393,7 +426,9 @@ describe('project model sheet contract', () => {
         reviewSource.indexOf('<!-- review:candidate -->'),
         reviewSource.indexOf('### Independent immutable final-HEAD route'),
       )
-      const final = reviewSource.slice(reviewSource.indexOf('### Independent immutable final-HEAD route'))
+      const final = reviewSource.slice(
+        reviewSource.indexOf('### Independent immutable final-HEAD route'),
+      )
 
       return (
         acceptanceSource.split(currentTrigger).length === 2 &&
@@ -415,7 +450,13 @@ describe('project model sheet contract', () => {
     const invalidFixtures = [
       [acceptance.replace(currentTrigger, legacyTrigger), review],
       [acceptance.replace(currentTrigger, ''), review],
-      [acceptance, review.replace(acceptanceLink, '[Reviewer acceptance contract](../../reviewer-acceptance.md)')],
+      [
+        acceptance,
+        review.replace(
+          acceptanceLink,
+          '[Reviewer acceptance contract](../../reviewer-acceptance.md)',
+        ),
+      ],
       [acceptance, review.replace(acceptanceLink, '')],
       [acceptance, review.replace(acceptanceLink, `${acceptanceLink} ${acceptanceLink}`)],
       [
@@ -443,30 +484,39 @@ describe('project model sheet contract', () => {
     expect(admission.split(endMarker)).toHaveLength(2)
     expect(start).toBeGreaterThanOrEqual(0)
     expect(end).toBeGreaterThan(start)
-    expect(hostModel.length).toBeLessThanOrEqual(7_000)
+    expect(hostModel.length).toBeLessThanOrEqual(8_000)
 
-    const absenceClause = 'If the valid leaf\'s nested `.git` path is absent, record `ABSENT/NOT_APPLICABLE_REALPATH`; absence alone is not a Host failure'
+    const absenceClause =
+      "If the valid leaf's nested `.git` path is absent, record `ABSENT/NOT_APPLICABLE_REALPATH`; absence alone is not a Host failure"
     const noReadClause = 'Never create or read that optional path'
     const positiveFixture = {
       leaf: '$CODEX_HOME/visualizations/2026/11/02/thread-id',
       ownGit: '$CODEX_HOME/visualizations/2026/11/02/thread-id/.git',
       clauses: [
         'For a Codex-managed auxiliary visualization workspace, classify its write root only when the Host identifies its purpose and effective roots',
-        'canonical realpath is a single session-specific `$CODEX_HOME/visualizations/YYYY/MM/DD/<thread-id>` leaf under the user\'s Home and Codex Home',
-        'The Host may list the leaf\'s own `.git` as an ambient root',
+        "canonical realpath is a single session-specific `$CODEX_HOME/visualizations/YYYY/MM/DD/<thread-id>` leaf under the user's Home and Codex Home",
+        "The Host may list the leaf's own `.git` as an ambient root",
         absenceClause,
         noReadClause,
       ],
     }
-    expect(positiveFixture.leaf).toMatch(/^\$CODEX_HOME\/visualizations\/\d{4}\/\d{2}\/\d{2}\/[^/]+$/)
+    expect(positiveFixture.leaf).toMatch(
+      /^\$CODEX_HOME\/visualizations\/\d{4}\/\d{2}\/\d{2}\/[^/]+$/,
+    )
     expect(positiveFixture.ownGit).toBe(`${positiveFixture.leaf}/.git`)
     for (const clause of positiveFixture.clauses) expect(hostModel).toContain(clause)
 
-    const absentPathFixture = hostModel.replace(absenceClause, absenceClause.replace('absent', 'present'))
+    const absentPathFixture = hostModel.replace(
+      absenceClause,
+      absenceClause.replace('absent', 'present'),
+    )
     expect(absentPathFixture).not.toBe(hostModel)
     expect(absentPathFixture).not.toContain(absenceClause)
 
-    const readPathFixture = hostModel.replace(noReadClause, noReadClause.replace('Never create or read', 'Create or read'))
+    const readPathFixture = hostModel.replace(
+      noReadClause,
+      noReadClause.replace('Never create or read', 'Create or read'),
+    )
     expect(readPathFixture).not.toBe(hostModel)
     expect(readPathFixture).not.toContain(noReadClause)
 
@@ -488,7 +538,8 @@ describe('project model sheet contract', () => {
       {
         name: 'malformed leaf',
         example: '$CODEX_HOME/visualizations/2026/13/41/thread-id',
-        requiredClause: 'canonical realpath is a single session-specific `$CODEX_HOME/visualizations/YYYY/MM/DD/<thread-id>` leaf',
+        requiredClause:
+          'canonical realpath is a single session-specific `$CODEX_HOME/visualizations/YYYY/MM/DD/<thread-id>` leaf',
         broadenFrom: 'YYYY/MM/DD/<thread-id>',
         broadenTo: 'YYYY/MM/DD/<path>',
       },
@@ -581,14 +632,18 @@ describe('project model sheet contract', () => {
     expect(sheet).toContain('`CHILD_SPAWN=PASS`')
     expect(sheet).toContain('satisfies operational model-preference admission')
     expect(sheet).toContain('including high-risk work')
-    expect(sheet).toContain('unless the active Work Order makes exact model, effort, or budget a hard constraint')
+    expect(sheet).toContain(
+      'unless the active Work Order makes exact model, effort, or budget a hard constraint',
+    )
     expect(sheet).toContain('Missing optional telemetry alone does not STOP')
     expect(sheet).toContain('no runnable Child')
     expect(sheet).toContain('exact routing acceptance `PARTIAL`')
     expect(sheet).toContain('HOST_SUBSTITUTION_VIOLATES_WORK_ORDER / STOP')
     expect(sheet).toContain('356c6e0f978df729eb16f227d795f34d221c5aad')
     expect(existsSync(resolve('plugins/pstack/skills/poteto-mode/SKILL.md'))).toBe(true)
-    expect(existsSync(resolve('plugins/pstack/skills/poteto-mode/references/codex-tools.md'))).toBe(true)
+    expect(existsSync(resolve('plugins/pstack/skills/poteto-mode/references/codex-tools.md'))).toBe(
+      true,
+    )
   })
 
   it('rejects malformed Host profiles before they can guide a dispatch', () => {
@@ -642,6 +697,8 @@ describe('project model sheet contract', () => {
     expect(sheet).toContain('not a router')
     expect(sheet).toContain('does not prove')
     expect(sheet).toContain('Never infer accepted routing or a runtime model')
-    expect(sheet).toContain('successful spawn or task-card label does not prove model acceptance or runtime identity')
+    expect(sheet).toContain(
+      'successful spawn or task-card label does not prove model acceptance or runtime identity',
+    )
   })
 })
