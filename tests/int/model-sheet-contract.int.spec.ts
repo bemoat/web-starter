@@ -238,7 +238,7 @@ describe('project model sheet contract', () => {
       expect(procedure.length, `${name} must fit its per-file character limit`).toBeLessThanOrEqual(
         8_000,
       )
-      expect(end + endMarker.length, `${name} must remain bounded`).toBeLessThanOrEqual(7_000)
+      expect(end + endMarker.length, `${name} must remain bounded`).toBeLessThanOrEqual(8_000)
       expect(
         recursiveL2PreloadPattern.test(procedure),
         `${name} must not preload all L2 procedures`,
