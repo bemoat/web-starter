@@ -15,7 +15,7 @@ Default execution mode is NORMAL.
 
 HARNESS_RECOVERY applies only to a fresh, exact Founder-approved Work Order recorded in the owning Issue. It must explicitly select HARNESS_RECOVERY and identify the repair target, allowed paths/effects, fixture boundaries, one exclusive Maintenance Writer, a distinct independent Reviewer, bounded attempts, and delivery ownership. An existing NORMAL Work Order does not migrate into Recovery. Agents cannot self-activate Recovery or reuse consumed authority.
 
-For that Recovery Work Order only, this entry supersedes the NORMAL Root/Child orchestration, PStack Stage A/B, frozen 16-row AC ledger, and NORMAL guarded feature-start/SOURCE_MUTATION_ALLOWED sequence. NORMAL L1 must not be reapplied as Recovery admission. This exception does not waive the Safety kernel, Host/ownership/WIP/lock checks, data isolation, independent review, or protected-branch requirements.
+For that Recovery Work Order only, this entry supersedes the NORMAL Root/Child orchestration, PStack Stage A/B, NORMAL task-specific AC admission procedure, and NORMAL guarded feature-start/SOURCE_MUTATION_ALLOWED sequence. NORMAL L1 must not be reapplied as Recovery admission. This exception does not waive the Safety kernel, Host/ownership/WIP/lock checks, data isolation, independent review, or protected-branch requirements.
 
 Recovery flow: evidence-based triage -> scoped fix -> focused regression -> independent patch review -> Founder-controlled PR delivery -> exact-head CI -> independent final-head review and current-base integration -> Founder merge.
 
