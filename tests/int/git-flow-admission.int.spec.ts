@@ -12,6 +12,7 @@ import {
   readlinkSync,
   realpathSync,
   renameSync,
+  rmdirSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -25,6 +26,7 @@ import {
   assertGitFlowAdmission,
   assertPolicyBlobProvenance,
   parsePublishProof,
+  readVerifiedPolicyBlob,
   readGitFlowAdmissionState,
   runGitFlowAdmissionInput,
 } from '../../.agents/skills/git-delivery/scripts/admission'
@@ -33,6 +35,27 @@ const skillPath = resolve('.agents/skills/git-delivery/SKILL.md')
 const admissionGuardPath = resolve('.agents/skills/git-delivery/scripts/admission.ts')
 const workflowPath = resolve('.github/workflows/ci.yml')
 const deliveryPath = resolve('docs/engineering/executor/delivery.md')
+const vitestConfigPath = resolve('vitest.config.mts')
+const vitestSetupPath = resolve('vitest.setup.ts')
+const dotenvOverrideKeys = [
+  'DOTENV_CONFIG_PATH',
+  'DOTENV_CONFIG_ENCODING',
+  'DOTENV_CONFIG_DEBUG',
+  'DOTENV_CONFIG_OVERRIDE',
+  'DOTENV_CONFIG_PROCESS_ENV',
+  'DOTENV_CONFIG_PROCESSENV',
+  'DOTENV_CONFIG_QUIET',
+  'DOTENV_CONFIG_DOTENV_KEY',
+  'dotenv_config_path',
+  'dotenv_config_encoding',
+  'dotenv_config_debug',
+  'dotenv_config_override',
+  'dotenv_config_process_env',
+  'dotenv_config_processenv',
+  'dotenv_config_quiet',
+  'dotenv_config_DOTENV_KEY',
+  'DOTENV_KEY',
+]
 
 const nativeGitFlowPath = process.env.GIT_FLOW_BIN?.trim()
 const nativeGitFlowVersion = nativeGitFlowPath
@@ -386,25 +409,55 @@ const appearsInOrder = (source: string, requirements: string[]) => {
 }
 
 describe('Git Flow delivery admission', () => {
-  it('fails closed when policy blob provenance differs from the approved identity', () => {
-    const protectedBytes = Buffer.from('protected policy fixture bytes\n')
-    const expectedBlob = createHash('sha1')
-      .update(`blob ${protectedBytes.length}\0`)
-      .update(protectedBytes)
-      .digest('hex')
-    const wrongProtectedBlob = `${expectedBlob.slice(0, -1)}${expectedBlob.endsWith('0') ? '1' : '0'}`
-    const alteredBytes = Buffer.from('altered policy fixture bytes\n')
+  it('fails closed for missing or altered Registry and Adapter fixture sources', () => {
+    const fixtureRoot = createFixtureRoot()
+    const policySources = [
+      { name: 'registry', filename: 'harness-policy.json' },
+      { name: 'adapter', filename: 'harness-policy.ts' },
+    ]
 
-    expect(() => assertPolicyBlobProvenance(expectedBlob, protectedBytes, expectedBlob)).not.toThrow()
-    expect(() => assertPolicyBlobProvenance(wrongProtectedBlob, protectedBytes, expectedBlob)).toThrow(
-      'STOP: POLICY_PROVENANCE_MISMATCH',
-    )
-    expect(() => assertPolicyBlobProvenance(expectedBlob, alteredBytes, expectedBlob)).toThrow(
-      'STOP: POLICY_PROVENANCE_MISMATCH',
-    )
-    expect(readFileSync(admissionGuardPath, 'utf8')).toContain(
-      'assertPolicyBlobProvenance(protectedBlob, bytes, expectedBlob)',
-    )
+    try {
+      for (const { name, filename } of policySources) {
+        const path = join(fixtureRoot, filename)
+        const trustedBytes = Buffer.from(`trusted ${name} fixture bytes\n`)
+        const expectedBlob = createHash('sha1')
+          .update(`blob ${trustedBytes.length}\0`)
+          .update(trustedBytes)
+          .digest('hex')
+        const alteredBytes = Buffer.from(`altered ${name} fixture bytes\n`)
+
+        writeFileSync(path, trustedBytes)
+        expect(readVerifiedPolicyBlob(path, expectedBlob)).toEqual(trustedBytes)
+
+        writeFileSync(path, alteredBytes)
+        expect(() => readVerifiedPolicyBlob(path, expectedBlob)).toThrow('STOP: POLICY_PROVENANCE_MISMATCH')
+        expect(() => readVerifiedPolicyBlob(join(fixtureRoot, `missing-${filename}`), expectedBlob)).toThrow(
+          'STOP: POLICY_PROVENANCE_MISMATCH',
+        )
+      }
+
+      const admissionSource = readFileSync(admissionGuardPath, 'utf8')
+      expect(admissionSource).toContain('readVerifiedPolicyBlob(policyJsonPath, expectedPolicyBlob)')
+      expect(admissionSource).toContain('readVerifiedPolicyBlob(policyAdapterPath, expectedAdapterBlob)')
+      expect(() => assertPolicyBlobProvenance(undefined, '0'.repeat(40))).toThrow(
+        'STOP: POLICY_PROVENANCE_MISMATCH',
+      )
+    } finally {
+      removeOwnedFixtureRoot(fixtureRoot)
+    }
+  })
+
+  it('runs without dotenv file or vault overrides and disables Vite env discovery', () => {
+    const presentOverrides = dotenvOverrideKeys.filter((key) => process.env[key] !== undefined)
+    if (presentOverrides.length > 0) {
+      throw new Error(`dotenv override variables were not cleared: ${presentOverrides.join(', ')}`)
+    }
+
+    const config = readFileSync(vitestConfigPath, 'utf8')
+    const setup = readFileSync(vitestSetupPath, 'utf8')
+    expect(config).toMatch(/\benvDir\s*:\s*false\b/)
+    expect(setup).toContain("import 'dotenv/config'")
+    expect(setup).not.toMatch(/DOTENV_CONFIG_|DOTENV_KEY|\.env\./)
   })
 
   it('cleans up its recorded fixture root when setup fails before returning', () => {
@@ -434,6 +487,58 @@ describe('Git Flow delivery admission', () => {
       expect(existsSync(unownedPath)).toBe(true)
       expect(runGit(work, ['rev-parse', '--show-toplevel']).trim()).toBe(work)
     } finally {
+      removeOwnedFixtureRoot(fixtureRoot)
+    }
+  })
+
+  it('refuses cleanup after the registered fixture root is replaced', () => {
+    const fixtureRoot = createFixtureRoot()
+    const registeredRoot = `${fixtureRoot}-registered`
+    const original = lstatSync(fixtureRoot, { bigint: true })
+    let originalMoved = false
+    let replacement: Readonly<{ device: bigint; inode: bigint }> | undefined
+
+    try {
+      if (existsSync(registeredRoot)) throw new Error('replacement fixture path already exists')
+      renameSync(fixtureRoot, registeredRoot)
+      originalMoved = true
+      mkdirSync(fixtureRoot)
+      const replacementMetadata = lstatSync(fixtureRoot, { bigint: true })
+      replacement = { device: replacementMetadata.dev, inode: replacementMetadata.ino }
+
+      expect(() => removeOwnedFixtureRoot(fixtureRoot)).toThrow('changed or noncanonical root')
+      expect(existsSync(fixtureRoot)).toBe(true)
+      expect(readdirSync(fixtureRoot)).toEqual([])
+    } finally {
+      if (replacement && existsSync(fixtureRoot)) {
+        const current = lstatSync(fixtureRoot, { bigint: true })
+        if (
+          !current.isDirectory() ||
+          current.isSymbolicLink() ||
+          current.dev !== replacement.device ||
+          current.ino !== replacement.inode ||
+          realpathSync(fixtureRoot) !== fixtureRoot ||
+          readdirSync(fixtureRoot).length !== 0
+        ) {
+          throw new Error('replacement fixture cleanup refused changed or nonempty path')
+        }
+        rmdirSync(fixtureRoot)
+      }
+
+      if (originalMoved) {
+        if (existsSync(fixtureRoot)) throw new Error('fixture replacement remains at the registered path')
+        const moved = lstatSync(registeredRoot, { bigint: true })
+        if (
+          !moved.isDirectory() ||
+          moved.isSymbolicLink() ||
+          moved.dev !== original.dev ||
+          moved.ino !== original.ino ||
+          realpathSync(registeredRoot) !== registeredRoot
+        ) {
+          throw new Error('registered fixture root identity changed while displaced')
+        }
+        renameSync(registeredRoot, fixtureRoot)
+      }
       removeOwnedFixtureRoot(fixtureRoot)
     }
   })

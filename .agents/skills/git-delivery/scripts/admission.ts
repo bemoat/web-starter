@@ -2,10 +2,10 @@ import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { lstatSync, readFileSync, readSync, readdirSync, realpathSync, type BigIntStats } from 'node:fs'
+import { stripTypeScriptTypes } from 'node:module'
 import { TextDecoder } from 'node:util'
 import { runInThisContext } from 'node:vm'
 import { dirname, join, resolve } from 'node:path'
-import ts from 'typescript'
 
 import type { PolicyFacts, ValidatedPolicy } from '../../../harness-policy'
 
@@ -82,15 +82,12 @@ type GitFlowAdmissionReadOptions = {
   policy?: ValidatedPolicy
 }
 
-const policyBaseline = 'ba7e03224823cb86d862fa747b1cc8cf434ea89a'
 const expectedPolicyBlob = 'ab3e6af363e33d9aca20ce8369847e76e8956cb7'
 const expectedAdapterBlob = 'eecda1cc802659a4c246aebdf2c678ac789a0e0f'
 const moduleDirectory = dirname(fileURLToPath(import.meta.url))
 const repositoryRoot = resolve(moduleDirectory, '../../../..')
 const policyJsonPath = resolve(moduleDirectory, '../../../harness-policy.json')
 const policyAdapterPath = resolve(moduleDirectory, '../../../harness-policy.ts')
-const policyJsonRelativePath = '.agents/harness-policy.json'
-const policyAdapterRelativePath = '.agents/harness-policy.ts'
 const maximumProofBytes = 32 * 1024
 
 const runGit = (cwd: string, args: string[]) =>
@@ -113,35 +110,51 @@ const samePolicyFileSnapshot = (left: BigIntStats, right: BigIntStats): boolean 
   left.nlink === right.nlink &&
   left.mode === right.mode
 
-const gitBlobId = (bytes: Buffer): string =>
-  createHash('sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex')
-
-export const assertPolicyBlobProvenance = (
-  protectedBlob: string,
-  bytes: Buffer,
-  expectedBlob: string,
-): void => {
-  if (protectedBlob !== expectedBlob || gitBlobId(bytes) !== expectedBlob) {
-    throw new Error('STOP: POLICY_PROVENANCE_MISMATCH')
+const isCanonicalRegularFile = (path: string, metadata: BigIntStats): boolean => {
+  if (!metadata.isFile() || metadata.isSymbolicLink()) return false
+  try {
+    return realpathSync(path) === path
+  } catch {
+    return false
   }
 }
 
-const readVerifiedPolicyBlob = (path: string, relativePath: string, expectedBlob: string): Buffer => {
-  const before = lstatSync(path, { bigint: true })
-  if (!before.isFile() || before.isSymbolicLink() || realpathSync(path) !== path) {
-    throw new Error('STOP: POLICY_PROVENANCE_MISMATCH')
-  }
-  const protectedBlob = runGit(repositoryRoot, ['rev-parse', `${policyBaseline}:${relativePath}`]).trim()
-  const bytes = readFileSync(path)
-  const after = lstatSync(path, { bigint: true })
-  assertPolicyBlobProvenance(protectedBlob, bytes, expectedBlob)
-  if (
-    !samePolicyFileSnapshot(before, after) ||
-    realpathSync(path) !== path
-  ) {
+const gitBlobId = (bytes: Buffer): string =>
+  createHash('sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex')
+
+export const assertPolicyBlobProvenance = (bytes: Buffer | undefined, expectedBlob: string): Buffer => {
+  if (!bytes || gitBlobId(bytes) !== expectedBlob) {
     throw new Error('STOP: POLICY_PROVENANCE_MISMATCH')
   }
   return bytes
+}
+
+export const readVerifiedPolicyBlob = (path: string, expectedBlob: string): Buffer => {
+  let before: BigIntStats
+  try {
+    before = lstatSync(path, { bigint: true })
+  } catch {
+    throw new Error('STOP: POLICY_PROVENANCE_MISMATCH')
+  }
+  if (!isCanonicalRegularFile(path, before)) {
+    throw new Error('STOP: POLICY_PROVENANCE_MISMATCH')
+  }
+  let bytes: Buffer
+  let after: BigIntStats
+  try {
+    bytes = readFileSync(path)
+    after = lstatSync(path, { bigint: true })
+  } catch {
+    throw new Error('STOP: POLICY_PROVENANCE_MISMATCH')
+  }
+  const verifiedBytes = assertPolicyBlobProvenance(bytes, expectedBlob)
+  if (
+    !samePolicyFileSnapshot(before, after) ||
+    !isCanonicalRegularFile(path, after)
+  ) {
+    throw new Error('STOP: POLICY_PROVENANCE_MISMATCH')
+  }
+  return verifiedBytes
 }
 
 type PolicyAdapter = typeof import('../../../harness-policy')
@@ -167,17 +180,33 @@ const isPolicyAdapter = (value: unknown): value is PolicyAdapter => {
 }
 
 const evaluateVerifiedAdapter = (source: Buffer): PolicyAdapter => {
-  const { diagnostics, outputText } = ts.transpileModule(source.toString('utf8'), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-    reportDiagnostics: true,
-  })
-  if (diagnostics?.some(({ category }) => category === ts.DiagnosticCategory.Error) || /\brequire\s*\(/.test(outputText)) {
+  let strippedSource: string
+  try {
+    strippedSource = stripTypeScriptTypes(source.toString('utf8'), { mode: 'strip' })
+  } catch {
+    throw new Error('STOP: POLICY_ADAPTER_PARSE_FAILED')
+  }
+  const moduleStatements = strippedSource.match(/^\s*(?:import|export)\b[^\r\n]*/gm) ?? []
+  const exportNames = moduleStatements.map((statement) =>
+    /^export\s+const\s+([A-Za-z_$][\w$]*)\b/.exec(statement.trim())?.[1],
+  )
+  if (
+    moduleStatements.length !== 2 ||
+    exportNames.some((name) => typeof name !== 'string') ||
+    [...exportNames].sort().join(',') !== 'evaluatePolicy,parseAndValidatePolicy' ||
+    /\b(?:require\s*\(|import\s*\()/.test(strippedSource)
+  ) {
     throw new Error('STOP: POLICY_IMPORT_CLOSURE_MISMATCH')
   }
+  const executableSource = strippedSource.replace(
+    /^export\s+const\s+(parseAndValidatePolicy|evaluatePolicy)\b/gm,
+    'const $1',
+  )
+  const wrappedSource = `(function (exports, module) {\n${executableSource}\nmodule.exports = { parseAndValidatePolicy, evaluatePolicy }\n})`
 
   const adapterExports: Record<string, unknown> = {}
   const moduleRecord: { exports: unknown } = { exports: adapterExports }
-  const moduleFactory: unknown = runInThisContext(`(function (exports, module) {\n${outputText}\n})`)
+  const moduleFactory: unknown = runInThisContext(wrappedSource)
   if (!isAdapterModuleFactory(moduleFactory)) throw new Error('STOP: POLICY_ADAPTER_FACTORY_INVALID')
   moduleFactory(adapterExports, moduleRecord)
   if (!isPolicyAdapter(moduleRecord.exports)) throw new Error('STOP: POLICY_ADAPTER_EXPORTS_INVALID')
@@ -185,14 +214,14 @@ const evaluateVerifiedAdapter = (source: Buffer): PolicyAdapter => {
 }
 
 const loadTrustedAdapter = (): PolicyAdapter => {
-  const adapterBytes = readVerifiedPolicyBlob(policyAdapterPath, policyAdapterRelativePath, expectedAdapterBlob)
+  const adapterBytes = readVerifiedPolicyBlob(policyAdapterPath, expectedAdapterBlob)
   trustedAdapter ??= evaluateVerifiedAdapter(adapterBytes)
   return trustedAdapter
 }
 
 const loadTrustedPolicy = (): ValidatedPolicy => {
   if (realpathSync(repositoryRoot) !== repositoryRoot) throw new Error('STOP: POLICY_PROVENANCE_MISMATCH')
-  const registryBytes = readVerifiedPolicyBlob(policyJsonPath, policyJsonRelativePath, expectedPolicyBlob)
+  const registryBytes = readVerifiedPolicyBlob(policyJsonPath, expectedPolicyBlob)
   return loadTrustedAdapter().parseAndValidatePolicy(registryBytes.toString('utf8'))
 }
 

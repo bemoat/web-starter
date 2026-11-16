@@ -23,9 +23,19 @@ Before any Git Flow start or publish, verify all of the following in the one can
 
 ### Singleton Registry and Guard
 
-`.agents/harness-policy.json` owns the meanings and values of `HP-GIT-001…005` and `HP-PRE-001`; `.agents/harness-policy.ts` is the validating parser and evaluator. The Guard verifies the Registry and Adapter against their immutable blobs at the approved protected baseline before evaluating the Registry file. It passes observed configured origin, worktree, WIP, lock, and exact root `.env` metadata facts to `evaluatePolicy`; it does not maintain a second set of rule values or authorize from a declared version alone. A missing, altered, stale, conflicting, or unverified Registry/Adapter fails closed.
+`.agents/harness-policy.json` owns the meanings and values of `HP-GIT-001…005` and `HP-PRE-001`; `.agents/harness-policy.ts` is the validating parser and evaluator. The Guard pins the Registry and Adapter content blob IDs from the approved protected baseline in its trusted source and verifies the captured worktree bytes against those IDs before evaluation. This check is independent of local Git history, so shallow checkouts do not weaken provenance. The Adapter is loaded synchronously from the verified bytes with Node's built-in TypeScript stripper; imports and re-exports fail closed. The Guard passes observed configured origin, worktree, WIP, lock, and exact root `.env` metadata facts to `evaluatePolicy`; it does not maintain a second set of rule values or authorize from a declared version alone. A missing, altered, stale, conflicting, or unverified Registry/Adapter fails closed.
 
 The Guard uses the Registry's Git-rule classification while preserving independent effective-URL, branch, upstream, ancestry, proof, Host, Founder, protected-data, and GitHub checks. `HP-PRE-001` classifies bounded scratch effects only; its `effectiveEffect` never authorizes a Git command. A policy `ALLOW` cannot override task authority or the Guard's existing action-specific checks.
+
+### Guard self-edit delivery
+
+When the task edits `admission.ts` or its trust loader, the feature-local Guard is not trusted to approve that same change. For the first publish and every later push, Root must:
+
+1. Select the immutable pre-edit Guard from the exact protected `dev` SHA recorded for this task, then verify the protected SHA, Guard blob ID, complete import closure, pinned runtime and actual Host permissions.
+2. Invoke that unchanged Guard through Root's trusted protected execution path against the canonical feature checkout, and read back `Guard PASS` for the exact action/ref before releasing the pinned Git Flow command.
+3. Stop if the original Guard or its runtime provenance cannot be reproduced and verified. Do not use the feature-local changed Guard or a manual bypass.
+
+This procedure adds no authority and does not replace the Work Order, proof, action, ref, WIP, or lock checks.
 
 ### Pinned CLI handoff
 
