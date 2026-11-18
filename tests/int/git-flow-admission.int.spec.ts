@@ -221,6 +221,26 @@ const snapshotFixtureFiles = (root: string) => {
   return entries.sort(([left], [right]) => left.localeCompare(right))
 }
 
+const readFixtureRemoteIdentity = (remote: string) => {
+  const remoteSymrefs = runGit(remote, [
+    'for-each-ref',
+    '--format=%(refname) %(objectname) %(symref)',
+  ]).trim()
+  const remoteRefs = new Map<string, string>()
+  if (remoteSymrefs) {
+    for (const line of remoteSymrefs.split(/\r?\n/)) {
+      const [ref, sha] = line.split(/\s+/)
+      if (!sha || !ref) throw new Error('fixture remote ref snapshot was invalid')
+      remoteRefs.set(ref, sha)
+    }
+  }
+
+  return {
+    remoteRefs: [...remoteRefs.entries()].sort(([left], [right]) => left.localeCompare(right)),
+    remoteSymrefs,
+  }
+}
+
 const readFixtureIdentity = (cwd: string, remote: string) => ({
   branch: runGit(cwd, ['branch', '--show-current']).trim(),
   head: runGit(cwd, ['rev-parse', 'HEAD']).trim(),
@@ -230,10 +250,7 @@ const readFixtureIdentity = (cwd: string, remote: string) => ({
     '--format=%(refname) %(objectname) %(symref)',
   ]).trim(),
   status: runGit(cwd, ['status', '--porcelain', '--ignored=matching', '--untracked-files=all']),
-  remoteRefs: [...readFixtureRemoteRefs(cwd, remote).entries()].sort(([left], [right]) =>
-    left.localeCompare(right),
-  ),
-  remoteSymrefs: runGit(remote, ['for-each-ref', '--format=%(refname) %(objectname) %(symref)']).trim(),
+  ...readFixtureRemoteIdentity(remote),
   remoteHeadTarget: runGit(remote, ['symbolic-ref', '--quiet', 'HEAD']).trim(),
   fixtureFiles: snapshotFixtureFiles(dirname(remote)),
 })
