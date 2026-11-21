@@ -52,6 +52,78 @@ const effortPattern = /^(low|medium|high|xhigh|max|session)$/
 const recursiveL2PreloadPattern =
   /\b(?:load|read|preload)\b[^.!?\n]{0,100}\b(?:all|every|each|six)\b[^.!?\n]{0,50}\bL2\b/i
 
+const ciWorkflowPath = '.github/workflows/ci.yml'
+const packageManifestPath = 'package.json'
+
+function readCiChecks(workflow = read(ciWorkflowPath)) {
+  const checkJob = workflow.split(/^ {2}check:\r?$/m)[1]?.split(/^ {2}\S/m)[0]
+  if (!checkJob) throw new Error('CI workflow is missing the check job')
+
+  const manifest: unknown = JSON.parse(read(packageManifestPath))
+  if (
+    !manifest || typeof manifest !== 'object' || !('scripts' in manifest) ||
+    !manifest.scripts || typeof manifest.scripts !== 'object'
+  ) {
+    throw new Error('Project manifest is missing its scripts')
+  }
+  const scripts = new Map<string, unknown>(Object.entries(manifest.scripts))
+  const readScript = (invocation: string) => {
+    const name = invocation.match(/^pnpm run ([\w:-]+)$/)?.[1]
+    const script = name && scripts.get(name)
+    if (typeof script !== 'string' || !script) throw new Error(`Missing script for ${invocation}`)
+    return script
+  }
+
+  const runSteps = [...checkJob.matchAll(/^ {6}(?: {2}|- )run:[ \t]*([^\r\n]*)(?:\r?\n((?: {10}[^\r\n]*(?:\r?\n|$))+))?/gm)]
+    .flatMap(([, value, block]) => {
+      const command = value.trim()
+      if (command === '|' && block?.trim()) {
+        return block.trim().split(/\r?\n/).map((line) => line.trim()).filter(Boolean)
+      }
+      if (!command || /^[|>]/.test(command) || block) throw new Error('Unsupported CI run step')
+      return [command]
+    })
+  return runSteps
+    .filter((invocation) => invocation !== 'pnpm install --frozen-lockfile')
+    .flatMap((invocation) => {
+      if (invocation !== 'pnpm run check') return [{ invocation, command: invocation }]
+      return readScript(invocation).split(/\s+&&\s+/).map((check) => ({
+        invocation: check,
+        command: readScript(check),
+      }))
+    })
+}
+
+type CiCheck = ReturnType<typeof readCiChecks>[number]
+type ReviewedInput = { head: string; materialInputs: string }
+type LocalEvidence = ReviewedInput & CiCheck & {
+  coverage: 'focused' | 'full'
+  effects: 'authorized' | 'unauthorized' | 'unsafe'
+  exitStatus: number
+  outputsVerified: boolean
+}
+
+function classifyLocalEvidence(checks: CiCheck[], reviewed: ReviewedInput, evidence: LocalEvidence[]) {
+  const wrongInputs = evidence.some(({ head, materialInputs }) =>
+    head !== reviewed.head || materialInputs !== reviewed.materialInputs,
+  )
+  if (wrongInputs) {
+    throw new Error('Evidence does not match the reviewed HEAD and material inputs')
+  }
+  if (evidence.some(({ effects }) => effects !== 'authorized')) {
+    throw new Error('Evidence has unsafe or unauthorized effects')
+  }
+
+  const passing = evidence.filter(({ exitStatus, outputsVerified }) => exitStatus === 0 && outputsVerified)
+  const hasParity = checks.length > 0 && checks.every(({ invocation, command }) =>
+    passing.some((record) => record.coverage === 'full' && record.invocation === invocation && record.command === command),
+  )
+  return {
+    focused: passing.some(({ coverage }) => coverage === 'focused') ? 'FOCUSED_TEST_PASS' : 'NOT_VERIFIED',
+    parity: hasParity ? 'LOCAL_CI_PARITY_PASS' : 'LOCAL_CI_PARITY_NOT_VERIFIED',
+  }
+}
+
 const validateProfile = (source: string, host: Host) => {
   const heading = `## ${host} preferences`
   const headings = source.match(new RegExp(`^${heading}$`, 'gm')) ?? []
@@ -134,6 +206,110 @@ const validateModelSheet = (source: string) => {
   }
 }
 
+describe('local CI-parity evidence contract', () => {
+  const checks = readCiChecks()
+  const reviewed = { head: 'fixture-head', materialInputs: 'fixture-tree-workflow-config-toolchain-host' }
+  const complete: LocalEvidence[] = checks.map((check) => ({
+    ...check,
+    ...reviewed,
+    coverage: 'full',
+    effects: 'authorized',
+    exitStatus: 0,
+    outputsVerified: true,
+  }))
+  const focused: LocalEvidence = {
+    ...reviewed,
+    invocation: 'pnpm run test:int',
+    command: 'vitest run tests/int/model-sheet-contract.int.spec.ts --config ./fixture.config.mts',
+    coverage: 'focused',
+    effects: 'authorized',
+    exitStatus: 0,
+    outputsVerified: true,
+  }
+
+  it('derives required commands from the CI workflow and project scripts', () => {
+    const implementation = read('docs/engineering/executor/implementation.md')
+    const review = read('docs/engineering/executor/review.md')
+    expect(implementation).toContain(`../../../${ciWorkflowPath}`)
+    expect(implementation).toContain(`../../../${packageManifestPath}`)
+    expect(review).toContain('implementation.md#local-ci-parity-evidence')
+    expect(review).toContain('The Reviewer inspects evidence read-only and does not dispatch effectful tests.')
+    expect(checks.map(({ invocation }) => invocation)).toEqual([
+      'pnpm run guard:cloudflare-env',
+      'pnpm run lint',
+      'pnpm run typecheck',
+      'pnpm run test:int',
+      'pnpm exec opennextjs-cloudflare build --env=dev',
+      'test -s .open-next/worker.js',
+    ])
+    expect(checks.find(({ invocation }) => invocation === 'pnpm run typecheck')?.command).toContain('tsc --noEmit')
+  })
+
+  it('binds the Writer and Reviewer rules to coverage, identity and authorized effects', () => {
+    const implementation = read('docs/engineering/executor/implementation.md')
+    const review = read('docs/engineering/executor/review.md')
+    expect(implementation).toContain('A focused Vitest pass with missing TypeScript proof leaves `LOCAL_CI_PARITY_NOT_VERIFIED`.')
+    expect(implementation).toContain('Bind the inventory and runs to the exact HEAD and reviewed tree or patch fingerprint')
+    expect(implementation).toContain('STOP before dispatch on any unsafe or unauthorized effect.')
+    expect(review).toContain('Accept `LOCAL_CI_PARITY_PASS` only when every required check has verified passing evidence.')
+    expect(review).toContain('Refuse any claim based on stale or wrong HEAD, changed material inputs, or unauthorized or unsafe effects.')
+  })
+
+  it('accepts complete, passing and authorized evidence for the reviewed inputs', () => {
+    expect(classifyLocalEvidence(checks, reviewed, [...complete, focused])).toEqual({
+      focused: 'FOCUSED_TEST_PASS',
+      parity: 'LOCAL_CI_PARITY_PASS',
+    })
+  })
+
+  it('requires evidence for an unnamed run step added to the check job', () => {
+    const command = 'test -s .open-next/worker-integrity.json'
+    const workflow = read(ciWorkflowPath).replace('    steps:\n', `    steps:\n      - run: ${command}\n`)
+    const expanded = readCiChecks(workflow)
+
+    expect(expanded).toEqual([{ invocation: command, command }, ...checks])
+    expect(classifyLocalEvidence(expanded, reviewed, complete).parity).toBe('LOCAL_CI_PARITY_NOT_VERIFIED')
+  })
+
+  it('keeps parity unverified when the only evidence is a passing focused Vitest run', () => {
+    expect(classifyLocalEvidence(checks, reviewed, [focused])).toEqual({
+      focused: 'FOCUSED_TEST_PASS',
+      parity: 'LOCAL_CI_PARITY_NOT_VERIFIED',
+    })
+  })
+
+  it.each(checks.map(({ invocation }) => invocation))('requires evidence for %s despite a focused PASS', (missing) => {
+    const incomplete = complete.filter(({ invocation }) => invocation !== missing)
+    expect(classifyLocalEvidence(checks, reviewed, [...incomplete, focused])).toEqual({
+      focused: 'FOCUSED_TEST_PASS',
+      parity: 'LOCAL_CI_PARITY_NOT_VERIFIED',
+    })
+  })
+
+  it.each([
+    { invocation: 'pnpm run typecheck', label: 'wrong command', overrides: { command: 'tsc --noEmit --project fixture.json' } },
+    { invocation: 'pnpm run lint', label: 'failing exit status', overrides: { exitStatus: 1 } },
+    { invocation: 'test -s .open-next/worker.js', label: 'unverified artifact', overrides: { outputsVerified: false } },
+  ])('keeps parity unverified for $label', ({ invocation, overrides }) => {
+    const incomplete = complete.map((record) => record.invocation === invocation
+      ? { ...record, ...overrides }
+      : record)
+    expect(classifyLocalEvidence(checks, reviewed, incomplete).parity).toBe('LOCAL_CI_PARITY_NOT_VERIFIED')
+  })
+
+  it.each([
+    { label: 'wrong or stale HEAD', overrides: { head: 'other-head' }, error: /reviewed HEAD/ },
+    { label: 'changed configuration or inputs', overrides: { materialInputs: 'other-inputs' }, error: /material inputs/ },
+    { label: 'unauthorized effects', overrides: { effects: 'unauthorized' }, error: /unsafe or unauthorized effects/ },
+    { label: 'unsafe effects', overrides: { effects: 'unsafe' }, error: /unsafe or unauthorized effects/ },
+  ] satisfies { label: string; overrides: Partial<LocalEvidence>; error: RegExp }[])(
+    'refuses complete-looking evidence with $label',
+    ({ overrides, error }) => {
+      expect(() => classifyLocalEvidence(checks, reviewed, [...complete, { ...focused, ...overrides }])).toThrow(error)
+    },
+  )
+})
+
 describe('project model sheet contract', () => {
   it('routes admission through bounded L1 and triggered L2 and L3 guidance', () => {
     const agents = read('AGENTS.md')
@@ -185,13 +361,12 @@ describe('project model sheet contract', () => {
       '`workspace-write` and `auto_review` do not grant read-only or Full Access',
       'hard model, effort, or budget constraint',
       "repository-local pinned PStack provenance and the Parent's read-only Stage A",
-      'The admitted Child must complete Stage B before any mutation',
       '`App15368` `check=PASS` on the exact immutable PR HEAD',
       'distinct native Reviewer Child',
       'inspects the full diff without changing Source, tests, generated output, Git, database, data, or PR',
       'Founder alone merges protected branches',
-      'Reuse evidence on reentry only if Host/owner/ref/PStack match',
-      'absent/conflicting proof outside WAIT',
+      'Reuse unchanged evidence on reentry only within the same authority',
+      'absent/conflicting proof outside an authorized HOLD or WAIT',
       'Before any command, verify its script, configuration, fixture, output paths, and effects against the Work Order',
       'Do not run broad suites by default',
     ]) {
@@ -263,7 +438,7 @@ describe('project model sheet contract', () => {
       '- Writer, source, commands, platform: [Implementation](executor/implementation.md).',
       '- Pre-PR/final-HEAD Reviewer: [Review](executor/review.md).',
       '- Git Flow, PR/CI, current-base: [Delivery](executor/delivery.md).',
-      '- Authorized postmerge FF/no-op: [Checkout release](executor/checkout-release.md).',
+      '- Authorized checkout-only postmerge maintenance: [Checkout release](executor/checkout-release.md).',
       '- STOP, reentry, grants: [Recovery](executor/recovery.md).',
     ] as const
     expect(directRoutes).toHaveLength(6)
@@ -368,7 +543,7 @@ describe('project model sheet contract', () => {
     expect(agents).toContain('Other `.env*` variants and production credentials remain protected')
     expect(agents).not.toContain('Never read, hash, log, move, or modify `.env`.')
     expect(read('docs/engineering/executor/admission.md')).toContain(
-      'Git Delivery guard inspects exact root `!! .env` metadata only',
+      'Git Delivery Guard inspects exact root `!! .env` metadata only',
     )
     expect(read('docs/engineering/executor/implementation.md')).toContain(
       'Vitest setup and Playwright may load the exact repository-root `.env`',
@@ -384,6 +559,33 @@ describe('project model sheet contract', () => {
     const review = read('docs/engineering/executor/review.md')
     expect(review).toContain('HOST_ENFORCEMENT=workspace-write/NOT_ENFORCED')
     expect(review).toContain('A Reviewer is a distinct native Child, never the Writer.')
+  })
+
+  it('routes Stage B and Guard to NORMAL Source and checkout release to Maintenance', () => {
+    const guide = read('docs/engineering/executor-guide.md')
+    const agents = read('AGENTS.md')
+    const checkoutRelease = read('docs/engineering/executor/checkout-release.md')
+    const routesSourceAndMaintenance = (source: string) => {
+      const paragraphs = source.split('\n\n')
+      const sourceRoute = paragraphs.find((text) => text.startsWith('For NORMAL `SOURCE`'))
+      const maintenanceRoute = paragraphs.find((text) => text.startsWith('For checkout-only `NON_SOURCE`'))
+      return Boolean(
+        sourceRoute?.includes('Complete Writer Stage B before Source effects') &&
+          sourceRoute.includes('Root verifies Stage B, Guard') &&
+          sourceRoute.includes('SOURCE_MUTATION_ALLOWED') &&
+          maintenanceRoute?.includes('Checkout release route') &&
+          maintenanceRoute.includes('exclusive Maintenance Child under the unused grant') &&
+          maintenanceRoute.includes('apply to Source work') &&
+          maintenanceRoute.includes('common safety, exact-merge evidence, and a fresh pre-effect check') &&
+          !source.includes('complete Stage B before any mutation'),
+      )
+    }
+
+    expect(routesSourceAndMaintenance(guide)).toBe(true)
+    expect(routesSourceAndMaintenance(guide.replace('For NORMAL `SOURCE`', 'For all tasks'))).toBe(false)
+    expect(routesSourceAndMaintenance(guide.replace('apply to Source work', 'apply to every checkout'))).toBe(false)
+    expect(agents).toContain('exclusive Maintenance Child under the [checkout-release procedure]')
+    expect(checkoutRelease).toContain('Source PStack Stage A/B, the AC ledger, the Git Delivery Guard, and candidate review have no trigger for this operation')
   })
 
   it('requires a verified env-loader target and permits waiting for replacement evidence', () => {
@@ -405,7 +607,7 @@ describe('project model sheet contract', () => {
       'WAIT for pending CI/Reviewer if authority is valid and no dispatch is unresolved',
     )
     expect(guide).toContain(
-      'STOP on unsafe/unproven effects; STOP for absent/conflicting proof outside WAIT',
+      'STOP on unsafe/unproven effects or absent/conflicting proof outside an authorized HOLD or WAIT',
     )
   })
 

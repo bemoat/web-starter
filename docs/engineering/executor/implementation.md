@@ -22,6 +22,14 @@ The scripts select separate local persistence paths. Verify bindings, fixture id
 
 Before a loader reads an environment file, verify every effective input is the canonical repository-root `.env` and is a regular non-symlink file. Control `DOTENV_CONFIG_PATH` and `dotenv_config_path` arguments so they cannot redirect the input. Clear `DOTENV_KEY`, `DOTENV_CONFIG_DOTENV_KEY`, and `dotenv_config_DOTENV_KEY` to disable dotenv vault mode. Disable Vite env-file loading (`envFile: false`) to prevent reads of `.env*` variants. The Git Guard's metadata check does not verify a loader's effective input. STOP before loading if the path, file type, or vault mode is unverified.
 
+### Local CI-parity evidence
+
+Before handing off for review, derive the required check inventory from [the CI workflow](../../../.github/workflows/ci.yml) and expand its calls using [the project scripts](../../../package.json) at the revision under review. Include separate workflow commands and their artifact assertions. Record CI setup, the pinned toolchain and frozen dependency inputs, and each check's effective configuration and data or fixture inputs. For project TypeScript, account for the Next.js declarations and generated types the project config actually includes. Bind the inventory and runs to the exact HEAD and reviewed tree or patch fingerprint, including uncommitted edits when applicable.
+
+For each check, provide the command as run, the effective config, input, and Host identity, actual coverage, exit status, and material outputs or artifact checks. Document any equivalence claimed for a locally scoped invocation. Run a check only within the Work Order's authorized effect and fixture boundaries. Mark omitted or unverifiable checks `NOT_VERIFIED` and record the reason. The inventory grants no execution authority for broader test suites, D1, or a Worker build. STOP before dispatch on any unsafe or unauthorized effect.
+
+Report a passing focused run as `FOCUSED_TEST_PASS`. Claim `LOCAL_CI_PARITY_PASS` only when verified, authorized evidence covers every required CI check for the reviewed revision and material inputs. A focused Vitest pass with missing TypeScript proof leaves `LOCAL_CI_PARITY_NOT_VERIFIED`. Synthetic contract fixtures establish the evidence rule. Actual local parity and Native behavior each require their own observed evidence.
+
 ### Platform triggers
 
 L3 Skills and framework guides load only on a real task trigger. Load an existing guide only when the task reaches its trigger.

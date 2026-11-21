@@ -1,13 +1,33 @@
 <!-- BEGIN:executor-guide:L2:checkout-release -->
 ## Checkout release
 
-Read after a Founder merge when the original task separately grants an objective-specific local checkout release. Verify exact-merge checks before admission or checkout mutation. No Source or premerge delivery permission implies release authority. The Founder alone merges protected branches.
+Use this procedure for checkout-only `NON_SOURCE` postmerge maintenance under an exact unused, objective-specific grant. Verify the Founder merge, actual merge SHA M, and App15368 `check=PASS` on M before admitting a Maintenance Child. The shared Safety kernel and common Host, ownership, ref, WIP, and lock checks apply. Source PStack Stage A/B, the AC ledger, the Git Delivery Guard, and candidate review have no trigger for this operation.
 
 For an adopting Work Order, a verified Founder merge of the exact PR triggers inspection of actual merge SHA M; it does not permit checkout mutation. If exact-M CI is pending, WAIT only while the original grant expressly permits nonterminal waiting, remains valid and unused, and positive evidence proves no command was dispatched. Wrong-M or synthetic evidence cannot qualify. Resume after live readback and fresh admission; never convert Resume to Retry.
 
-Verify the actual merge SHA M and App15368 `check=PASS` on exact M. The prior Writer must release its ownership. Root then admits one fresh, exclusive Maintenance Child under the exact unused grant. Recheck actual Host effects, canonical checkout/origin, live protected ref, one worktree, ownership, locks, all tracked/untracked/ignored/generated WIP, and safe expected path effects and fast-forward ancestry. The Writer lease does not transfer to Maintenance.
+### Current custody
 
-A no-op is allowed only when the sole checkout is already on local `dev`, tracked state is clean, and `HEAD`, local `dev`, `origin/dev`, and freshly verified protected `dev` all match, after fresh WIP/lock checks and current authority plus positive exclusive Maintenance ownership. Otherwise the Maintenance Child uses only the grant's safe switch and fast-forward-only path. It must read back the result and preserve all WIP. Terminal PASS or STOP consumes the one-shot.
+Root obtains either of these handoffs, accounts for all current task-relevant effects, and explicitly assigns one exclusive Maintenance Child against the current checkout, ref and WIP.
 
-Never reset, stash, clean, force, delete/prune branches, create another worktree, opportunistically repair state, or release to a substituted target. A prior terminal PASS may be read back without replaying its Git effects. If authority, M/check, ownership, Host, refs, locks, WIP, or ancestry is unclear, stop and preserve state. This release authorizes no other task.
+- The outgoing Writer provides an attributable release with their last operation, its result, and an accounting of released commands and pending effects.
+- The Founder accounts for and quiesces the relevant Desktop tasks and operator-controlled Writers and confirms that no consequential commands remain pending. Root positively corroborates the current task, custody, and command state from scoped Host observations. If earlier actor identity remains unavailable, record `HISTORICAL_ACTOR=NOT_VERIFIED` while retaining positive evidence for the present handoff.
+
+Idle chat, clean status, and no lock are insufficient by themselves. A competing Writer, pending consequential effect, unresolved dispatch, unexplained current-window drift, or missing positive current custody blocks release. Historical reflog and timestamp observations do not identify an operator or establish current interference.
+
+### Choose and verify the minimum effect
+
+After live protected `dev` is verified at M, read actual Host permissions, checkout and effective origin, one worktree, branch and ref identities, and tracked, staged, untracked, ignored, generated and editor-visible WIP. Require positive ownership and preservation of WIP, a clean index and tracked worktree, safe predicted path effects and fast-forward ancestry. Check destination paths against ignored and untracked paths before switch and fast-forward. Do not overwrite them. Bind the evidence to the exact authorized actor, grant, checkout and target.
+
+Use the Git Delivery Skill's `snapshot` and `release-step` observations to compare concrete current Git state and get the next candidate step. Root supplies the verified custody route, clear dispatch accounting and exact M. The step is an observation. Root still verifies the separate Host, authorization, exact-M CI, expected feature branch, WIP, and remote facts and performs the immediate pre-effect check before releasing each applicable command.
+
+| Current evidence | Next authorized step |
+| --- | --- |
+| Already on `dev` with `HEAD=dev=origin/dev=M` | Verify `PASS / NO_OP` without dispatch. |
+| Authorized feature checked out, with `dev=origin/dev=M` | One safe `git switch --no-overwrite-ignore dev`. |
+| `origin/dev` trails M | Verify positive ancestry from local and tracking `dev` to M, including independently observed remote ancestry if M is unavailable locally. Fetch only the exact verified M to `refs/remotes/origin/dev` with an explicit non-force refspec, no implicit ref mapping, no tags, no pruning, no submodule recursion, and no extra ref or worktree effects. Read back tracking and live protection before proceeding. |
+| `origin/dev=M` and local `dev` trails M | If the authorized feature is checked out, switch safely to local `dev` after checking paths against the actual switch target. On local `dev`, fast-forward only to verified M with `git merge --ff-only --no-overwrite-ignore <M>` after checking paths for that transition. |
+
+Use only commands allowed by the grant. Stop before any effect whose authority, ancestry, exact target, locks, custody, or WIP preservation cannot be established. For each dispatched operation, record commitment, actor, exact command, result, and expected before/after refs and WIP. Recheck ownership, refs, relevant locks, protections, and preservation before the next operation. End on `dev` with `HEAD=dev=origin/dev=M`, one worktree, intended WIP intact, and the old feature ref retained. Record `PASS` only with attributable completion or verified no-op.
+
+Terminal PASS or STOP consumes the one-shot. If dispatch or its result is uncertain, reconcile read-only and STOP without replay or inferred PASS, even when the refs later match. Use a pre-dispatch HOLD only when the exact grant allows it and attributable evidence establishes that no effect was released or remains pending. Preserve the existing bounded pre-commit hold for already authorized D grants. No reset, stash, clean, force, branch deletion/pruning, Git Flow finish, extra worktree, or substituted target is part of release.
 <!-- END:executor-guide:L2:checkout-release -->
