@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import {
   chmodSync,
@@ -15,6 +15,7 @@ import {
   rmdirSync,
   rmSync,
   symlinkSync,
+  utimesSync,
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -33,6 +34,7 @@ import {
 
 const skillPath = resolve('.agents/skills/git-delivery/SKILL.md')
 const admissionGuardPath = resolve('.agents/skills/git-delivery/scripts/admission.ts')
+const probePath = '.agents/skills/git-delivery/scripts/git-probe.ts'
 const workflowPath = resolve('.github/workflows/ci.yml')
 const deliveryPath = resolve('docs/engineering/executor/delivery.md')
 const vitestConfigPath = resolve('vitest.config.mts')
@@ -391,6 +393,326 @@ const createFixture = (initializeGitFlow: boolean, beforeReturn?: (fixtureRoot: 
 }
 
 const hasPinnedNativeGitFlow = nativeGitFlowVersion.trim() === '2.1.0 (git-flow-next)'
+
+function installFixtureProbe(work: string) {
+  const script = join(work, probePath)
+  mkdirSync(dirname(script), { recursive: true })
+  writeFileSync(script, readFileSync(resolve(probePath)))
+  writeFileSync(join(work, '.git', 'info', 'exclude'), '\n/.agents/\n', { flag: 'a' })
+  return (args: string[], { cwd = work, env = {} }: {
+    cwd?: string
+    env?: NodeJS.ProcessEnv
+  } = {}) => spawnSync(process.execPath, [script, ...args], {
+    cwd,
+    env: { ...process.env, ...env },
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+  })
+}
+
+type FixtureProbe = ReturnType<typeof installFixtureProbe>
+
+function probeResult(probe: FixtureProbe, args: string[]) {
+  const result = probe(args)
+  expect(result.error).toBeUndefined()
+  expect(result.stderr).toBe('')
+  expect(result.status).toBe(0)
+  const value: unknown = JSON.parse(result.stdout)
+  return value
+}
+
+function probeDigest(probe: FixtureProbe) {
+  const observed = probeResult(probe, ['snapshot'])
+  if (typeof observed !== 'object' || observed === null ||
+      !('digest' in observed) || typeof observed.digest !== 'string') {
+    throw new Error('fixture probe did not return a digest')
+  }
+  return observed.digest
+}
+
+function expectProbeRefusal(
+  result: ReturnType<FixtureProbe>,
+  reason: string,
+) {
+  expect(result.error).toBeUndefined()
+  expect(result.stdout).toBe('')
+  expect(result.status).toBe(1)
+  expect(result.stderr).toContain(reason)
+}
+
+function releaseProbe(
+  digest: string,
+  merge: string,
+  custody = 'writer-release',
+  dispatch = 'clear',
+  ancestry = 'local',
+) {
+  return ['release-step', digest, custody, dispatch, merge, ancestry]
+}
+
+const fixtureHead = (work: string, ref = 'HEAD') => runGit(work, ['rev-parse', '--verify', ref]).trim()
+
+function advanceFixtureDev(fixtureRoot: string, path: string) {
+  const seed = join(fixtureRoot, 'seed')
+  mkdirSync(dirname(join(seed, path)), { recursive: true })
+  writeFileSync(join(seed, path), 'incoming fixture file\n')
+  runGit(seed, ['add', '--', path])
+  runGit(seed, ['commit', '-m', 'fixture merge'])
+  runGit(seed, ['push', 'origin', 'dev'])
+  return fixtureHead(seed)
+}
+
+describe('Recovery Git probe and checkout release', () => {
+  it('scopes Git commands and the optional-lock environment to the bound checkout', () => {
+    const { fixtureRoot, work, remote } = createFixture(false)
+    try {
+      const probe = installFixtureProbe(work)
+      const oid = fixtureHead(work)
+      const wrapper = join(fixtureRoot, 'probe-bin')
+      const inventory = join(fixtureRoot, 'probe-commands.jsonl')
+      const actualGit = execFileSync('which', ['git'], { encoding: 'utf8' }).trim()
+      mkdirSync(wrapper)
+      writeFileSync(join(wrapper, 'git'), [
+        `#!${process.execPath}`,
+        "import { appendFileSync } from 'node:fs'",
+        "import { spawnSync } from 'node:child_process'",
+        `appendFileSync(${JSON.stringify(inventory)}, JSON.stringify({
+          cwd: process.cwd(),
+          args: process.argv.slice(2),
+          locks: process.env.GIT_OPTIONAL_LOCKS,
+          redirected: ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_CONFIG_COUNT', 'GIT_TRACE']
+            .some((key) => process.env[key] !== undefined),
+          protocols: process.env.GIT_ALLOW_PROTOCOL,
+        }) + '\\n')`,
+        `const result = spawnSync(${JSON.stringify(actualGit)}, process.argv.slice(2), { stdio: 'inherit' })`,
+        'process.exit(result.status ?? 1)',
+        '',
+      ].join('\n'), { mode: 0o755 })
+      const env = {
+        PATH: `${wrapper}${delimiter}${process.env.PATH ?? ''}`,
+        GIT_OPTIONAL_LOCKS: '1',
+        GIT_DIR: remote,
+        GIT_WORK_TREE: fixtureRoot,
+        GIT_INDEX_FILE: join(fixtureRoot, 'redirected-index'),
+        GIT_CONFIG_COUNT: '0',
+        GIT_TRACE: join(fixtureRoot, 'redirected-trace'),
+      }
+      const before = snapshotFixtureFiles(work)
+      const remoteBefore = snapshotFixtureFiles(remote)
+
+      for (const args of [
+        ['fetch', 'origin'], ['switch', 'dev'], ['commit'], ['push'], ['merge'], ['clean', '-fd'],
+        ['--git-dir', remote, 'status'], ['snapshot', '-C', remote], ['snapshot', '--help'],
+        ['changed-paths', oid, '--output=redirected-trace'], ['ancestry', 'HEAD', oid],
+      ]) {
+        expectProbeRefusal(probe(args, { env }), 'unsupported probe or arguments')
+      }
+      expectProbeRefusal(probe(['snapshot'], { cwd: remote, env }), 'canonical checkout root')
+      expect(existsSync(inventory)).toBe(false)
+
+      for (const args of [['snapshot'], ['ancestry', oid, oid], ['changed-paths', oid, oid]]) {
+        const result = probe(args, { env })
+        expect(result.status, result.stderr).toBe(0)
+        expect(result.stderr).toBe('')
+      }
+      const calls = readFileSync(inventory, 'utf8').trim().split('\n').map((line) => JSON.parse(line))
+      expect(calls.map(({ args }) => args[6])).toEqual([
+        'config', 'rev-parse', 'symbolic-ref', 'rev-parse', 'for-each-ref', 'worktree',
+        'ls-files', 'status', 'config', 'rev-parse', 'merge-base', 'config', 'rev-parse', 'diff',
+      ])
+      for (const call of calls) {
+        expect(call).toMatchObject({ cwd: work, locks: '0', redirected: false, protocols: '' })
+      }
+      expect(snapshotFixtureFiles(work)).toEqual(before)
+      expect(snapshotFixtureFiles(remote)).toEqual(remoteBefore)
+      expect(existsSync(env.GIT_TRACE)).toBe(false)
+      expect(existsSync(env.GIT_INDEX_FILE)).toBe(false)
+    } finally {
+      removeOwnedFixtureRoot(fixtureRoot)
+    }
+  })
+
+  it('refuses checkout configuration that could invoke an external clean filter', () => {
+    const { fixtureRoot, work } = createFixture(false)
+    try {
+      const probe = installFixtureProbe(work)
+      const marker = join(fixtureRoot, 'filter-ran')
+      runGit(work, ['config', 'filter.fixture.clean', `touch "${marker}"`])
+      writeFileSync(join(work, '.gitattributes'), 'tracked.txt filter=fixture\n')
+      writeFileSync(join(work, 'tracked.txt'), 'changed fixture content\n')
+      const before = snapshotFixtureFiles(work)
+      expectProbeRefusal(probe(['snapshot']), 'unsupported checkout configuration')
+      expect(existsSync(marker)).toBe(false)
+      expect(snapshotFixtureFiles(work)).toEqual(before)
+    } finally {
+      removeOwnedFixtureRoot(fixtureRoot)
+    }
+  })
+
+  it('accepts directory mtime churn and stops on locks, ownership, ref or index drift and pending effects', () => {
+    const { fixtureRoot, work } = createFixture(false)
+    try {
+      const probe = installFixtureProbe(work)
+      const opening = probeDigest(probe)
+      const check = (custody = 'founder-quiescence', dispatch = 'clear', digest = opening) =>
+        ['check', digest, custody, dispatch]
+      const admin = join(work, '.git')
+      const oldTime = lstatSync(admin).mtimeMs
+      const changedTime = (oldTime - 60_000) / 1_000
+      utimesSync(admin, changedTime, changedTime)
+      expect(lstatSync(admin).mtimeMs).not.toBe(oldTime)
+      expect(probeResult(probe, check())).toEqual({ observation: 'STABLE' })
+
+      expectProbeRefusal(probe(check('competing')), 'custody: competing')
+      expectProbeRefusal(probe(check('founder-quiescence', 'pending')), 'dispatch: pending')
+      const lock = join(admin, 'index.lock')
+      writeFileSync(lock, 'fixture lock')
+      const locked = probeDigest(probe)
+      expectProbeRefusal(probe(check()), 'Git lock or operation in progress')
+      rmSync(lock)
+      expectProbeRefusal(probe(check('founder-quiescence', 'clear', locked)), 'checkout evidence changed')
+      expect(probeResult(probe, check())).toEqual({ observation: 'STABLE' })
+
+      runGit(work, ['update-index', '--assume-unchanged', 'tracked.txt'])
+      expectProbeRefusal(probe(check()), 'checkout evidence changed')
+      const postIndex = probeDigest(probe)
+      expectProbeRefusal(
+        probe(check('founder-quiescence', 'clear', postIndex)),
+        'index entries prevent complete WIP inspection',
+      )
+      expectProbeRefusal(
+        probe(releaseProbe(postIndex, fixtureHead(work))),
+        'index entries prevent complete WIP inspection',
+      )
+      runGit(work, ['update-index', '--no-assume-unchanged', 'tracked.txt'])
+      runGit(work, ['update-index', '--skip-worktree', 'tracked.txt'])
+      expect(runGit(work, ['ls-files', '-v', 'tracked.txt'])).toBe('S tracked.txt\n')
+      const skipWorktreeIndex = probeDigest(probe)
+      expectProbeRefusal(
+        probe(check('founder-quiescence', 'clear', skipWorktreeIndex)),
+        'index entries prevent complete WIP inspection',
+      )
+      runGit(work, ['update-index', '--no-skip-worktree', 'tracked.txt'])
+      const beforeRefChange = probeDigest(probe)
+      runGit(work, ['branch', 'unexplained-ref'])
+      expectProbeRefusal(probe(check('founder-quiescence', 'clear', beforeRefChange)), 'checkout evidence changed')
+    } finally {
+      removeOwnedFixtureRoot(fixtureRoot)
+    }
+  })
+
+  it('returns a zero-effect no-op for either positively established custody route', () => {
+    const { fixtureRoot, work, remote } = createFixture(false)
+    try {
+      const probe = installFixtureProbe(work)
+      const before = readFixtureIdentity(work, remote)
+      const digest = probeDigest(probe)
+      for (const custody of ['writer-release', 'founder-quiescence']) {
+        expect(probeResult(probe, releaseProbe(digest, before.head, custody))).toEqual({ next: 'NO_OP' })
+      }
+      expectProbeRefusal(probe(releaseProbe(digest, before.head, 'missing')), 'custody: missing')
+      expectProbeRefusal(probe(releaseProbe(digest, before.head, 'competing')), 'custody: competing')
+      expectProbeRefusal(probe(releaseProbe(digest, before.head, 'founder-quiescence', 'pending')), 'dispatch: pending')
+      expect(readFixtureIdentity(work, remote)).toEqual(before)
+    } finally {
+      removeOwnedFixtureRoot(fixtureRoot)
+    }
+  })
+
+  it('requires exactly one safe switch when both dev tips already equal M', () => {
+    const { fixtureRoot, work, remote } = createFixture(false)
+    try {
+      const merge = fixtureHead(work)
+      runGit(work, ['switch', '-c', 'feature/fixture'])
+      const feature = fixtureHead(work)
+      const probe = installFixtureProbe(work)
+      const before = readFixtureRemoteIdentity(remote)
+      writeFileSync(join(work, 'untracked.txt'), 'preserve me\n')
+      const digest = probeDigest(probe)
+      expect(probeResult(probe, releaseProbe(digest, merge))).toEqual({ next: 'SWITCH_DEV' })
+      runGit(work, ['switch', '--no-overwrite-ignore', 'dev'])
+      expect(probeResult(probe, releaseProbe(probeDigest(probe), merge))).toEqual({ next: 'NO_OP' })
+      expect(fixtureHead(work)).toBe(merge)
+      expect(fixtureHead(work, 'refs/heads/feature/fixture')).toBe(feature)
+      expect(readFileSync(join(work, 'untracked.txt'), 'utf8')).toBe('preserve me\n')
+      expect(readFixtureRemoteIdentity(remote)).toEqual(before)
+    } finally {
+      removeOwnedFixtureRoot(fixtureRoot)
+    }
+  })
+
+  it('fetches missing M and fast-forwards stale dev, and omits fetch once tracking is synchronized', () => {
+    const { fixtureRoot, work, remote } = createFixture(false)
+    try {
+      const probe = installFixtureProbe(work)
+      const stale = fixtureHead(work)
+      const merge = advanceFixtureDev(fixtureRoot, 'merged.txt')
+      const remoteBefore = readFixtureRemoteIdentity(remote)
+      const opening = probeDigest(probe)
+      const remoteAncestry = spawnSync('git', ['merge-base', '--is-ancestor', stale, merge], {
+        cwd: remote,
+        env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' },
+      })
+      expect(remoteAncestry.status).toBe(0)
+      expectProbeRefusal(probe(releaseProbe(opening, merge)), 'remote ancestry evidence unavailable')
+      expect(probeResult(probe, releaseProbe(opening, merge, 'founder-quiescence', 'clear', 'remote-verified')))
+        .toEqual({ next: 'FETCH_DEV' })
+      runGit(work, [
+        'fetch', '--no-tags', '--no-prune', '--no-recurse-submodules', '--no-write-fetch-head',
+        '--refmap=', 'origin', `${merge}:refs/remotes/origin/dev`,
+      ])
+      expect(fixtureHead(work, 'refs/remotes/origin/dev')).toBe(merge)
+      expect(fixtureHead(work)).toBe(stale)
+      expect(readFixtureRemoteIdentity(remote)).toEqual(remoteBefore)
+      expect(probeResult(probe, releaseProbe(probeDigest(probe), merge))).toEqual({ next: 'FAST_FORWARD_DEV' })
+      runGit(work, ['merge', '--ff-only', '--no-overwrite-ignore', merge])
+      expect(probeResult(probe, releaseProbe(probeDigest(probe), merge))).toEqual({ next: 'NO_OP' })
+      expect(fixtureHead(work)).toBe(merge)
+      expect(readFileSync(join(work, 'merged.txt'), 'utf8')).toBe('incoming fixture file\n')
+      expect(readFixtureRemoteIdentity(remote)).toEqual(remoteBefore)
+    } finally {
+      removeOwnedFixtureRoot(fixtureRoot)
+    }
+  })
+
+  it('stops before release on ignored/untracked collision, a divergent tip and unknown dispatch', () => {
+    const { fixtureRoot, work, remote } = createFixture(false)
+    try {
+      const probe = installFixtureProbe(work)
+      const merge = advanceFixtureDev(fixtureRoot, 'generated/incoming.txt')
+      runGit(work, ['fetch', '--no-tags', '--no-write-fetch-head', 'origin', 'dev'])
+      const ignored = join(work, 'generated')
+      mkdirSync(ignored)
+      writeFileSync(join(ignored, 'incoming.txt'), 'preserve ignored fixture data\n')
+      writeFileSync(join(work, '.git', 'info', 'exclude'), '\n/generated/\n', { flag: 'a' })
+      const blocked = readFixtureIdentity(work, remote)
+      expectProbeRefusal(probe(releaseProbe(probeDigest(probe), merge)), 'collide with ignored or untracked WIP')
+      expect(readFixtureIdentity(work, remote)).toEqual(blocked)
+
+      rmSync(join(ignored, 'incoming.txt'))
+      runGit(work, ['commit', '--allow-empty', '-m', 'divergent local dev'])
+      const divergent = readFixtureIdentity(work, remote)
+      expectProbeRefusal(probe(releaseProbe(probeDigest(probe), merge)), 'non-fast-forward')
+      expect(readFixtureIdentity(work, remote)).toEqual(divergent)
+    } finally {
+      removeOwnedFixtureRoot(fixtureRoot)
+    }
+
+    const synchronized = createFixture(false)
+    try {
+      const { work, remote } = synchronized
+      const probe = installFixtureProbe(work)
+      const before = readFixtureIdentity(work, remote)
+      expectProbeRefusal(
+        probe(releaseProbe(probeDigest(probe), before.head, 'founder-quiescence', 'unknown')),
+        'dispatch: unknown',
+      )
+      expect(readFixtureIdentity(work, remote)).toEqual(before)
+    } finally {
+      removeOwnedFixtureRoot(synchronized.fixtureRoot)
+    }
+  })
+})
 
 const rootCliProvenanceRequirements = [
   'Root selects a known/approved absolute Git Flow candidate without broad traversal',

@@ -185,13 +185,12 @@ describe('project model sheet contract', () => {
       '`workspace-write` and `auto_review` do not grant read-only or Full Access',
       'hard model, effort, or budget constraint',
       "repository-local pinned PStack provenance and the Parent's read-only Stage A",
-      'The admitted Child must complete Stage B before any mutation',
       '`App15368` `check=PASS` on the exact immutable PR HEAD',
       'distinct native Reviewer Child',
       'inspects the full diff without changing Source, tests, generated output, Git, database, data, or PR',
       'Founder alone merges protected branches',
-      'Reuse evidence on reentry only if Host/owner/ref/PStack match',
-      'absent/conflicting proof outside WAIT',
+      'Reuse unchanged evidence on reentry only within the same authority',
+      'absent/conflicting proof outside an authorized HOLD or WAIT',
       'Before any command, verify its script, configuration, fixture, output paths, and effects against the Work Order',
       'Do not run broad suites by default',
     ]) {
@@ -263,7 +262,7 @@ describe('project model sheet contract', () => {
       '- Writer, source, commands, platform: [Implementation](executor/implementation.md).',
       '- Pre-PR/final-HEAD Reviewer: [Review](executor/review.md).',
       '- Git Flow, PR/CI, current-base: [Delivery](executor/delivery.md).',
-      '- Authorized postmerge FF/no-op: [Checkout release](executor/checkout-release.md).',
+      '- Authorized checkout-only postmerge maintenance: [Checkout release](executor/checkout-release.md).',
       '- STOP, reentry, grants: [Recovery](executor/recovery.md).',
     ] as const
     expect(directRoutes).toHaveLength(6)
@@ -368,7 +367,7 @@ describe('project model sheet contract', () => {
     expect(agents).toContain('Other `.env*` variants and production credentials remain protected')
     expect(agents).not.toContain('Never read, hash, log, move, or modify `.env`.')
     expect(read('docs/engineering/executor/admission.md')).toContain(
-      'Git Delivery guard inspects exact root `!! .env` metadata only',
+      'Git Delivery Guard inspects exact root `!! .env` metadata only',
     )
     expect(read('docs/engineering/executor/implementation.md')).toContain(
       'Vitest setup and Playwright may load the exact repository-root `.env`',
@@ -384,6 +383,33 @@ describe('project model sheet contract', () => {
     const review = read('docs/engineering/executor/review.md')
     expect(review).toContain('HOST_ENFORCEMENT=workspace-write/NOT_ENFORCED')
     expect(review).toContain('A Reviewer is a distinct native Child, never the Writer.')
+  })
+
+  it('routes Stage B and Guard to NORMAL Source and checkout release to Maintenance', () => {
+    const guide = read('docs/engineering/executor-guide.md')
+    const agents = read('AGENTS.md')
+    const checkoutRelease = read('docs/engineering/executor/checkout-release.md')
+    const routesSourceAndMaintenance = (source: string) => {
+      const paragraphs = source.split('\n\n')
+      const sourceRoute = paragraphs.find((text) => text.startsWith('For NORMAL `SOURCE`'))
+      const maintenanceRoute = paragraphs.find((text) => text.startsWith('For checkout-only `NON_SOURCE`'))
+      return Boolean(
+        sourceRoute?.includes('Complete Writer Stage B before Source effects') &&
+          sourceRoute.includes('Root verifies Stage B, Guard') &&
+          sourceRoute.includes('SOURCE_MUTATION_ALLOWED') &&
+          maintenanceRoute?.includes('Checkout release route') &&
+          maintenanceRoute.includes('exclusive Maintenance Child under the unused grant') &&
+          maintenanceRoute.includes('apply to Source work') &&
+          maintenanceRoute.includes('common safety, exact-merge evidence, and a fresh pre-effect check') &&
+          !source.includes('complete Stage B before any mutation'),
+      )
+    }
+
+    expect(routesSourceAndMaintenance(guide)).toBe(true)
+    expect(routesSourceAndMaintenance(guide.replace('For NORMAL `SOURCE`', 'For all tasks'))).toBe(false)
+    expect(routesSourceAndMaintenance(guide.replace('apply to Source work', 'apply to every checkout'))).toBe(false)
+    expect(agents).toContain('exclusive Maintenance Child under the [checkout-release procedure]')
+    expect(checkoutRelease).toContain('Source PStack Stage A/B, the AC ledger, the Git Delivery Guard, and candidate review have no trigger for this operation')
   })
 
   it('requires a verified env-loader target and permits waiting for replacement evidence', () => {
@@ -405,7 +431,7 @@ describe('project model sheet contract', () => {
       'WAIT for pending CI/Reviewer if authority is valid and no dispatch is unresolved',
     )
     expect(guide).toContain(
-      'STOP on unsafe/unproven effects; STOP for absent/conflicting proof outside WAIT',
+      'STOP on unsafe/unproven effects or absent/conflicting proof outside an authorized HOLD or WAIT',
     )
   })
 
