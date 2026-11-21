@@ -76,7 +76,8 @@ const runGit = (cwd: string, args: string[]) =>
   })
 
 const runGitFlow = (cwd: string, args: string[], rewriteOriginTo?: string) => {
-  if (!nativeGitFlowPath) throw new Error('GIT_FLOW_BIN must point to the pinned git-flow-next binary')
+  if (!nativeGitFlowPath)
+    throw new Error('GIT_FLOW_BIN must point to the pinned git-flow-next binary')
   const env: NodeJS.ProcessEnv = { ...process.env, GIT_OPTIONAL_LOCKS: '0' }
   if (rewriteOriginTo) {
     env.GIT_CONFIG_COUNT = '1'
@@ -97,11 +98,7 @@ const configureIdentity = (cwd: string) => {
 }
 
 const configureOriginRewrite = (cwd: string, remote: string) =>
-  runGit(cwd, [
-    'config',
-    `url.${remote}.insteadOf`,
-    'https://github.com/bemoat/web-starter-v2.git',
-  ])
+  runGit(cwd, ['config', `url.${remote}.insteadOf`, 'https://github.com/bemoat/web-starter-v2.git'])
 
 const fixtureTransport = (cwd: string, remote: string) => ({
   readRemoteRef: (canonicalOrigin: string, ref: string) => {
@@ -125,10 +122,7 @@ const fixtureTransport = (cwd: string, remote: string) => ({
 })
 
 const readFixtureRemoteRefs = (_cwd: string, remote: string) => {
-  const output = runGit(remote, [
-    'for-each-ref',
-    '--format=%(objectname) %(refname)',
-  ]).trim()
+  const output = runGit(remote, ['for-each-ref', '--format=%(objectname) %(refname)']).trim()
   if (!output) return new Map<string, string>()
   const refs = new Map<string, string>()
   for (const line of output.split(/\r?\n/)) {
@@ -158,7 +152,10 @@ const createFixtureRoot = () => {
     try {
       removeOwnedFixtureRoot(fixtureRoot)
     } catch (cleanupError) {
-      throw new AggregateError([identityFailure, cleanupError], 'fixture root failed identity and safe cleanup checks')
+      throw new AggregateError(
+        [identityFailure, cleanupError],
+        'fixture root failed identity and safe cleanup checks',
+      )
     }
     throw identityFailure
   }
@@ -195,7 +192,10 @@ const snapshotFixtureFiles = (root: string) => {
     const mode = metadata.mode & 0o7777
 
     if (metadata.isSymbolicLink()) {
-      entries.push([relativePath, { type: 'symlink', mode, size: metadata.size, target: readlinkSync(path) }])
+      entries.push([
+        relativePath,
+        { type: 'symlink', mode, size: metadata.size, target: readlinkSync(path) },
+      ])
       return
     }
     if (metadata.isDirectory()) {
@@ -247,10 +247,7 @@ const readFixtureIdentity = (cwd: string, remote: string) => ({
   branch: runGit(cwd, ['branch', '--show-current']).trim(),
   head: runGit(cwd, ['rev-parse', 'HEAD']).trim(),
   headTarget: runGit(cwd, ['symbolic-ref', '--quiet', 'HEAD']).trim(),
-  localRefs: runGit(cwd, [
-    'for-each-ref',
-    '--format=%(refname) %(objectname) %(symref)',
-  ]).trim(),
+  localRefs: runGit(cwd, ['for-each-ref', '--format=%(refname) %(objectname) %(symref)']).trim(),
   status: runGit(cwd, ['status', '--porcelain', '--ignored=matching', '--untracked-files=all']),
   ...readFixtureRemoteIdentity(remote),
   remoteHeadTarget: runGit(remote, ['symbolic-ref', '--quiet', 'HEAD']).trim(),
@@ -299,38 +296,38 @@ const createProofInput = (
   if (!remoteRef) throw new Error('push fixture requires a live remote topic ref')
 
   return JSON.stringify({
-      schema_version: 1,
-      issue: '70',
-      work_order_url: 'https://github.com/bemoat/web-starter-v2/issues/70#issuecomment-6758876689',
-      founder_attestation_url:
-        'https://github.com/bemoat/web-starter-v2/issues/70#issuecomment-6758919005',
-      task_scope: 'SOURCE',
-      mode: 'PR_FIRST_FINAL_HEAD',
-      kind,
-      action,
-      origin: state.origin,
-      ref: `refs/heads/${state.branch}`,
-      upstream: `origin/${state.branch}`,
-      head: state.head,
-      tree: state.tree,
-      reviewed_base: state.liveBaseHead,
-      merge_base: state.mergeBase,
-      diff_fingerprint: state.diffFingerprint,
-      material_inputs: 'fixture-only',
-      writer_child: 'writer-fixture',
-      reviewer_child: 'NOT_REQUIRED_LEGACY_MODE',
-      host: 'fixture workspace-write',
-      permissions: 'fixture auto_review',
-      reviewer_verdict: 'LEGACY_PR_FIRST_AUTHORIZED',
-      findings: 'NOT_APPLICABLE_LEGACY_PR_FIRST',
-      no_mutation: 'NOT_APPLICABLE_LEGACY_PR_FIRST',
-      root_readback: 'fixture root readback',
-      root_provenance: 'ROOT_PROVENANCE_VERIFIED',
-      remote_ref: remoteRef,
-      current_base: state.liveBaseHead,
-      observed_at: '2026-01-01T00:00:00.000Z',
-      ...overrides,
-    })
+    schema_version: 1,
+    issue: '70',
+    work_order_url: 'https://github.com/bemoat/web-starter-v2/issues/70#issuecomment-6758876689',
+    founder_attestation_url:
+      'https://github.com/bemoat/web-starter-v2/issues/70#issuecomment-6758919005',
+    task_scope: 'SOURCE',
+    mode: 'PR_FIRST_FINAL_HEAD',
+    kind,
+    action,
+    origin: state.origin,
+    ref: `refs/heads/${state.branch}`,
+    upstream: `origin/${state.branch}`,
+    head: state.head,
+    tree: state.tree,
+    reviewed_base: state.liveBaseHead,
+    merge_base: state.mergeBase,
+    diff_fingerprint: state.diffFingerprint,
+    material_inputs: 'fixture-only',
+    writer_child: 'writer-fixture',
+    reviewer_child: 'NOT_REQUIRED_LEGACY_MODE',
+    host: 'fixture workspace-write',
+    permissions: 'fixture auto_review',
+    reviewer_verdict: 'LEGACY_PR_FIRST_AUTHORIZED',
+    findings: 'NOT_APPLICABLE_LEGACY_PR_FIRST',
+    no_mutation: 'NOT_APPLICABLE_LEGACY_PR_FIRST',
+    root_readback: 'fixture root readback',
+    root_provenance: 'ROOT_PROVENANCE_VERIFIED',
+    remote_ref: remoteRef,
+    current_base: state.liveBaseHead,
+    observed_at: '2026-01-01T00:00:00.000Z',
+    ...overrides,
+  })
 }
 
 const createProof = (
@@ -349,7 +346,10 @@ const assertFixtureAdmission = (
   proof?: ReturnType<typeof createProof>,
 ) => assertGitFlowAdmission(action, kind, cwd, proof, fixtureTransport(cwd, remote))
 
-const createFixture = (initializeGitFlow: boolean, beforeReturn?: (fixtureRoot: string) => void) => {
+const createFixture = (
+  initializeGitFlow: boolean,
+  beforeReturn?: (fixtureRoot: string) => void,
+) => {
   const fixtureRoot = createFixtureRoot()
   const remote = join(fixtureRoot, 'remote.git')
   const seed = join(fixtureRoot, 'seed')
@@ -386,7 +386,10 @@ const createFixture = (initializeGitFlow: boolean, beforeReturn?: (fixtureRoot: 
     try {
       removeOwnedFixtureRoot(fixtureRoot)
     } catch (cleanupError) {
-      throw new AggregateError([error, cleanupError], 'fixture setup failed and owned cleanup could not be verified')
+      throw new AggregateError(
+        [error, cleanupError],
+        'fixture setup failed and owned cleanup could not be verified',
+      )
     }
     throw error
   }
@@ -399,15 +402,22 @@ function installFixtureProbe(work: string) {
   mkdirSync(dirname(script), { recursive: true })
   writeFileSync(script, readFileSync(resolve(probePath)))
   writeFileSync(join(work, '.git', 'info', 'exclude'), '\n/.agents/\n', { flag: 'a' })
-  return (args: string[], { cwd = work, env = {} }: {
-    cwd?: string
-    env?: NodeJS.ProcessEnv
-  } = {}) => spawnSync(process.execPath, [script, ...args], {
-    cwd,
-    env: { ...process.env, ...env },
-    encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'pipe'],
-  })
+  return (
+    args: string[],
+    {
+      cwd = work,
+      env = {},
+    }: {
+      cwd?: string
+      env?: Record<string, string>
+    } = {},
+  ) =>
+    spawnSync(process.execPath, [script, ...args], {
+      cwd,
+      env: { ...process.env, ...env },
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    })
 }
 
 type FixtureProbe = ReturnType<typeof installFixtureProbe>
@@ -423,17 +433,18 @@ function probeResult(probe: FixtureProbe, args: string[]) {
 
 function probeDigest(probe: FixtureProbe) {
   const observed = probeResult(probe, ['snapshot'])
-  if (typeof observed !== 'object' || observed === null ||
-      !('digest' in observed) || typeof observed.digest !== 'string') {
+  if (
+    typeof observed !== 'object' ||
+    observed === null ||
+    !('digest' in observed) ||
+    typeof observed.digest !== 'string'
+  ) {
     throw new Error('fixture probe did not return a digest')
   }
   return observed.digest
 }
 
-function expectProbeRefusal(
-  result: ReturnType<FixtureProbe>,
-  reason: string,
-) {
+function expectProbeRefusal(result: ReturnType<FixtureProbe>, reason: string) {
   expect(result.error).toBeUndefined()
   expect(result.stdout).toBe('')
   expect(result.status).toBe(1)
@@ -450,7 +461,8 @@ function releaseProbe(
   return ['release-step', digest, custody, dispatch, merge, ancestry]
 }
 
-const fixtureHead = (work: string, ref = 'HEAD') => runGit(work, ['rev-parse', '--verify', ref]).trim()
+const fixtureHead = (work: string, ref = 'HEAD') =>
+  runGit(work, ['rev-parse', '--verify', ref]).trim()
 
 function advanceFixtureDev(fixtureRoot: string, path: string) {
   const seed = join(fixtureRoot, 'seed')
@@ -472,11 +484,13 @@ describe('Recovery Git probe and checkout release', () => {
       const inventory = join(fixtureRoot, 'probe-commands.jsonl')
       const actualGit = execFileSync('which', ['git'], { encoding: 'utf8' }).trim()
       mkdirSync(wrapper)
-      writeFileSync(join(wrapper, 'git'), [
-        `#!${process.execPath}`,
-        "import { appendFileSync } from 'node:fs'",
-        "import { spawnSync } from 'node:child_process'",
-        `appendFileSync(${JSON.stringify(inventory)}, JSON.stringify({
+      writeFileSync(
+        join(wrapper, 'git'),
+        [
+          `#!${process.execPath}`,
+          "import { appendFileSync } from 'node:fs'",
+          "import { spawnSync } from 'node:child_process'",
+          `appendFileSync(${JSON.stringify(inventory)}, JSON.stringify({
           cwd: process.cwd(),
           args: process.argv.slice(2),
           locks: process.env.GIT_OPTIONAL_LOCKS,
@@ -484,10 +498,12 @@ describe('Recovery Git probe and checkout release', () => {
             .some((key) => process.env[key] !== undefined),
           protocols: process.env.GIT_ALLOW_PROTOCOL,
         }) + '\\n')`,
-        `const result = spawnSync(${JSON.stringify(actualGit)}, process.argv.slice(2), { stdio: 'inherit' })`,
-        'process.exit(result.status ?? 1)',
-        '',
-      ].join('\n'), { mode: 0o755 })
+          `const result = spawnSync(${JSON.stringify(actualGit)}, process.argv.slice(2), { stdio: 'inherit' })`,
+          'process.exit(result.status ?? 1)',
+          '',
+        ].join('\n'),
+        { mode: 0o755 },
+      )
       const env = {
         PATH: `${wrapper}${delimiter}${process.env.PATH ?? ''}`,
         GIT_OPTIONAL_LOCKS: '1',
@@ -501,9 +517,17 @@ describe('Recovery Git probe and checkout release', () => {
       const remoteBefore = snapshotFixtureFiles(remote)
 
       for (const args of [
-        ['fetch', 'origin'], ['switch', 'dev'], ['commit'], ['push'], ['merge'], ['clean', '-fd'],
-        ['--git-dir', remote, 'status'], ['snapshot', '-C', remote], ['snapshot', '--help'],
-        ['changed-paths', oid, '--output=redirected-trace'], ['ancestry', 'HEAD', oid],
+        ['fetch', 'origin'],
+        ['switch', 'dev'],
+        ['commit'],
+        ['push'],
+        ['merge'],
+        ['clean', '-fd'],
+        ['--git-dir', remote, 'status'],
+        ['snapshot', '-C', remote],
+        ['snapshot', '--help'],
+        ['changed-paths', oid, '--output=redirected-trace'],
+        ['ancestry', 'HEAD', oid],
       ]) {
         expectProbeRefusal(probe(args, { env }), 'unsupported probe or arguments')
       }
@@ -515,10 +539,25 @@ describe('Recovery Git probe and checkout release', () => {
         expect(result.status, result.stderr).toBe(0)
         expect(result.stderr).toBe('')
       }
-      const calls = readFileSync(inventory, 'utf8').trim().split('\n').map((line) => JSON.parse(line))
+      const calls = readFileSync(inventory, 'utf8')
+        .trim()
+        .split('\n')
+        .map((line) => JSON.parse(line))
       expect(calls.map(({ args }) => args[6])).toEqual([
-        'config', 'rev-parse', 'symbolic-ref', 'rev-parse', 'for-each-ref', 'worktree',
-        'ls-files', 'status', 'config', 'rev-parse', 'merge-base', 'config', 'rev-parse', 'diff',
+        'config',
+        'rev-parse',
+        'symbolic-ref',
+        'rev-parse',
+        'for-each-ref',
+        'worktree',
+        'ls-files',
+        'status',
+        'config',
+        'rev-parse',
+        'merge-base',
+        'config',
+        'rev-parse',
+        'diff',
       ])
       for (const call of calls) {
         expect(call).toMatchObject({ cwd: work, locks: '0', redirected: false, protocols: '' })
@@ -554,8 +593,12 @@ describe('Recovery Git probe and checkout release', () => {
     try {
       const probe = installFixtureProbe(work)
       const opening = probeDigest(probe)
-      const check = (custody = 'founder-quiescence', dispatch = 'clear', digest = opening) =>
-        ['check', digest, custody, dispatch]
+      const check = (custody = 'founder-quiescence', dispatch = 'clear', digest = opening) => [
+        'check',
+        digest,
+        custody,
+        dispatch,
+      ]
       const admin = join(work, '.git')
       const oldTime = lstatSync(admin).mtimeMs
       const changedTime = (oldTime - 60_000) / 1_000
@@ -570,7 +613,10 @@ describe('Recovery Git probe and checkout release', () => {
       const locked = probeDigest(probe)
       expectProbeRefusal(probe(check()), 'Git lock or operation in progress')
       rmSync(lock)
-      expectProbeRefusal(probe(check('founder-quiescence', 'clear', locked)), 'checkout evidence changed')
+      expectProbeRefusal(
+        probe(check('founder-quiescence', 'clear', locked)),
+        'checkout evidence changed',
+      )
       expect(probeResult(probe, check())).toEqual({ observation: 'STABLE' })
 
       runGit(work, ['update-index', '--assume-unchanged', 'tracked.txt'])
@@ -595,7 +641,10 @@ describe('Recovery Git probe and checkout release', () => {
       runGit(work, ['update-index', '--no-skip-worktree', 'tracked.txt'])
       const beforeRefChange = probeDigest(probe)
       runGit(work, ['branch', 'unexplained-ref'])
-      expectProbeRefusal(probe(check('founder-quiescence', 'clear', beforeRefChange)), 'checkout evidence changed')
+      expectProbeRefusal(
+        probe(check('founder-quiescence', 'clear', beforeRefChange)),
+        'checkout evidence changed',
+      )
     } finally {
       removeOwnedFixtureRoot(fixtureRoot)
     }
@@ -608,11 +657,19 @@ describe('Recovery Git probe and checkout release', () => {
       const before = readFixtureIdentity(work, remote)
       const digest = probeDigest(probe)
       for (const custody of ['writer-release', 'founder-quiescence']) {
-        expect(probeResult(probe, releaseProbe(digest, before.head, custody))).toEqual({ next: 'NO_OP' })
+        expect(probeResult(probe, releaseProbe(digest, before.head, custody))).toEqual({
+          next: 'NO_OP',
+        })
       }
       expectProbeRefusal(probe(releaseProbe(digest, before.head, 'missing')), 'custody: missing')
-      expectProbeRefusal(probe(releaseProbe(digest, before.head, 'competing')), 'custody: competing')
-      expectProbeRefusal(probe(releaseProbe(digest, before.head, 'founder-quiescence', 'pending')), 'dispatch: pending')
+      expectProbeRefusal(
+        probe(releaseProbe(digest, before.head, 'competing')),
+        'custody: competing',
+      )
+      expectProbeRefusal(
+        probe(releaseProbe(digest, before.head, 'founder-quiescence', 'pending')),
+        'dispatch: pending',
+      )
       expect(readFixtureIdentity(work, remote)).toEqual(before)
     } finally {
       removeOwnedFixtureRoot(fixtureRoot)
@@ -654,17 +711,32 @@ describe('Recovery Git probe and checkout release', () => {
         env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' },
       })
       expect(remoteAncestry.status).toBe(0)
-      expectProbeRefusal(probe(releaseProbe(opening, merge)), 'remote ancestry evidence unavailable')
-      expect(probeResult(probe, releaseProbe(opening, merge, 'founder-quiescence', 'clear', 'remote-verified')))
-        .toEqual({ next: 'FETCH_DEV' })
+      expectProbeRefusal(
+        probe(releaseProbe(opening, merge)),
+        'remote ancestry evidence unavailable',
+      )
+      expect(
+        probeResult(
+          probe,
+          releaseProbe(opening, merge, 'founder-quiescence', 'clear', 'remote-verified'),
+        ),
+      ).toEqual({ next: 'FETCH_DEV' })
       runGit(work, [
-        'fetch', '--no-tags', '--no-prune', '--no-recurse-submodules', '--no-write-fetch-head',
-        '--refmap=', 'origin', `${merge}:refs/remotes/origin/dev`,
+        'fetch',
+        '--no-tags',
+        '--no-prune',
+        '--no-recurse-submodules',
+        '--no-write-fetch-head',
+        '--refmap=',
+        'origin',
+        `${merge}:refs/remotes/origin/dev`,
       ])
       expect(fixtureHead(work, 'refs/remotes/origin/dev')).toBe(merge)
       expect(fixtureHead(work)).toBe(stale)
       expect(readFixtureRemoteIdentity(remote)).toEqual(remoteBefore)
-      expect(probeResult(probe, releaseProbe(probeDigest(probe), merge))).toEqual({ next: 'FAST_FORWARD_DEV' })
+      expect(probeResult(probe, releaseProbe(probeDigest(probe), merge))).toEqual({
+        next: 'FAST_FORWARD_DEV',
+      })
       runGit(work, ['merge', '--ff-only', '--no-overwrite-ignore', merge])
       expect(probeResult(probe, releaseProbe(probeDigest(probe), merge))).toEqual({ next: 'NO_OP' })
       expect(fixtureHead(work)).toBe(merge)
@@ -686,7 +758,10 @@ describe('Recovery Git probe and checkout release', () => {
       writeFileSync(join(ignored, 'incoming.txt'), 'preserve ignored fixture data\n')
       writeFileSync(join(work, '.git', 'info', 'exclude'), '\n/generated/\n', { flag: 'a' })
       const blocked = readFixtureIdentity(work, remote)
-      expectProbeRefusal(probe(releaseProbe(probeDigest(probe), merge)), 'collide with ignored or untracked WIP')
+      expectProbeRefusal(
+        probe(releaseProbe(probeDigest(probe), merge)),
+        'collide with ignored or untracked WIP',
+      )
       expect(readFixtureIdentity(work, remote)).toEqual(blocked)
 
       rmSync(join(ignored, 'incoming.txt'))
@@ -730,7 +805,7 @@ const writerCliHandoffRequirements = [
   'The Writer independently rechecks the same path and literal version output exactly `2.1.0 (git-flow-next)` before Stage B PASS',
   'records its path and version readback in the Stage B receipt before PASS',
   'An unset or unverified path, wrong version, legacy `git-flow` alias, or PATH-only lookup blocks Stage B and mutation',
-  'Set `GIT_FLOW_BIN` to the verified absolute path in the current Child\'s shell and explicitly include it in each guarded command environment',
+  "Set `GIT_FLOW_BIN` to the verified absolute path in the current Child's shell and explicitly include it in each guarded command environment",
   'Do not install or download a CLI or change global `PATH` or configuration',
 ]
 
@@ -769,15 +844,21 @@ describe('Git Flow delivery admission', () => {
         expect(readVerifiedPolicyBlob(path, expectedBlob)).toEqual(trustedBytes)
 
         writeFileSync(path, alteredBytes)
-        expect(() => readVerifiedPolicyBlob(path, expectedBlob)).toThrow('STOP: POLICY_PROVENANCE_MISMATCH')
-        expect(() => readVerifiedPolicyBlob(join(fixtureRoot, `missing-${filename}`), expectedBlob)).toThrow(
+        expect(() => readVerifiedPolicyBlob(path, expectedBlob)).toThrow(
           'STOP: POLICY_PROVENANCE_MISMATCH',
         )
+        expect(() =>
+          readVerifiedPolicyBlob(join(fixtureRoot, `missing-${filename}`), expectedBlob),
+        ).toThrow('STOP: POLICY_PROVENANCE_MISMATCH')
       }
 
       const admissionSource = readFileSync(admissionGuardPath, 'utf8')
-      expect(admissionSource).toContain('readVerifiedPolicyBlob(policyJsonPath, expectedPolicyBlob)')
-      expect(admissionSource).toContain('readVerifiedPolicyBlob(policyAdapterPath, expectedAdapterBlob)')
+      expect(admissionSource).toContain(
+        'readVerifiedPolicyBlob(policyJsonPath, expectedPolicyBlob)',
+      )
+      expect(admissionSource).toContain(
+        'readVerifiedPolicyBlob(policyAdapterPath, expectedAdapterBlob)',
+      )
       expect(() => assertPolicyBlobProvenance(undefined, '0'.repeat(40))).toThrow(
         'STOP: POLICY_PROVENANCE_MISMATCH',
       )
@@ -865,7 +946,8 @@ describe('Git Flow delivery admission', () => {
       }
 
       if (originalMoved) {
-        if (existsSync(fixtureRoot)) throw new Error('fixture replacement remains at the registered path')
+        if (existsSync(fixtureRoot))
+          throw new Error('fixture replacement remains at the registered path')
         const moved = lstatSync(registeredRoot, { bigint: true })
         if (
           !moved.isDirectory() ||
@@ -903,8 +985,10 @@ describe('Git Flow delivery admission', () => {
     expect(skill).toContain('hotfix/*')
     expect(skill).toContain('ordinary non-force push')
     expect(skill).toContain('command-order sketch, not a standalone or copy-paste shell script')
-    expect(skill).toContain('Root supplies the exact single-use proof bytes directly to that process\'s stdin')
-    expect(skill).toContain('Root supplies proof bytes directly to this Guard\'s stdin')
+    expect(skill).toContain(
+      "Root supplies the exact single-use proof bytes directly to that process's stdin",
+    )
+    expect(skill).toContain("Root supplies proof bytes directly to this Guard's stdin")
     expect(skill).toContain('Never store proof in a file or environment variable')
     for (const [kind, effect] of [
       ['feature', '"$GIT_FLOW_BIN" feature publish'],
@@ -932,7 +1016,11 @@ describe('Git Flow delivery admission', () => {
         rootCliProvenanceRequirements,
       ],
       [
-        without(delivery, 'exact `<absolute path> version` output `2.1.0 (git-flow-next)`', 'a compatible version'),
+        without(
+          delivery,
+          'exact `<absolute path> version` output `2.1.0 (git-flow-next)`',
+          'a compatible version',
+        ),
         rootCliProvenanceRequirements,
       ],
       [
@@ -976,19 +1064,26 @@ describe('Git Flow delivery admission', () => {
     const laterPush = laterPushRequirements[1]
     const invalidFixtures = [
       delivery.replace(initialPublish, initialPublish.replace('one pinned', 'two pinned')),
-      delivery.replace(laterPush, laterPush.replace('explicit ordinary command', 'explicit force command')),
+      delivery.replace(
+        laterPush,
+        laterPush.replace('explicit ordinary command', 'explicit force command'),
+      ),
       delivery.replace('Never invoke Git Flow publish again on this already-published branch.', ''),
       delivery.replace('before creating the actual PR', 'after PR creation'),
       delivery.replace('Any new H invalidates old-H CI', 'Any new H preserves old-H CI'),
       delivery.replace(
         laterPush,
-        laterPush.replace('run the distinct `push` admission guard with fresh per-H proof, then ', ''),
+        laterPush.replace(
+          'run the distinct `push` admission guard with fresh per-H proof, then ',
+          '',
+        ),
       ),
     ]
     expect(invalidFixtures).toHaveLength(6)
     for (const fixture of invalidFixtures) {
       expect(
-        missingRequirements(fixture, [...initialPublishRequirements, ...laterPushRequirements]).length,
+        missingRequirements(fixture, [...initialPublishRequirements, ...laterPushRequirements])
+          .length,
       ).toBeGreaterThan(0)
     }
 
@@ -1085,7 +1180,13 @@ describe('Git Flow delivery admission', () => {
       expectStartRefusal('release', 'release start requires dev')
       expectStartRefusal('hotfix', 'hotfix start requires main')
       expect(() =>
-        assertFixtureAdmission('publish', 'feature', work, remote, createProof(work, remote, 'publish', 'feature')),
+        assertFixtureAdmission(
+          'publish',
+          'feature',
+          work,
+          remote,
+          createProof(work, remote, 'publish', 'feature'),
+        ),
       ).not.toThrow()
       expectPublishRefusal(
         'release',
@@ -1109,7 +1210,13 @@ describe('Git Flow delivery admission', () => {
       runGit(work, ['config', '--unset-all', 'branch.feature/4-git-flow-fixture.remote'])
       runGit(work, ['config', '--unset-all', 'branch.feature/4-git-flow-fixture.merge'])
       expect(() =>
-        assertFixtureAdmission('publish', 'feature', work, remote, createProof(work, remote, 'publish', 'feature')),
+        assertFixtureAdmission(
+          'publish',
+          'feature',
+          work,
+          remote,
+          createProof(work, remote, 'publish', 'feature'),
+        ),
       ).not.toThrow()
       runGit(work, ['switch', 'dev'])
       expect(() => assertGitFlowAdmission('start', 'release', work)).not.toThrow()
@@ -1176,13 +1283,12 @@ describe('Git Flow delivery admission', () => {
         expectedError: 'publish/push proof is required',
       })
       expect(() => parsePublishProof('{', 'publish', 'feature')).toThrow('not valid JSON')
-      expect(() => parsePublishProof('{"schema_version":1,"schema_version":1}', 'publish', 'feature'))
-        .toThrow('duplicate keys or noncanonical encoding')
+      expect(() =>
+        parsePublishProof('{"schema_version":1,"schema_version":1}', 'publish', 'feature'),
+      ).toThrow('duplicate keys or noncanonical encoding')
 
       const proof = createProof(work, remote, 'publish', 'feature')
-      expect(() =>
-        parsePublishProof(JSON.stringify(proof), 'publish', 'feature'),
-      ).not.toThrow()
+      expect(() => parsePublishProof(JSON.stringify(proof), 'publish', 'feature')).not.toThrow()
       const untrustedField = 'privateCredentialValue'
       const malformed = JSON.stringify({ ...proof, [untrustedField]: 'field' })
       let unknownFieldError: unknown
@@ -1248,7 +1354,8 @@ describe('Git Flow delivery admission', () => {
         cwd: work,
         remote,
         guard: () => runGitFlowAdmissionInput('publish', 'feature', work, crossIssueInput),
-        effect: () => runGit(work, ['push', remote, 'HEAD:refs/heads/feature/70-cross-issue-effect']),
+        effect: () =>
+          runGit(work, ['push', remote, 'HEAD:refs/heads/feature/70-cross-issue-effect']),
         expectedError: 'proof authority URLs must identify exact comments on its Issue',
       })
 
@@ -1257,7 +1364,8 @@ describe('Git Flow delivery admission', () => {
         cwd: work,
         remote,
         guard: () => runGitFlowAdmissionInput('publish', 'feature', work, unsupportedModeInput),
-        effect: () => runGit(work, ['push', remote, 'HEAD:refs/heads/feature/70-unsupported-mode-effect']),
+        effect: () =>
+          runGit(work, ['push', remote, 'HEAD:refs/heads/feature/70-unsupported-mode-effect']),
         expectedError: 'proof mode is unsupported',
       })
       const failedReviewInput = JSON.stringify({
@@ -1270,13 +1378,15 @@ describe('Git Flow delivery admission', () => {
       expectGuardDenialBeforeFixtureEffect({
         cwd: work,
         remote,
-        guard: () => runGitFlowAdmissionInput('publish', 'feature', work, failedReviewInput, {
-          readRemoteRef: (url, ref) => {
-            failedReviewRemoteReads += 1
-            return fixtureTransport(work, remote).readRemoteRef(url, ref)
-          },
-        }),
-        effect: () => runGit(work, ['push', remote, 'HEAD:refs/heads/feature/70-failed-review-effect']),
+        guard: () =>
+          runGitFlowAdmissionInput('publish', 'feature', work, failedReviewInput, {
+            readRemoteRef: (url, ref) => {
+              failedReviewRemoteReads += 1
+              return fixtureTransport(work, remote).readRemoteRef(url, ref)
+            },
+          }),
+        effect: () =>
+          runGit(work, ['push', remote, 'HEAD:refs/heads/feature/70-failed-review-effect']),
         expectedError: 'candidate Reviewer PASS is required',
       })
       expect(failedReviewRemoteReads).toBe(0)
@@ -1284,7 +1394,10 @@ describe('Git Flow delivery admission', () => {
         parsePublishProof(JSON.stringify({ ...proof, root_readback: '' }), 'publish', 'feature'),
       ).toThrow('proof evidence fields must not be empty')
 
-      const duplicateField = JSON.stringify(proof).replace('"issue":"70"', '"issue":"70","issue":"70"')
+      const duplicateField = JSON.stringify(proof).replace(
+        '"issue":"70"',
+        '"issue":"70","issue":"70"',
+      )
       expect(() => parsePublishProof(duplicateField, 'publish', 'feature')).toThrow(
         'duplicate keys or noncanonical encoding',
       )
@@ -1297,7 +1410,8 @@ describe('Git Flow delivery admission', () => {
         cwd: work,
         remote,
         guard: () => assertFixtureAdmission('publish', 'feature', work, remote, staleHead),
-        effect: () => runGit(work, ['push', remote, 'HEAD:refs/heads/feature/70-stale-head-effect']),
+        effect: () =>
+          runGit(work, ['push', remote, 'HEAD:refs/heads/feature/70-stale-head-effect']),
         expectedError: 'proof H does not match current HEAD',
       })
 
@@ -1312,14 +1426,16 @@ describe('Git Flow delivery admission', () => {
         cwd: work,
         remote,
         guard: () => assertFixtureAdmission('publish', 'feature', work, remote, staleFingerprint),
-        effect: () => runGit(work, ['push', remote, 'HEAD:refs/heads/feature/70-stale-fingerprint-effect']),
+        effect: () =>
+          runGit(work, ['push', remote, 'HEAD:refs/heads/feature/70-stale-fingerprint-effect']),
         expectedError: 'proof changed-path/mode/blob fingerprint is stale',
       })
       expectGuardDenialBeforeFixtureEffect({
         cwd: work,
         remote,
         guard: () => assertFixtureAdmission('publish', 'feature', work, remote, wrongTree),
-        effect: () => runGit(work, ['push', remote, 'HEAD:refs/heads/feature/70-wrong-tree-effect']),
+        effect: () =>
+          runGit(work, ['push', remote, 'HEAD:refs/heads/feature/70-wrong-tree-effect']),
         expectedError: 'proof tree does not match current HEAD',
       })
       const staleReviewedBase = createProof(work, remote, 'publish', 'feature', {
@@ -1329,7 +1445,8 @@ describe('Git Flow delivery admission', () => {
         cwd: work,
         remote,
         guard: () => assertFixtureAdmission('publish', 'feature', work, remote, staleReviewedBase),
-        effect: () => runGit(work, ['push', remote, 'HEAD:refs/heads/feature/70-stale-base-effect']),
+        effect: () =>
+          runGit(work, ['push', remote, 'HEAD:refs/heads/feature/70-stale-base-effect']),
         expectedError: 'proof reviewed/current base does not match live protected base',
       })
       const staleMergeBase = createProof(work, remote, 'publish', 'feature', {
@@ -1339,7 +1456,8 @@ describe('Git Flow delivery admission', () => {
         cwd: work,
         remote,
         guard: () => assertFixtureAdmission('publish', 'feature', work, remote, staleMergeBase),
-        effect: () => runGit(work, ['push', remote, 'HEAD:refs/heads/feature/70-stale-merge-base-effect']),
+        effect: () =>
+          runGit(work, ['push', remote, 'HEAD:refs/heads/feature/70-stale-merge-base-effect']),
         expectedError: 'proof merge base is stale',
       })
 
@@ -1358,7 +1476,14 @@ describe('Git Flow delivery admission', () => {
       expectGuardDenialBeforeFixtureEffect({
         cwd: work,
         remote,
-        guard: () => assertFixtureAdmission('publish', 'feature', work, remote, createProof(work, remote, 'publish', 'feature')),
+        guard: () =>
+          assertFixtureAdmission(
+            'publish',
+            'feature',
+            work,
+            remote,
+            createProof(work, remote, 'publish', 'feature'),
+          ),
         effect: () => runGit(work, ['push', remote, `HEAD:${existingTopic}`]),
         expectedError: 'first publish requires the remote topic ref to be absent',
       })
@@ -1397,14 +1522,24 @@ describe('Git Flow delivery admission', () => {
           const topicRef = `refs/heads/${branch}`
 
           try {
-            runGit(work, ['remote', 'set-url', 'origin', 'https://github.com/bemoat/web-starter-v2.git'])
+            runGit(work, [
+              'remote',
+              'set-url',
+              'origin',
+              'https://github.com/bemoat/web-starter-v2.git',
+            ])
             if (kind === 'hotfix') runGit(work, ['switch', '--detach', 'origin/main'])
             else runGit(work, ['switch', 'dev'])
             runGit(work, ['switch', '-c', branch])
 
             let remoteHead: string | null = null
             if (action === 'push') {
-              runGit(work, ['commit', '--allow-empty', '-m', `fixture ${kind} ${action} published head`])
+              runGit(work, [
+                'commit',
+                '--allow-empty',
+                '-m',
+                `fixture ${kind} ${action} published head`,
+              ])
               remoteHead = runGit(work, ['rev-parse', 'HEAD']).trim()
               runGit(work, ['push', remote, `HEAD:${topicRef}`])
               runGit(work, ['update-ref', `refs/remotes/origin/${branch}`, remoteHead])
@@ -1467,14 +1602,24 @@ describe('Git Flow delivery admission', () => {
           const topicRef = `refs/heads/${branch}`
 
           try {
-            runGit(work, ['remote', 'set-url', 'origin', 'https://github.com/bemoat/web-starter-v2.git'])
+            runGit(work, [
+              'remote',
+              'set-url',
+              'origin',
+              'https://github.com/bemoat/web-starter-v2.git',
+            ])
             if (kind === 'hotfix') runGit(work, ['switch', '--detach', 'origin/main'])
             else runGit(work, ['switch', 'dev'])
             runGit(work, ['switch', '-c', branch])
 
             let remoteHead: string | null = null
             if (action === 'push') {
-              runGit(work, ['commit', '--allow-empty', '-m', `fixture NON_SOURCE ${kind} published head`])
+              runGit(work, [
+                'commit',
+                '--allow-empty',
+                '-m',
+                `fixture NON_SOURCE ${kind} published head`,
+              ])
               remoteHead = runGit(work, ['rev-parse', 'HEAD']).trim()
               runGit(work, ['push', remote, `HEAD:${topicRef}`])
               runGit(work, ['update-ref', `refs/remotes/origin/${branch}`, remoteHead])
@@ -1530,12 +1675,14 @@ describe('Git Flow delivery admission', () => {
       const remoteRefsBefore = readFixtureRemoteRefs(work, remote)
       let remoteReads = 0
 
-      expect(() => runGitFlowAdmissionInput('publish', 'feature', work, proofInput, {
-        readRemoteRef: (url, ref) => {
-          remoteReads += 1
-          return fixtureTransport(work, remote).readRemoteRef(url, ref)
-        },
-      })).toThrow('candidate NON_SOURCE mode is limited to release or hotfix')
+      expect(() =>
+        runGitFlowAdmissionInput('publish', 'feature', work, proofInput, {
+          readRemoteRef: (url, ref) => {
+            remoteReads += 1
+            return fixtureTransport(work, remote).readRemoteRef(url, ref)
+          },
+        }),
+      ).toThrow('candidate NON_SOURCE mode is limited to release or hotfix')
       expect(remoteReads).toBe(0)
       expect(runGit(work, ['rev-parse', 'HEAD']).trim()).toBe(headBefore)
       expect(runGit(work, ['status', '--porcelain', '--untracked-files=all'])).toBe(statusBefore)
@@ -1676,7 +1823,8 @@ describe('Git Flow delivery admission', () => {
         expectGuardDenialBeforeFixtureEffect({
           cwd: work,
           remote,
-          guard: () => runGitFlowAdmissionInput('publish', 'feature', work, proofInput, dependencies),
+          guard: () =>
+            runGitFlowAdmissionInput('publish', 'feature', work, proofInput, dependencies),
           effect: () => runGit(work, ['push', remote, 'HEAD:refs/heads/feature/70-hazard-effect']),
           expectedError: expected,
         })
@@ -1706,7 +1854,11 @@ describe('Git Flow delivery admission', () => {
       attempt('effective origin fetch URL is not canonical and singular')
       runGit(work, ['config', '--unset-all', `url.${remote}.insteadOf`])
 
-      runGit(work, ['config', `url.${remote}.pushInsteadOf`, 'https://github.com/bemoat/web-starter-v2.git'])
+      runGit(work, [
+        'config',
+        `url.${remote}.pushInsteadOf`,
+        'https://github.com/bemoat/web-starter-v2.git',
+      ])
       attempt('effective origin push URL is not canonical and singular')
       runGit(work, ['config', '--unset-all', `url.${remote}.pushInsteadOf`])
 
@@ -1715,7 +1867,11 @@ describe('Git Flow delivery admission', () => {
       runGit(work, ['config', '--unset-all', 'remote.origin.pushurl'])
 
       const pushOverrides = [
-        ['remote.origin.push', '+refs/heads/*:refs/heads/*', 'remote.origin.push refspecs are not permitted'],
+        [
+          'remote.origin.push',
+          '+refs/heads/*:refs/heads/*',
+          'remote.origin.push refspecs are not permitted',
+        ],
         ['remote.origin.mirror', 'true', 'remote.origin.mirror must not widen pushes'],
         [`branch.${branch}.pushRemote`, 'elsewhere', 'branch-specific pushRemote is not permitted'],
         ['remote.pushDefault', 'elsewhere', 'remote.pushDefault is not permitted'],
@@ -1745,11 +1901,9 @@ describe('Git Flow delivery admission', () => {
         },
       ]
       for (const option of booleanPushOptions) {
-        writeFileSync(
-          join(work, '.git', 'config'),
-          `\n[${option.section}]\n\t${option.name}\n`,
-          { flag: 'a' },
-        )
+        writeFileSync(join(work, '.git', 'config'), `\n[${option.section}]\n\t${option.name}\n`, {
+          flag: 'a',
+        })
         attempt(option.enabledMessage)
         runGit(work, ['config', '--unset-all', option.key])
 
@@ -1785,7 +1939,8 @@ describe('Git Flow delivery admission', () => {
         cwd: work,
         remote,
         guard: () => assertFixtureAdmission('publish', 'feature', work, remote, proof),
-        effect: () => runGit(work, ['push', remote, 'HEAD:refs/heads/feature/70-base-drift-fixture']),
+        effect: () =>
+          runGit(work, ['push', remote, 'HEAD:refs/heads/feature/70-base-drift-fixture']),
         expectedError: 'proof reviewed/current base does not match live protected base',
       })
     } finally {
@@ -1873,7 +2028,9 @@ describe('Git Flow delivery admission', () => {
       runGit(work, ['remote', 'set-url', 'origin', 'https://github.com/bemoat/web-starter-v2.git'])
       const indexLock = join(work, '.git', 'index.lock')
       writeFileSync(indexLock, 'fixture lock')
-      expect(() => assertGitFlowAdmission('start', 'feature', work)).toThrow('Git lock files are present')
+      expect(() => assertGitFlowAdmission('start', 'feature', work)).toThrow(
+        'Git lock files are present',
+      )
 
       rmSync(indexLock)
       expect(() => assertGitFlowAdmission('start', 'feature', work)).not.toThrow()
@@ -1930,7 +2087,13 @@ describe('Git Flow delivery admission', () => {
       expect(() => assertGitFlowAdmission('start', 'feature', work)).not.toThrow()
       runGit(work, ['switch', '-c', 'feature/git-flow-env-fixture'])
       expect(() =>
-        assertFixtureAdmission('publish', 'feature', work, remote, createProof(work, remote, 'publish', 'feature')),
+        assertFixtureAdmission(
+          'publish',
+          'feature',
+          work,
+          remote,
+          createProof(work, remote, 'publish', 'feature'),
+        ),
       ).not.toThrow()
     } finally {
       removeOwnedFixtureRoot(fixtureRoot)
@@ -2015,7 +2178,12 @@ describe('Git Flow delivery admission', () => {
         const { fixtureRoot, remote, work } = createFixture(true)
 
         try {
-          runGit(work, ['remote', 'set-url', 'origin', 'https://github.com/bemoat/web-starter-v2.git'])
+          runGit(work, [
+            'remote',
+            'set-url',
+            'origin',
+            'https://github.com/bemoat/web-starter-v2.git',
+          ])
           if (base === 'main') runGit(work, ['switch', 'main'])
           const baseSha = runGit(work, ['rev-parse', base]).trim()
 
@@ -2026,21 +2194,33 @@ describe('Git Flow delivery admission', () => {
           expect(runGit(work, ['rev-parse', 'HEAD']).trim()).toBe(baseSha)
           runGit(work, ['commit', '--allow-empty', '-m', `fixture ${kind}`])
           expect(() =>
-            assertFixtureAdmission('publish', kind, work, remote, createProof(work, remote, 'publish', kind)),
+            assertFixtureAdmission(
+              'publish',
+              kind,
+              work,
+              remote,
+              createProof(work, remote, 'publish', kind),
+            ),
           ).not.toThrow()
           runGitFlow(work, [kind, 'publish'], remote)
 
           expect(runGit(work, ['ls-remote', '--heads', remote, `refs/heads/${branch}`])).toContain(
             `refs/heads/${branch}`,
           )
-          expect(runGit(work, ['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}']).trim()).toBe(
-            `origin/${branch}`,
-          )
+          expect(
+            runGit(work, ['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}']).trim(),
+          ).toBe(`origin/${branch}`)
 
           runGit(work, ['fetch', remote, `refs/heads/${branch}:refs/remotes/origin/${branch}`])
           runGit(work, ['commit', '--allow-empty', '-m', `fixture ${kind} follow-up`])
           expect(() =>
-            assertFixtureAdmission('push', kind, work, remote, createProof(work, remote, 'push', kind)),
+            assertFixtureAdmission(
+              'push',
+              kind,
+              work,
+              remote,
+              createProof(work, remote, 'push', kind),
+            ),
           ).not.toThrow()
           runGit(work, [
             'push',
