@@ -21,7 +21,11 @@ Before any Git Flow start or publish, verify all of the following in the one can
 
 ### Bounded local Git observations
 
-Run the protected, verified `git-probe.ts` from its canonical checkout root with the pinned Node runtime and a Host-verified Git executable on `PATH`. Its local interface is:
+Run the protected, verified `git-probe.ts` from its canonical checkout root with a verified Node runtime and a Host-verified Git executable on `PATH`. For Node admission, read `.node-version` and `package.json#engines.node`, identify and verify the executable selected for `node`, and record its binary provenance and observed `node --version`. PASS only when the pinned and observed versions have the same `MAJOR.MINOR` and the observed runtime satisfies the declared `engines.node` range. The patch component may differ. Do not infer executable trust from the version string or the declared pin. Missing or unverifiable binary provenance, malformed versions or engine ranges, or an unsupported engine expression remain `NOT_VERIFIED`/STOP.
+
+For the current `.node-version=24.22.1` and `engines.node="^22.23.4 || >=24.22.1"`, the expected compatibility matrix is: `24.22.1` PASS; `24.22.3` PASS; `24.22.0` STOP because it is below the engine floor; `24.23.0` STOP because the minor differs; and `25.22.1` STOP because the major differs. This is a prospective rule and does not change any previous probe verdict. Record the pinned and observed versions, verified Node binary provenance, engine range, and verdict.
+
+Its local interface is:
 
 ```text
 node .agents/skills/git-delivery/scripts/git-probe.ts snapshot
