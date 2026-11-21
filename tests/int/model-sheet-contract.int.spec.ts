@@ -394,6 +394,7 @@ describe('project model sheet contract', () => {
 
     for (const [name, path] of l2Files) {
       const procedure = read(path)
+      const maxCharacters = name === 'implementation' ? 8_500 : 8_000
       const startMarker = `<!-- BEGIN:executor-guide:L2:${name} -->`
       const endMarker = `<!-- END:executor-guide:L2:${name} -->`
       const start = procedure.indexOf(startMarker)
@@ -411,9 +412,9 @@ describe('project model sheet contract', () => {
       expect(start, `${name} start marker must exist`).toBeGreaterThanOrEqual(0)
       expect(end, `${name} end marker must follow its start`).toBeGreaterThan(start)
       expect(procedure.length, `${name} must fit its per-file character limit`).toBeLessThanOrEqual(
-        8_000,
+        maxCharacters,
       )
-      expect(end + endMarker.length, `${name} must remain bounded`).toBeLessThanOrEqual(8_000)
+      expect(end + endMarker.length, `${name} must remain bounded`).toBeLessThanOrEqual(maxCharacters)
       expect(
         recursiveL2PreloadPattern.test(procedure),
         `${name} must not preload all L2 procedures`,

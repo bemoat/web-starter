@@ -62,7 +62,11 @@ const expectPolicyStop = (source: string, reason: string): void => {
   expect(() => parseAndValidatePolicy(source)).toThrow(`STOP: ${reason}`)
 }
 
-const expectOnlyRuleStops = (result: ReturnType<typeof evaluatePolicy>, stopRuleId: string): void => {
+const expectOnlyRuleStops = (
+  result: ReturnType<typeof evaluatePolicy>,
+  stopRuleId: string,
+  stopReasonCode: string,
+): void => {
   const expectedRuleIds: readonly string[] = [
     'HP-GIT-001', 'HP-GIT-002', 'HP-GIT-003', 'HP-GIT-004', 'HP-GIT-005', 'HP-PRE-001',
   ]
@@ -72,6 +76,18 @@ const expectOnlyRuleStops = (result: ReturnType<typeof evaluatePolicy>, stopRule
   expect(expectedRuleIds.map((ruleId) => actualById.get(ruleId))).toEqual(
     expectedRuleIds.map((ruleId) => ruleId === stopRuleId ? 'STOP' : 'ALLOW'),
   )
+  expect(result.rules.find(({ ruleId }) => ruleId === stopRuleId)).toEqual({
+    ruleId: stopRuleId,
+    decision: 'STOP',
+    reasonCode: stopReasonCode,
+  })
+  expect(result.rules.find(({ ruleId }) => ruleId === 'HP-PRE-001')).toEqual({
+    ruleId: 'HP-PRE-001',
+    decision: 'ALLOW',
+    reasonCode: 'EXACT_BOUNDED_SCRATCH_POLICY_MATCH',
+  })
+  expect(result.classification).toEqual({ decision: 'STOP', reasonCode: stopReasonCode })
+  expect(result.effectiveEffect).toEqual({ decision: 'STOP', reasonCode: stopReasonCode })
 }
 
 const authorizedWrite = (overrides: Partial<ScratchFacts> = {}): ScratchFacts => ({
@@ -91,6 +107,15 @@ const authorizedWrite = (overrides: Partial<ScratchFacts> = {}): ScratchFacts =>
   ...overrides,
 })
 
+const evaluateAuthorizedScratch = (
+  policy: ReturnType<typeof parseAndValidatePolicy>,
+  git: PolicyFacts['git'],
+): ReturnType<typeof evaluatePolicy> => evaluatePolicy(policy, {
+  ...defaultFacts(),
+  git,
+  scratch: authorizedWrite(),
+})
+
 describe('harness policy parser and evaluator', () => {
   it('parses the committed Registry and keeps behavior across whitespace and key-order refactors', () => {
     const source = policyText()
@@ -107,6 +132,27 @@ describe('harness policy parser and evaluator', () => {
       committedRegistry.rules.map(({ id, predicate }) => [id, predicate]),
     )
     expect(evaluatePolicy(policy, defaultFacts())).toEqual(evaluatePolicy(refactored, defaultFacts()))
+    const positive = evaluateAuthorizedScratch(policy, defaultFacts().git)
+    const refactoredPositive = evaluateAuthorizedScratch(refactored, defaultFacts().git)
+    expect(positive).toEqual(refactoredPositive)
+    expect(positive.classification).toEqual({ decision: 'ALLOW', reasonCode: 'EXACT_BOUNDED_SCRATCH_POLICY_MATCH' })
+    expect(positive.effectiveEffect).toEqual({ decision: 'ALLOW', reasonCode: 'EXACT_BOUNDED_SCRATCH_POLICY_MATCH' })
+
+    const safeGit = defaultFacts().git
+    const unsafeFacts: PolicyFacts = {
+      git: {
+        ...safeGit,
+        origin: {
+          ...safeGit.origin,
+          pushUrls: ['https://example.invalid/repo.git'],
+        },
+      },
+      scratch: authorizedWrite(),
+    }
+    const negative = evaluatePolicy(policy, unsafeFacts)
+    const refactoredNegative = evaluatePolicy(refactored, unsafeFacts)
+    expect(negative).toEqual(refactoredNegative)
+    expectOnlyRuleStops(negative, 'HP-GIT-001', 'CANONICAL_ORIGIN_MISMATCH')
     expect(evaluatePolicy(policy, defaultFacts()).classification).toEqual({
       decision: 'ALLOW',
       reasonCode: 'READ_ONLY_NO_SCRATCH_EFFECT',
@@ -190,7 +236,7 @@ describe('harness policy parser and evaluator', () => {
     expect(() => Reflect.construct(parseAndValidatePolicy, [policyText()])).toThrow()
   })
 
-  it('evaluates the Registry predicates against injected facts', () => {
+  it('keeps authorized scratch from overriding aggregate Git STOPs', () => {
     const policy = parseAndValidatePolicy(policyText())
     const facts = defaultFacts()
     const accepted = evaluatePolicy(policy, facts)
@@ -224,36 +270,36 @@ describe('harness policy parser and evaluator', () => {
     })
     expect(acceptedPreservedFiles.rules.map(({ decision }) => decision)).toEqual(Array(6).fill('ALLOW'))
 
-    const pushUrlMismatch = evaluatePolicy(policy, {
-      ...facts,
-      git: {
-        ...facts.git,
-        origin: {
-          fetchUrls: ['https://github.com/bemoat/web-starter-v2.git'],
-          pushUrls: ['https://example.invalid/repo.git'],
-        },
+    const evaluateWithAuthorizedScratch = (git: PolicyFacts['git']) =>
+      evaluatePolicy(policy, { ...facts, git, scratch: authorizedWrite() })
+
+    const pushUrlMismatch = evaluateWithAuthorizedScratch({
+      ...facts.git,
+      origin: {
+        ...facts.git.origin,
+        pushUrls: ['https://example.invalid/repo.git'],
       },
     })
-    expectOnlyRuleStops(pushUrlMismatch, 'HP-GIT-001')
+    expectOnlyRuleStops(pushUrlMismatch, 'HP-GIT-001', 'CANONICAL_ORIGIN_MISMATCH')
 
-    const extraWorktree = evaluatePolicy(policy, {
-      ...facts,
-      git: { ...facts.git, worktree: { count: 2, canonicalRoot: true, canonicalCwd: true } },
+    const extraWorktree = evaluateWithAuthorizedScratch({
+      ...facts.git,
+      worktree: { count: 2, canonicalRoot: true, canonicalCwd: true },
     })
-    expectOnlyRuleStops(extraWorktree, 'HP-GIT-002')
+    expectOnlyRuleStops(extraWorktree, 'HP-GIT-002', 'WORKTREE_IDENTITY_MISMATCH')
 
-    const unownedWip = evaluatePolicy(policy, {
-      ...facts,
-      git: { ...facts.git, wip: { untracked: [{ path: 'local.txt', owned: false }], ignored: [] } },
+    const unownedWip = evaluateWithAuthorizedScratch({
+      ...facts.git,
+      wip: { untracked: [{ path: 'local.txt', owned: false }], ignored: [] },
     })
-    expectOnlyRuleStops(unownedWip, 'HP-GIT-003')
+    expectOnlyRuleStops(unownedWip, 'HP-GIT-003', 'UNOWNED_OR_UNEXPECTED_WIP')
 
     for (const lockCount of [1, -1, Number.NaN, Number.POSITIVE_INFINITY]) {
-      const lockMismatch = evaluatePolicy(policy, {
-        ...facts,
-        git: { ...facts.git, lockCount },
+      const lockMismatch = evaluateWithAuthorizedScratch({
+        ...facts.git,
+        lockCount,
       })
-      expectOnlyRuleStops(lockMismatch, 'HP-GIT-004')
+      expectOnlyRuleStops(lockMismatch, 'HP-GIT-004', 'GIT_LOCK_PRESENT')
     }
 
     const validRootEnv: GitFacts['env'] = {
@@ -288,11 +334,8 @@ describe('harness policy parser and evaluator', () => {
       })
     }
     for (const env of envFailures) {
-      const invalidMetadata = evaluatePolicy(policy, {
-        ...facts,
-        git: { ...facts.git, env },
-      })
-      expectOnlyRuleStops(invalidMetadata, 'HP-GIT-005')
+      const invalidMetadata = evaluateWithAuthorizedScratch({ ...facts.git, env })
+      expectOnlyRuleStops(invalidMetadata, 'HP-GIT-005', 'ROOT_ENV_METADATA_UNSAFE')
     }
   })
 

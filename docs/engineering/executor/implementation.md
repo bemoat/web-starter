@@ -22,6 +22,18 @@ The scripts select separate local persistence paths. Verify bindings, fixture id
 
 Before a loader reads an environment file, verify every effective input is the canonical repository-root `.env` and is a regular non-symlink file. Control `DOTENV_CONFIG_PATH` and `dotenv_config_path` arguments so they cannot redirect the input. Clear `DOTENV_KEY`, `DOTENV_CONFIG_DOTENV_KEY`, and `dotenv_config_DOTENV_KEY` to disable dotenv vault mode. Disable Vite env-file loading (`envFile: false`) to prevent reads of `.env*` variants. The Git Guard's metadata check does not verify a loader's effective input. STOP before loading if the path, file type, or vault mode is unverified.
 
+### Good Test Authoring Contract
+
+Apply to added, changed, rewritten, consolidated, or retired tests. GT-01–05 define oracles; owners choose runners, checklists, and hooks.
+
+- **GT-01 Behavior First:** Assert caller-visible behavior or an invariant when no public contract exists. State the oracle measure. Avoid prose snapshots, internals, and unused generated constants.
+- **GT-02 Meaningful Cases:** Name contract, plausible fault, outcome, and independent oracle. Reject self-validating values and checks missing realistic faults.
+- **GT-03 Negative Cases:** For material failures, use realistic malformed or unsafe input or a behavioral mutant; predict the assertion mismatch. Exceptions or harness failures do not count. Match coverage to risk.
+- **GT-04 Refactor Safety:** Contract-preserving changes to prose, formatting, helpers, or internals stay green. Assert exact bytes only for consumed external machine interfaces.
+- **GT-05 No Redundancy:** Each test adds fault detection, safety, or independent coverage. Consolidation maps old to new oracles and preserves verified safety cases.
+
+Before test edits, read this contract and verified pinned local [Test Behavior, Not Implementation](../../../plugins/pstack/skills/principle-test-behavior-not-implementation/SKILL.md). Record Writer Child, skill path/blob, Host, and load time. Follow [Prove It Works](../../../plugins/pstack/skills/principle-prove-it-works/SKILL.md) before reporting checks; follow [Subtract Before You Add](../../../plugins/pstack/skills/principle-subtract-before-you-add/SKILL.md) for consolidation. Load other leaves on trigger. TDD requires Work Order selection or a safe genuine bug regression. PStack defines HOW under existing activation.
+
 ### Local CI-parity evidence
 
 Before handing off for review, derive the required check inventory from [the CI workflow](../../../.github/workflows/ci.yml) and expand its calls using [the project scripts](../../../package.json) at the revision under review. Include separate workflow commands and their artifact assertions. Record CI setup, the pinned toolchain and frozen dependency inputs, and each check's effective configuration and data or fixture inputs. For project TypeScript, account for the Next.js declarations and generated types the project config actually includes. Bind the inventory and runs to the exact HEAD and reviewed tree or patch fingerprint, including uncommitted edits when applicable.

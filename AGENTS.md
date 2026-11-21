@@ -92,6 +92,7 @@ When an observed STOP is evidenced as false, unsupported, or contradictory, or a
 | Wrangler | [Wrangler Skill](.agents/skills/wrangler/SKILL.md) and its relevant source guide |
 | Code or review | Verified selected PStack Skill and the relevant framework guide |
 | ChatGPT Dispatcher or Architect | Protected Loader, root, and only selected role Guide at one immutable SHA |
+| Test changes | Read the [Good Test Authoring Contract](docs/engineering/executor/implementation.md#good-test-authoring-contract) before editing, consolidating, or retiring a test. |
 
 The [model sheet](.agents/pstack-models.md) owns model and effort preferences. Record `NOT_OBSERVABLE` when Host evidence is unavailable. `package.json` owns scripts. CI and the active ruleset own checks and branch protection. The protected Loader and selected role Guide own ChatGPT Project bindings and workflow.
 
