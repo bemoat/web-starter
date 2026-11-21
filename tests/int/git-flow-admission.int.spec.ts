@@ -480,6 +480,8 @@ describe('Recovery Git probe and checkout release', () => {
     try {
       const probe = installFixtureProbe(work)
       const oid = fixtureHead(work)
+      const symbolic = 'refs/probe/inventory'
+      runGit(work, ['symbolic-ref', symbolic, 'refs/heads/dev'])
       const wrapper = join(fixtureRoot, 'probe-bin')
       const inventory = join(fixtureRoot, 'probe-commands.jsonl')
       const actualGit = execFileSync('which', ['git'], { encoding: 'utf8' }).trim()
@@ -547,8 +549,10 @@ describe('Recovery Git probe and checkout release', () => {
         'config',
         'rev-parse',
         'symbolic-ref',
+        'symbolic-ref',
         'rev-parse',
         'for-each-ref',
+        'symbolic-ref',
         'worktree',
         'ls-files',
         'status',
@@ -559,6 +563,8 @@ describe('Recovery Git probe and checkout release', () => {
         'rev-parse',
         'diff',
       ])
+      expect(calls[3].args.slice(6)).toEqual(['symbolic-ref', '--quiet', '--no-recurse', 'HEAD'])
+      expect(calls[6].args.slice(6)).toEqual(['symbolic-ref', '--quiet', '--no-recurse', '--', symbolic])
       for (const call of calls) {
         expect(call).toMatchObject({ cwd: work, locks: '0', redirected: false, protocols: '' })
       }
@@ -645,6 +651,98 @@ describe('Recovery Git probe and checkout release', () => {
         probe(check('founder-quiescence', 'clear', beforeRefChange)),
         'checkout evidence changed',
       )
+    } finally {
+      removeOwnedFixtureRoot(fixtureRoot)
+    }
+  })
+
+  it('refuses a split index before Git can refresh its shared index metadata', () => {
+    const { fixtureRoot, work } = createFixture(false)
+    try {
+      const probe = installFixtureProbe(work)
+      const wrapper = join(fixtureRoot, 'split-index-probe-bin')
+      const marker = join(fixtureRoot, 'split-index-probe-invoked-git')
+      const actualGit = execFileSync('which', ['git'], { encoding: 'utf8' }).trim()
+      mkdirSync(wrapper)
+      writeFileSync(
+        join(wrapper, 'git'),
+        [
+          `#!${process.execPath}`,
+          "import { writeFileSync } from 'node:fs'",
+          "import { spawnSync } from 'node:child_process'",
+          `writeFileSync(${JSON.stringify(marker)}, process.argv.slice(2).join(' '))`,
+          `const result = spawnSync(${JSON.stringify(actualGit)}, process.argv.slice(2), { stdio: 'inherit' })`,
+          'process.exit(result.status ?? 1)',
+          '',
+        ].join('\n'),
+        { mode: 0o755 },
+      )
+
+      runGit(work, ['update-index', '--split-index'])
+      const shared = runGit(work, ['rev-parse', '--shared-index-path']).trim()
+      expect(shared).toMatch(/^\.git\/sharedindex\.[0-9a-f]{40,64}$/)
+      const sharedIndex = join(work, shared)
+      const oldTime = new Date('2020-01-01T00:00:00Z')
+      utimesSync(sharedIndex, oldTime, oldTime)
+      const { dev, ino, mtimeNs, ctimeNs } = lstatSync(sharedIndex, { bigint: true })
+
+      const result = probe(['snapshot'], { env: { PATH: `${wrapper}${delimiter}${process.env.PATH ?? ''}` } })
+
+      expect(lstatSync(sharedIndex, { bigint: true })).toMatchObject({ dev, ino, mtimeNs, ctimeNs })
+      expect(existsSync(marker)).toBe(false)
+      expectProbeRefusal(result, 'split index')
+    } finally {
+      removeOwnedFixtureRoot(fixtureRoot)
+    }
+  })
+
+  it('rejects same-commit symbolic ref retargets, including through a chain', () => {
+    const { fixtureRoot, work } = createFixture(false)
+    try {
+      const probe = installFixtureProbe(work)
+      const watched = 'refs/probe/watched'
+      const first = 'refs/heads/dev'
+      const second = 'refs/heads/same-commit'
+      const alias = 'refs/probe/alias'
+      runGit(work, ['branch', 'same-commit'])
+      runGit(work, ['symbolic-ref', alias, second])
+
+      for (const [before, after] of [[first, second], [second, alias]]) {
+        runGit(work, ['symbolic-ref', watched, before])
+        const oid = fixtureHead(work, watched)
+        const check = ['check', probeDigest(probe), 'founder-quiescence', 'clear']
+        expect(probeResult(probe, check)).toEqual({ observation: 'STABLE' })
+
+        runGit(work, ['symbolic-ref', watched, after])
+        expect(fixtureHead(work, watched)).toBe(oid)
+        expect(runGit(work, ['symbolic-ref', '--no-recurse', watched]).trim()).toBe(after)
+        expectProbeRefusal(probe(check), 'checkout evidence changed')
+      }
+    } finally {
+      removeOwnedFixtureRoot(fixtureRoot)
+    }
+  })
+
+  it('rejects a HEAD retarget through a branch alias at the same commit', () => {
+    const { fixtureRoot, work } = createFixture(false)
+    try {
+      const probe = installFixtureProbe(work)
+      const branch = 'refs/heads/dev'
+      const alias = 'refs/heads/probe-head-alias'
+      const head = fixtureHead(work)
+      runGit(work, ['symbolic-ref', alias, branch])
+
+      const check = ['check', probeDigest(probe), 'founder-quiescence', 'clear']
+      expect(probeResult(probe, check)).toEqual({ observation: 'STABLE' })
+      runGit(work, ['symbolic-ref', 'HEAD', alias])
+      expect(fixtureHead(work)).toBe(head)
+      expect(runGit(work, ['symbolic-ref', 'HEAD']).trim()).toBe(branch)
+      expect(runGit(work, ['symbolic-ref', '--no-recurse', 'HEAD']).trim()).toBe(alias)
+      expectProbeRefusal(probe(check), 'checkout evidence changed')
+
+      runGit(work, ['switch', '--detach', head])
+      const detached = ['check', probeDigest(probe), 'founder-quiescence', 'clear']
+      expect(probeResult(probe, detached)).toEqual({ observation: 'STABLE' })
     } finally {
       removeOwnedFixtureRoot(fixtureRoot)
     }

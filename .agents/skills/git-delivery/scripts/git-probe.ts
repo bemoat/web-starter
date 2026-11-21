@@ -113,6 +113,11 @@ function checkout() {
     throw new Error('unsupported Git administrative files')
   }
 
+  // Git refreshes shared-index timestamps on read even when optional locks are disabled.
+  if (readdirSync(gitDir).some((name) => /^sharedindex\.[a-f0-9]{40}(?:[a-f0-9]{24})?$/.test(name))) {
+    throw new Error('split index is unsupported for bounded probes')
+  }
+
   const git = createGitReader(root)
   const keys = nulRecords(git([
     'config', '--local', '--no-includes', '--null', '--name-only', '--list',
@@ -151,8 +156,16 @@ function scanLocks(gitDir: string) {
 
 function snapshot(git: GitReader, gitDir: string) {
   const branch = git(['symbolic-ref', '--quiet', 'HEAD'], [0, 1]).output.trim()
+  const headTarget = git(['symbolic-ref', '--quiet', '--no-recurse', 'HEAD'], [0, 1]).output.trim()
   const head = git(['rev-parse', '--verify', 'HEAD']).output.trim()
-  const refs = git(['for-each-ref', '--format=%(refname) %(objectname)']).output.trimEnd()
+  const refs = git(['for-each-ref', '--format=%(refname) %(objectname) %(symref)'])
+    .output.trimEnd().split('\n').map((line) => {
+      const [name, object, symbolic] = line.split(' ')
+      if (!symbolic) return line.trimEnd()
+      // A resolved target alone can hide retargeting within a symbolic-ref chain.
+      const target = git(['symbolic-ref', '--quiet', '--no-recurse', '--', name]).output.trim()
+      return `${name} ${object} ${target}`
+    }).join('\n')
   const worktrees = git(['worktree', 'list', '--porcelain']).output
   const indexPath = join(gitDir, 'index')
   const indexFile = lstatSync(indexPath)
@@ -173,7 +186,9 @@ function snapshot(git: GitReader, gitDir: string) {
   if (createHash('sha256').update(readFileSync(indexPath)).digest('hex') !== index) {
     throw new Error('index changed during the probe')
   }
-  const state = { branch, head, refs, worktrees, index, wip, unobservedIndexEntries, ...scanLocks(gitDir) }
+  const state = {
+    branch, headTarget, head, refs, worktrees, index, wip, unobservedIndexEntries, ...scanLocks(gitDir),
+  }
   return {
     ...state,
     digest: createHash('sha256').update(JSON.stringify(state)).digest('hex'),
