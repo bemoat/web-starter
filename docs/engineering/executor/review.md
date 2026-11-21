@@ -1,9 +1,15 @@
 <!-- BEGIN:executor-guide:L2:review -->
 ## Review
 
-Read before either explicitly authorized candidate review or the required independent final-HEAD review. A Reviewer is a distinct native Child, never the Writer. Review permission, metadata effects, exact base/head, and the allowed mode come from the live Founder-approved Work Order. The review procedure does not grant Source, Git, PR, merge, or Issue-comment permission.
+Read before an explicitly authorized patch or candidate review, or the required independent final-HEAD review. A Reviewer is a distinct native Child, never the Writer. Review permission, metadata effects, exact base/head, and the allowed mode come from the live Founder-approved Work Order. The review procedure does not grant Source, Git, PR, merge, or Issue-comment permission.
 
 Before review-triggered Git probes, read the [Git Delivery Skill](../../../.agents/skills/git-delivery/SKILL.md) for its serialized read-only probe and Host-aware no-mutation requirements.
+
+### Verify local CI-parity claims
+
+At candidate or authorized recovery patch review, independently derive the required checks from the CI workflow and the project scripts for the reviewed revision. Use the [Writer evidence inventory](implementation.md#local-ci-parity-evidence) to reconcile actual commands, effective configuration, toolchain and dependency inputs, fixture and Host identity, coverage, exit statuses, and material outputs or artifact assertions. Verify any claimed equivalence to CI and confirm that the evidence binds to the current HEAD and reviewed tree or patch fingerprint and came from authorized safe effects. The Reviewer inspects evidence read-only and does not dispatch effectful tests.
+
+Refuse any claim based on stale or wrong HEAD, changed material inputs, or unauthorized or unsafe effects. Accept `LOCAL_CI_PARITY_PASS` only when every required check has verified passing evidence. Missing or unverifiable coverage leaves `LOCAL_CI_PARITY_NOT_VERIFIED`. `FOCUSED_TEST_PASS` alone establishes the scope of the focused run, and missing TypeScript evidence keeps the parity result unverified. Apply the Work Order's required local gates and keep the required exact final-HEAD CI, independent full-diff review, and current-base integration in force.
 
 <!-- review:candidate -->
 ### Committed-candidate route
