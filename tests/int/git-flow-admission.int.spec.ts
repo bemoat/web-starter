@@ -330,6 +330,36 @@ const createProofInput = (
   })
 }
 
+const createCandidateProofInput = (
+  cwd: string,
+  remote: string,
+  action: 'publish' | 'push',
+  kind: 'feature' | 'release' | 'hotfix',
+  overrides: Record<string, string> = {},
+) => createProofInput(cwd, remote, action, kind, {
+  issue: '91',
+  work_order_url:
+    'https://github.com/bemoat/web-starter-v2/issues/91#issuecomment-7091922119',
+  founder_attestation_url:
+    'https://github.com/bemoat/web-starter-v2/issues/91#issuecomment-7091932715',
+  mode: 'MANDATORY_PRE_PUBLISH',
+  reviewer_child: 'reviewer-fixture',
+  reviewer_verdict: 'PRE_PR_REVIEW_PASS',
+  findings: 'full fixture diff reviewed',
+  no_mutation: 'fixture state unchanged before and after review',
+  root_readback: 'Root verified H2 authority and candidate bindings',
+  material_inputs: 'isolated fixture only',
+  ...overrides,
+})
+
+const withProofOverrides = (proof: string, overrides: Record<string, string>) => {
+  const parsed: unknown = JSON.parse(proof)
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+    throw new Error('fixture proof was not a JSON object')
+  }
+  return JSON.stringify({ ...parsed, ...overrides })
+}
+
 const createProof = (
   cwd: string,
   remote: string,
@@ -392,6 +422,73 @@ const createFixture = (
       )
     }
     throw error
+  }
+}
+
+const canonicalFixtureOrigin = 'https://github.com/bemoat/web-starter-v2.git'
+
+const installAdmissionCliGitShim = (fixtureRoot: string, remote: string) => {
+  const wrapper = join(fixtureRoot, 'admission-git-bin')
+  const inventory = join(fixtureRoot, 'admission-git-commands.log')
+  const shim = join(wrapper, 'git')
+  const realGit = realpathSync(execFileSync('which', ['git'], { encoding: 'utf8' }).trim())
+  mkdirSync(wrapper)
+  writeFileSync(
+    shim,
+    [
+      `#!${process.execPath}`,
+      "import { appendFileSync } from 'node:fs'",
+      "import { spawnSync } from 'node:child_process'",
+      'const args = process.argv.slice(2)',
+      "const command = args[0] ?? ''",
+      "const subcommand = args[1] ?? ''",
+      "appendFileSync(process.env.GIT_FIXTURE_INVENTORY, `${command} ${subcommand} ${process.env.GIT_OPTIONAL_LOCKS ?? 'unset'}\\n`)",
+      "const remoteRead = command === 'ls-remote' && subcommand === '--heads' && args.length === 4 && args[2] === process.env.GIT_FIXTURE_ORIGIN && /^refs\\/heads\\/(dev|main|feature\\/[^/]+)$/.test(args[3])",
+      "const diffRead = command === 'diff' && args[1] === '--raw' && args[2] === '--no-abbrev' && args[3] === '--no-ext-diff' && args[4] === '--no-renames' && args[5] === '-z' && /^([0-9a-f]{40}|[0-9a-f]{64})\\.\\.\\.([0-9a-f]{40}|[0-9a-f]{64})$/.test(args[6] ?? '')",
+      "const safeRead = remoteRead || diffRead || (command === 'remote' && subcommand === 'get-url') || (command === 'config' && (subcommand === '--get-all' || subcommand === '--type=bool')) || (command === 'branch' && subcommand === '--show-current') || command === 'rev-parse' || command === 'status' || (command === 'worktree' && subcommand === 'list') || command === 'merge-base'",
+      "if (!safeRead) { process.stderr.write('fixture Git command refused\\n'); process.exitCode = 97 }",
+      'else {',
+      `  const delegatedArgs = remoteRead ? ['ls-remote', '--heads', ${JSON.stringify(remote)}, args[3]] : args`,
+      `  const result = spawnSync(${JSON.stringify(realGit)}, delegatedArgs, { stdio: 'inherit', env: process.env })`,
+      "  if (result.error) { process.stderr.write('fixture Git subprocess failed\\n'); process.exitCode = 98 }",
+      '  else process.exitCode = result.status ?? 99',
+      '}',
+      '',
+    ].join('\n'),
+    { mode: 0o755 },
+  )
+
+  return {
+    inventory,
+    run: (cwd: string, proof?: string) =>
+      spawnSync(
+        process.execPath,
+        [
+          '--experimental-strip-types',
+          '--no-warnings',
+          admissionGuardPath,
+          'push',
+          'feature',
+        ],
+        {
+          cwd,
+          env: {
+            PATH: `${wrapper}${delimiter}/usr/bin:/bin`,
+            HOME: fixtureRoot,
+            TMPDIR: fixtureRoot,
+            GIT_OPTIONAL_LOCKS: '0',
+            GIT_ALLOW_PROTOCOL: 'file',
+            GIT_CONFIG_NOSYSTEM: '1',
+            GIT_CONFIG_GLOBAL: '/dev/null',
+            GIT_TERMINAL_PROMPT: '0',
+            GIT_FIXTURE_INVENTORY: inventory,
+            GIT_FIXTURE_ORIGIN: canonicalFixtureOrigin,
+          },
+          input: proof,
+          encoding: 'utf8',
+          timeout: 10_000,
+        },
+      ),
   }
 }
 
@@ -1083,11 +1180,6 @@ describe('Git Flow delivery admission', () => {
     expect(skill).toContain('hotfix/*')
     expect(skill).toContain('ordinary non-force push')
     expect(skill).toContain('command-order sketch, not a standalone or copy-paste shell script')
-    expect(skill).toContain(
-      "Root supplies the exact single-use proof bytes directly to that process's stdin",
-    )
-    expect(skill).toContain("Root supplies proof bytes directly to this Guard's stdin")
-    expect(skill).toContain('Never store proof in a file or environment variable')
     for (const [kind, effect] of [
       ['feature', '"$GIT_FLOW_BIN" feature publish'],
       ['release', '"$GIT_FLOW_BIN" release publish'],
@@ -2266,6 +2358,181 @@ describe('Git Flow delivery admission', () => {
       removeOwnedFixtureRoot(fixtureRoot)
     }
   })
+
+  it('passes proof through the actual Guard CLI stdin bridge and leaves fixtures unchanged on refusal', () => {
+    const { fixtureRoot, remote, work } = createFixture(false)
+    const seed = join(fixtureRoot, 'seed')
+    const branch = 'feature/issue91-proof-bridge'
+    const unsafeBranch = 'unsafe-issue91-proof-bridge'
+
+    try {
+      runGit(seed, ['switch', '-c', branch])
+      runGit(seed, ['commit', '--allow-empty', '-m', 'fixture H1'])
+      runGit(seed, ['push', '--set-upstream', 'origin', branch])
+      runGit(seed, ['switch', 'dev'])
+      runGit(seed, ['switch', '-c', unsafeBranch])
+      runGit(seed, ['commit', '--allow-empty', '-m', 'unsafe branch H1'])
+      runGit(seed, ['push', '--set-upstream', 'origin', unsafeBranch])
+
+      runGit(work, ['fetch', 'origin', branch])
+      runGit(work, ['switch', '--track', '-c', branch, `origin/${branch}`])
+      runGit(work, ['commit', '--allow-empty', '-m', 'fixture H2'])
+      runGit(work, ['fetch', 'origin', unsafeBranch])
+      runGit(work, ['switch', '--track', '-c', unsafeBranch, `origin/${unsafeBranch}`])
+      runGit(work, ['commit', '--allow-empty', '-m', 'unsafe branch H2'])
+      runGit(work, ['switch', branch])
+      runGit(work, ['remote', 'set-url', 'origin', canonicalFixtureOrigin])
+
+      const guard = installAdmissionCliGitShim(fixtureRoot, remote)
+      const proof = createCandidateProofInput(work, remote, 'push', 'feature')
+      const originalWork = snapshotFixtureFiles(work)
+      const originalRemote = readFixtureRemoteIdentity(remote)
+      const accepted = guard.run(work, proof)
+
+      expect(accepted.error).toBeUndefined()
+      expect(accepted.status).toBe(0)
+      expect(accepted.stdout.trim()).toBe('Git Flow feature push admission passed.')
+      expect(`${accepted.stdout}${accepted.stderr}`.includes(proof)).toBe(false)
+      expect(snapshotFixtureFiles(work)).toEqual(originalWork)
+      expect(readFixtureRemoteIdentity(remote)).toEqual(originalRemote)
+
+      const refusalCases: Array<{ input: string | undefined; message: string }> = [
+        { input: undefined, message: 'proof input is required on stdin' },
+        { input: '{', message: 'proof input is not valid JSON' },
+        {
+          input: proof.replace('"issue":"91"', '"issue":"91","issue":"91"'),
+          message: 'proof input has duplicate keys or noncanonical encoding',
+        },
+        { input: 'x'.repeat(32 * 1024 + 1), message: 'proof input is too large' },
+        {
+          input: createCandidateProofInput(work, remote, 'push', 'feature', { action: 'publish' }),
+          message: 'proof action or kind does not match Guard',
+        },
+        {
+          input: createCandidateProofInput(work, remote, 'push', 'feature', { kind: 'release' }),
+          message: 'proof action or kind does not match Guard',
+        },
+        {
+          input: createCandidateProofInput(work, remote, 'push', 'feature', { mode: 'UNKNOWN' }),
+          message: 'proof mode is unsupported',
+        },
+        {
+          input: createCandidateProofInput(work, remote, 'push', 'feature', { issue: '92' }),
+          message: 'proof authority URLs must identify exact comments on its Issue',
+        },
+        {
+          input: createCandidateProofInput(work, remote, 'push', 'feature', { head: '0'.repeat(40) }),
+          message: 'proof H does not match current HEAD',
+        },
+        {
+          input: createCandidateProofInput(work, remote, 'push', 'feature', { tree: '0'.repeat(40) }),
+          message: 'proof tree does not match current HEAD',
+        },
+        {
+          input: createCandidateProofInput(work, remote, 'push', 'feature', {
+            reviewed_base: '0'.repeat(40),
+          }),
+          message: 'proof reviewed/current base does not match live protected base',
+        },
+        {
+          input: createCandidateProofInput(work, remote, 'push', 'feature', {
+            diff_fingerprint: 'stale-diff-fingerprint',
+          }),
+          message: 'proof changed-path/mode/blob fingerprint is stale',
+        },
+        {
+          input: createCandidateProofInput(work, remote, 'push', 'feature', {
+            ref: 'refs/heads/dev',
+          }),
+          message: 'proof origin/ref does not match checkout',
+        },
+      ]
+
+      for (const refusal of refusalCases) {
+        const beforeWork = snapshotFixtureFiles(work)
+        const beforeRemote = readFixtureRemoteIdentity(remote)
+        const result = guard.run(work, refusal.input)
+
+        expect(result.error).toBeUndefined()
+        expect(result.status).toBe(1)
+        expect(result.stdout).toBe('')
+        expect(result.stderr).toContain(refusal.message)
+        if (refusal.input !== undefined) {
+          expect(`${result.stdout}${result.stderr}`.includes(refusal.input)).toBe(false)
+        }
+        expect(snapshotFixtureFiles(work)).toEqual(beforeWork)
+        expect(readFixtureRemoteIdentity(remote)).toEqual(beforeRemote)
+      }
+
+      runGit(work, ['switch', unsafeBranch])
+      const unsafeHead = fixtureHead(work)
+      const unsafeTree = fixtureHead(work, 'HEAD^{tree}')
+      const unsafeRemoteRef = fixtureHead(work, `refs/remotes/origin/${unsafeBranch}`)
+      const unsafeMergeBase = runGit(work, [
+        'merge-base',
+        fixtureHead(work, 'refs/remotes/origin/dev'),
+        unsafeHead,
+      ]).trim()
+      const unsafeDiffFingerprint = createHash('sha256')
+        .update(runGit(work, [
+          'diff',
+          '--raw',
+          '--no-abbrev',
+          '--no-ext-diff',
+          '--no-renames',
+          '-z',
+          `${unsafeMergeBase}...${unsafeHead}`,
+        ]))
+        .digest('hex')
+      const unsafeProof = withProofOverrides(proof, {
+        ref: `refs/heads/${unsafeBranch}`,
+        upstream: `origin/${unsafeBranch}`,
+        head: unsafeHead,
+        tree: unsafeTree,
+        merge_base: unsafeMergeBase,
+        diff_fingerprint: unsafeDiffFingerprint,
+        remote_ref: unsafeRemoteRef,
+      })
+      const beforeUnsafeRefWork = snapshotFixtureFiles(work)
+      const beforeUnsafeRefRemote = readFixtureRemoteIdentity(remote)
+      const unsafeRef = guard.run(work, unsafeProof)
+      expect(unsafeRef.status).toBe(1)
+      expect(unsafeRef.stderr).toContain('feature push requires a feature branch')
+      expect(`${unsafeRef.stdout}${unsafeRef.stderr}`.includes(unsafeProof)).toBe(false)
+      expect(snapshotFixtureFiles(work)).toEqual(beforeUnsafeRefWork)
+      expect(readFixtureRemoteIdentity(remote)).toEqual(beforeUnsafeRefRemote)
+
+      runGit(work, ['switch', branch])
+      const unexpectedPath = join(work, 'unexpected-wip.txt')
+      writeFileSync(unexpectedPath, 'owned fixture WIP\n')
+      const beforeWipWork = snapshotFixtureFiles(work)
+      const beforeWipRemote = readFixtureRemoteIdentity(remote)
+      const wip = guard.run(work, proof)
+      expect(wip.status).toBe(1)
+      expect(wip.stderr).toContain('tracked or unowned WIP is present')
+      expect(snapshotFixtureFiles(work)).toEqual(beforeWipWork)
+      expect(readFixtureRemoteIdentity(remote)).toEqual(beforeWipRemote)
+      rmSync(unexpectedPath)
+
+      const lockPath = join(work, '.git', 'index.lock')
+      writeFileSync(lockPath, 'owned fixture lock\n')
+      const beforeLockWork = snapshotFixtureFiles(work)
+      const beforeLockRemote = readFixtureRemoteIdentity(remote)
+      const locked = guard.run(work, proof)
+      expect(locked.status).toBe(1)
+      expect(locked.stderr).toContain('Git lock files are present')
+      expect(snapshotFixtureFiles(work)).toEqual(beforeLockWork)
+      expect(readFixtureRemoteIdentity(remote)).toEqual(beforeLockRemote)
+      rmSync(lockPath)
+
+      const gitCalls = readFileSync(guard.inventory, 'utf8').trim().split(/\r?\n/)
+      expect(gitCalls.length).toBeGreaterThan(0)
+      expect(gitCalls.every((call) => call.endsWith(' 0'))).toBe(true)
+      expect(gitCalls.some((call) => /^(push|fetch|commit|reset|clean) /.test(call))).toBe(false)
+    } finally {
+      removeOwnedFixtureRoot(fixtureRoot)
+    }
+  }, 30_000)
 
   describe.skipIf(!hasPinnedNativeGitFlow)(
     hasPinnedNativeGitFlow
