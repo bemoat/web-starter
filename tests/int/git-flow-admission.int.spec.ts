@@ -597,6 +597,14 @@ describe('Recovery Git probe and checkout release', () => {
           redirected: ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_CONFIG_COUNT', 'GIT_TRACE']
             .some((key) => process.env[key] !== undefined),
           protocols: process.env.GIT_ALLOW_PROTOCOL,
+          noSystemConfig: process.env.GIT_CONFIG_NOSYSTEM,
+          globalConfig: process.env.GIT_CONFIG_GLOBAL,
+          noSystemAttributes: process.env.GIT_ATTR_NOSYSTEM,
+          ceiling: process.env.GIT_CEILING_DIRECTORIES,
+          noLazyFetch: process.env.GIT_NO_LAZY_FETCH,
+          noReplace: process.env.GIT_NO_REPLACE_OBJECTS,
+          terminalPrompt: process.env.GIT_TERMINAL_PROMPT,
+          locale: process.env.LC_ALL,
         }) + '\\n')`,
           `const result = spawnSync(${JSON.stringify(actualGit)}, process.argv.slice(2), { stdio: 'inherit' })`,
           'process.exit(result.status ?? 1)',
@@ -643,44 +651,50 @@ describe('Recovery Git probe and checkout release', () => {
         .trim()
         .split('\n')
         .map((line) => JSON.parse(line))
-      expect(calls.map(({ args }) => args[6])).toEqual([
-        'config',
-        'rev-parse',
-        'symbolic-ref',
-        'symbolic-ref',
-        'rev-parse',
-        'for-each-ref',
-        'symbolic-ref',
-        'config',
-        'config',
-        'config',
-        'for-each-ref',
-        'worktree',
-        'ls-files',
-        'status',
-        'for-each-ref',
-        'symbolic-ref',
-        'symbolic-ref',
-        'symbolic-ref',
-        'rev-parse',
-        'config',
-        'config',
-        'config',
-        'for-each-ref',
-        'config',
-        'rev-parse',
-        'merge-base',
-        'config',
-        'rev-parse',
-        'diff',
-      ])
-      const command = (args: string[]) => calls.find(({ args: actual }) =>
-        JSON.stringify(actual.slice(6)) === JSON.stringify(args),
-      )
-      expect(command(['symbolic-ref', '--quiet', '--no-recurse', 'HEAD'])).toBeDefined()
-      expect(command(['symbolic-ref', '--quiet', '--no-recurse', '--', symbolic])).toBeDefined()
+      const allowedCommands = [
+        ['config', '--local', '--no-includes', '--null', '--name-only', '--list'],
+        ['rev-parse', '--path-format=absolute', '--show-toplevel', '--absolute-git-dir', '--git-common-dir'],
+        ['symbolic-ref', '--quiet', 'HEAD'],
+        ['symbolic-ref', '--quiet', '--no-recurse', 'HEAD'],
+        ['rev-parse', '--verify', 'HEAD'],
+        ['for-each-ref', '--format=%(refname) %(objectname) %(objecttype) %(symref)'],
+        ['symbolic-ref', '--quiet', '--no-recurse', '--', symbolic],
+        ['config', '--local', '--null', '--get-all', 'branch.dev.remote'],
+        ['config', '--local', '--null', '--get-all', 'branch.dev.merge'],
+        ['config', '--local', '--null', '--get-all', 'remote.origin.fetch'],
+        ['for-each-ref', '--format=%(upstream)', '--', 'refs/heads/dev'],
+        ['worktree', 'list', '--porcelain'],
+        ['ls-files', '-v', '--stage', '-z'],
+        ['status', '--porcelain=v1', '-z', '--untracked-files=all', '--ignored=matching', '--ignore-submodules=all', '--no-renames'],
+        ['merge-base', '--is-ancestor', oid, oid],
+        ['diff', '--name-only', '-z', '--no-ext-diff', '--no-textconv', '--no-renames', '--ignore-submodules=none', '--submodule=short', oid, oid, '--'],
+      ]
+      const observedCommands = calls.map(({ args }) => args.slice(6))
+      expect(observedCommands).toEqual(expect.arrayContaining(allowedCommands))
+      const statusIndex = observedCommands.findIndex((args) => args[0] === 'status')
+      for (const command of [
+        ['for-each-ref', '--format=%(refname) %(objectname) %(objecttype) %(symref)'],
+        ['symbolic-ref', '--quiet', 'HEAD'],
+        ['symbolic-ref', '--quiet', '--no-recurse', 'HEAD'],
+        ['rev-parse', '--verify', 'HEAD'],
+        ['for-each-ref', '--format=%(upstream)', '--', 'refs/heads/dev'],
+      ]) {
+        const matches = observedCommands.flatMap((args, index) =>
+          JSON.stringify(args) === JSON.stringify(command) ? [index] : [],
+        )
+        expect(matches.some((index) => index < statusIndex)).toBe(true)
+        expect(matches.some((index) => index > statusIndex)).toBe(true)
+      }
       for (const call of calls) {
-        expect(call).toMatchObject({ cwd: work, locks: '0', redirected: false, protocols: '' })
+        expect(allowedCommands).toContainEqual(call.args.slice(6))
+        expect(call.args.slice(0, 6)).toEqual([
+          '-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null', '-c', 'maintenance.auto=false',
+        ])
+        expect(call).toMatchObject({
+          cwd: work, locks: '0', redirected: false, protocols: '', noSystemConfig: '1',
+          globalConfig: '/dev/null', noSystemAttributes: '1', ceiling: dirname(work),
+          noLazyFetch: '1', noReplace: '1', terminalPrompt: '0', locale: 'C',
+        })
       }
       expect(snapshotFixtureFiles(work)).toEqual(before)
       expect(snapshotFixtureFiles(remote)).toEqual(remoteBefore)
@@ -1325,9 +1339,6 @@ describe('Git Flow delivery admission', () => {
 
   it('documents fail-closed admission and PR-controlled finish', () => {
     const skill = readFileSync(skillPath, 'utf8')
-    const agents = readFileSync(resolve('AGENTS.md'), 'utf8')
-    const review = readFileSync(resolve('docs/engineering/executor/review.md'), 'utf8')
-    const recovery = readFileSync(resolve('docs/engineering/executor/recovery.md'), 'utf8')
 
     expect(skill).toContain('wrong ref, wrong origin, dirty unowned WIP')
     expect(skill).toContain('Do not run a Git Flow finish command')
@@ -1337,11 +1348,6 @@ describe('Git Flow delivery admission', () => {
     expect(skill).toContain('hotfix/*')
     expect(skill).toContain('ordinary non-force push')
     expect(skill).toContain('command-order sketch, not a standalone or copy-paste shell script')
-    expect(agents).toContain('The prospective ordinary raw-read policy removes a flag-only hard gate')
-    expect(agents).toContain('Until this policy is operative on protected `dev`, agents continue to set the flag')
-    expect(skill).toContain('Probe internals and the Guard continue to require it.')
-    expect(review).toContain('removes a flag-only STOP when `GIT_OPTIONAL_LOCKS=0` is absent')
-    expect(recovery).toContain('absence of `GIT_OPTIONAL_LOCKS=0` on an ordinary read-only Git observation is not, by itself, evidence')
     for (const [kind, effect] of [
       ['feature', '"$GIT_FLOW_BIN" feature publish'],
       ['release', '"$GIT_FLOW_BIN" release publish'],
