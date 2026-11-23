@@ -473,6 +473,7 @@ const installAdmissionCliGitShim = (fixtureRoot: string, remote: string) => {
         {
           cwd,
           env: {
+            NODE_ENV: 'test',
             PATH: `${wrapper}${delimiter}/usr/bin:/bin`,
             HOME: fixtureRoot,
             TMPDIR: fixtureRoot,
@@ -650,9 +651,22 @@ describe('Recovery Git probe and checkout release', () => {
         'rev-parse',
         'for-each-ref',
         'symbolic-ref',
+        'config',
+        'config',
+        'config',
+        'for-each-ref',
         'worktree',
         'ls-files',
         'status',
+        'for-each-ref',
+        'symbolic-ref',
+        'symbolic-ref',
+        'symbolic-ref',
+        'rev-parse',
+        'config',
+        'config',
+        'config',
+        'for-each-ref',
         'config',
         'rev-parse',
         'merge-base',
@@ -660,8 +674,11 @@ describe('Recovery Git probe and checkout release', () => {
         'rev-parse',
         'diff',
       ])
-      expect(calls[3].args.slice(6)).toEqual(['symbolic-ref', '--quiet', '--no-recurse', 'HEAD'])
-      expect(calls[6].args.slice(6)).toEqual(['symbolic-ref', '--quiet', '--no-recurse', '--', symbolic])
+      const command = (args: string[]) => calls.find(({ args: actual }) =>
+        JSON.stringify(actual.slice(6)) === JSON.stringify(args),
+      )
+      expect(command(['symbolic-ref', '--quiet', '--no-recurse', 'HEAD'])).toBeDefined()
+      expect(command(['symbolic-ref', '--quiet', '--no-recurse', '--', symbolic])).toBeDefined()
       for (const call of calls) {
         expect(call).toMatchObject({ cwd: work, locks: '0', redirected: false, protocols: '' })
       }
@@ -753,6 +770,34 @@ describe('Recovery Git probe and checkout release', () => {
     }
   })
 
+  it('keeps upstream fetch mapping and required tracking refs inside the stability boundary', () => {
+    const { fixtureRoot, work } = createFixture(false)
+    try {
+      const probe = installFixtureProbe(work)
+      const check = (digest: string) => ['check', digest, 'founder-quiescence', 'clear']
+
+      let opening = probeDigest(probe)
+      runGit(work, ['config', '--replace-all', 'remote.origin.fetch', '+refs/heads/*:refs/remotes/changed/*'])
+      expectProbeRefusal(probe(check(opening)), 'checkout evidence changed')
+
+      runGit(work, ['config', '--replace-all', 'remote.origin.fetch', '+refs/heads/*:refs/remotes/origin/*'])
+      const tracking = 'refs/remotes/origin/dev'
+      const branch = 'refs/heads/dev'
+      const tip = fixtureHead(work, tracking)
+      opening = probeDigest(probe)
+      runGit(work, ['symbolic-ref', tracking, branch])
+      expect(fixtureHead(work, tracking)).toBe(tip)
+      expectProbeRefusal(probe(check(opening)), 'checkout evidence changed')
+
+      runGit(work, ['update-ref', '--no-deref', tracking, tip])
+      opening = probeDigest(probe)
+      runGit(work, ['update-ref', '-d', tracking])
+      expectProbeRefusal(probe(check(opening)), 'checkout evidence changed')
+    } finally {
+      removeOwnedFixtureRoot(fixtureRoot)
+    }
+  })
+
   it('refuses a split index before Git can refresh its shared index metadata', () => {
     const { fixtureRoot, work } = createFixture(false)
     try {
@@ -815,6 +860,115 @@ describe('Recovery Git probe and checkout release', () => {
         expect(runGit(work, ['symbolic-ref', '--no-recurse', watched]).trim()).toBe(after)
         expectProbeRefusal(probe(check), 'checkout evidence changed')
       }
+
+      runGit(work, ['symbolic-ref', watched, alias])
+      const chainedTarget = fixtureHead(work, watched)
+      const chainedCheck = ['check', probeDigest(probe), 'founder-quiescence', 'clear']
+      runGit(work, ['symbolic-ref', alias, first])
+      expect(fixtureHead(work, watched)).toBe(chainedTarget)
+      expectProbeRefusal(probe(chainedCheck), 'checkout evidence changed')
+    } finally {
+      removeOwnedFixtureRoot(fixtureRoot)
+    }
+  })
+
+  it('keeps independent direct Codex turn-diff tree churn outside the stability digest', () => {
+    const { fixtureRoot, work } = createFixture(false)
+    try {
+      const probe = installFixtureProbe(work)
+      const opening = probeDigest(probe)
+      const tree = fixtureHead(work, 'HEAD^{tree}')
+      const capture = 'refs/codex/turn-diffs/captures/1700000000000/01234567-89ab-cdef-0123-456789abcdef/base'
+      const checkpoint = 'refs/codex/turn-diffs/checkpoints/0123456789abcdef0123456789abcdef/abcdef0123456789abcdef0123456789/1700000000000/12345678-1234-1234-1234-123456789abc'
+
+      runGit(work, ['update-ref', capture, tree])
+      expect(probeResult(probe, ['check', opening, 'founder-quiescence', 'clear'])).toEqual({
+        observation: 'STABLE',
+      })
+      runGit(work, ['update-ref', checkpoint, tree])
+      expect(probeResult(probe, ['check', opening, 'founder-quiescence', 'clear'])).toEqual({
+        observation: 'STABLE',
+      })
+      expect(probeResult(probe, releaseProbe(opening, fixtureHead(work)))).toEqual({
+        next: 'NO_OP',
+      })
+
+      const alias = 'refs/probe/codex-tree-alias'
+      runGit(work, ['symbolic-ref', alias, capture])
+      expectProbeRefusal(
+        probe(['check', opening, 'founder-quiescence', 'clear']),
+        'checkout evidence changed',
+      )
+    } finally {
+      removeOwnedFixtureRoot(fixtureRoot)
+    }
+  })
+
+  it('keeps unknown or non-tree Codex refs inside the stability boundary', () => {
+    const { fixtureRoot, work } = createFixture(false)
+    try {
+      const probe = installFixtureProbe(work)
+      const tree = fixtureHead(work, 'HEAD^{tree}')
+      const head = fixtureHead(work)
+      const cases = [
+        ['refs/codex/unclassified/tree', tree],
+        ['refs/codex/turn-diffs/captures/1700000000000/fedcba98-7654-3210-fedc-ba9876543210/base', head],
+      ]
+
+      for (const [ref, object] of cases) {
+        const opening = probeDigest(probe)
+        runGit(work, ['update-ref', ref, object])
+        expectProbeRefusal(
+          probe(['check', opening, 'founder-quiescence', 'clear']),
+          'checkout evidence changed',
+        )
+      }
+    } finally {
+      removeOwnedFixtureRoot(fixtureRoot)
+    }
+  })
+
+  it('refuses a ref inventory that changes while a snapshot is being collected', () => {
+    const { fixtureRoot, work } = createFixture(false)
+    try {
+      const probe = installFixtureProbe(work)
+      const wrapper = join(fixtureRoot, 'racing-git-bin')
+      const marker = join(fixtureRoot, 'racing-ref-injected')
+      const realGit = execFileSync('which', ['git'], { encoding: 'utf8' }).trim()
+      const changingRef = 'refs/probe/raced-during-snapshot'
+      const tree = fixtureHead(work, 'HEAD^{tree}')
+      mkdirSync(wrapper)
+      writeFileSync(
+        join(wrapper, 'git'),
+        [
+          `#!${process.execPath}`,
+          "import { existsSync, writeFileSync } from 'node:fs'",
+          "import { spawnSync } from 'node:child_process'",
+          `const realGit = ${JSON.stringify(realGit)}`,
+          `const marker = ${JSON.stringify(marker)}`,
+          `const changingRef = ${JSON.stringify(changingRef)}`,
+          `const tree = ${JSON.stringify(tree)}`,
+          'const args = process.argv.slice(2)',
+          "const result = spawnSync(realGit, args, { encoding: 'utf8', env: process.env })",
+          "if (result.status === 0 && args[6] === 'for-each-ref' && !existsSync(marker)) {",
+          "  const change = spawnSync(realGit, ['update-ref', changingRef, tree], { encoding: 'utf8', env: process.env })",
+          "  if (change.status !== 0) { process.stderr.write('fixture ref mutation failed\\n'); process.exit(98) }",
+          "  writeFileSync(marker, 'changed\\n')",
+          '}',
+          "if (result.stdout) process.stdout.write(result.stdout)",
+          "if (result.stderr) process.stderr.write(result.stderr)",
+          'process.exit(result.status ?? 99)',
+          '',
+        ].join('\n'),
+        { mode: 0o755 },
+      )
+
+      const result = probe(['snapshot'], {
+        env: { PATH: `${wrapper}${delimiter}${process.env.PATH ?? ''}` },
+      })
+      expectProbeRefusal(result, 'ref inventory changed during the probe')
+      expect(existsSync(marker)).toBe(true)
+      expect(runGit(work, ['cat-file', '-t', changingRef]).trim()).toBe('tree')
     } finally {
       removeOwnedFixtureRoot(fixtureRoot)
     }
@@ -1171,6 +1325,9 @@ describe('Git Flow delivery admission', () => {
 
   it('documents fail-closed admission and PR-controlled finish', () => {
     const skill = readFileSync(skillPath, 'utf8')
+    const agents = readFileSync(resolve('AGENTS.md'), 'utf8')
+    const review = readFileSync(resolve('docs/engineering/executor/review.md'), 'utf8')
+    const recovery = readFileSync(resolve('docs/engineering/executor/recovery.md'), 'utf8')
 
     expect(skill).toContain('wrong ref, wrong origin, dirty unowned WIP')
     expect(skill).toContain('Do not run a Git Flow finish command')
@@ -1180,6 +1337,11 @@ describe('Git Flow delivery admission', () => {
     expect(skill).toContain('hotfix/*')
     expect(skill).toContain('ordinary non-force push')
     expect(skill).toContain('command-order sketch, not a standalone or copy-paste shell script')
+    expect(agents).toContain('The prospective ordinary raw-read policy removes a flag-only hard gate')
+    expect(agents).toContain('Until this policy is operative on protected `dev`, agents continue to set the flag')
+    expect(skill).toContain('Probe internals and the Guard continue to require it.')
+    expect(review).toContain('removes a flag-only STOP when `GIT_OPTIONAL_LOCKS=0` is absent')
+    expect(recovery).toContain('absence of `GIT_OPTIONAL_LOCKS=0` on an ordinary read-only Git observation is not, by itself, evidence')
     for (const [kind, effect] of [
       ['feature', '"$GIT_FLOW_BIN" feature publish'],
       ['release', '"$GIT_FLOW_BIN" release publish'],

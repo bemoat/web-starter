@@ -85,7 +85,102 @@ function createGitReader(root: string) {
 
 type GitReader = ReturnType<typeof createGitReader>
 
+type RefEntry = {
+  name: string
+  object: string
+  objectType: string
+  symbolicTarget: string | null
+  chain: string[]
+}
+
+type RefInventory = {
+  entries: RefEntry[]
+  formatted: string
+  dependedRefs: Set<string>
+}
+
 const nulRecords = (value: string) => value.split('\0').filter(Boolean)
+
+function readRefInventory(git: GitReader): RefInventory {
+  const output = git([
+    'for-each-ref', '--format=%(refname) %(objectname) %(objecttype) %(symref)',
+  ]).output.trimEnd()
+  const entries: RefEntry[] = output ? output.split('\n').map((line) => {
+    const [name, object, objectType, symbolic] = line.split(' ')
+    if (!name || !oid.test(object ?? '') || !objectType || !/^(?:blob|tree|commit|tag)$/.test(objectType)) {
+      throw new Error('unsupported ref inventory entry')
+    }
+    if (symbolic && !symbolic.startsWith('refs/')) throw new Error('unsupported symbolic ref target')
+    const symbolicTarget = symbolic
+      ? git(['symbolic-ref', '--quiet', '--no-recurse', '--', name]).output.trim()
+      : ''
+    if (symbolic && (!symbolicTarget || !symbolicTarget.startsWith('refs/'))) {
+      throw new Error('unresolved symbolic ref target')
+    }
+    return { name, object, objectType, symbolicTarget: symbolicTarget || null, chain: [name] }
+  }) : []
+  const byName = new Map(entries.map((entry) => [entry.name, entry]))
+  if (byName.size !== entries.length) throw new Error('duplicate ref inventory entry')
+
+  const dependedRefs = new Set<string>()
+  for (const entry of entries) {
+    const seen = new Set([entry.name])
+    let current = entry
+    while (current.symbolicTarget) {
+      const targetName = current.symbolicTarget
+      if (seen.has(targetName)) throw new Error('symbolic ref cycle')
+      const target = byName.get(targetName)
+      if (!target) throw new Error('unresolved symbolic ref target')
+      dependedRefs.add(targetName)
+      seen.add(targetName)
+      entry.chain.push(targetName)
+      current = target
+    }
+  }
+
+  const formatted = entries.map(({ name, object, objectType, chain }) =>
+    [name, object, objectType, chain.length > 1 ? JSON.stringify(chain.slice(1)) : '']
+      .filter(Boolean).join(' '),
+  ).join('\n')
+  return { entries, formatted, dependedRefs }
+}
+
+function configValues(git: GitReader, key: string) {
+  const { output } = git(['config', '--local', '--null', '--get-all', key], [0, 1])
+  return output ? output.split('\0').slice(0, -1) : []
+}
+
+function readUpstream(git: GitReader, branch: string) {
+  if (!branch.startsWith('refs/heads/')) {
+    return { branch, remote: [], merge: [], fetch: [], ref: '' }
+  }
+  const shortBranch = branch.slice('refs/heads/'.length)
+  const remote = configValues(git, `branch.${shortBranch}.remote`)
+  const merge = configValues(git, `branch.${shortBranch}.merge`)
+  const fetch = remote.map((name) => ({
+    remote: name,
+    refspecs: name === '.' ? [] : configValues(git, `remote.${name}.fetch`),
+  }))
+  const ref = git(['for-each-ref', '--format=%(upstream)', '--', branch]).output.trim()
+  return { branch, remote, merge, fetch, ref }
+}
+
+const codexTreeRef = /^refs\/codex\/turn-diffs\/(?:captures\/[0-9]+\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/base|checkpoints\/[0-9a-f]{32}\/[0-9a-f]{32}\/[0-9]+\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/
+
+function safetyRelevantRefs(inventory: RefInventory, actionRefs: Set<string>) {
+  return inventory.entries.filter((entry) =>
+    !(
+      codexTreeRef.test(entry.name) &&
+      entry.objectType === 'tree' &&
+      !entry.symbolicTarget &&
+      !inventory.dependedRefs.has(entry.name) &&
+      !actionRefs.has(entry.name)
+    ),
+  ).map(({ name, object, objectType, chain }) =>
+    [name, object, objectType, chain.length > 1 ? JSON.stringify(chain.slice(1)) : '']
+      .filter(Boolean).join(' '),
+  ).join('\n')
+}
 
 function checkout() {
   const script = fileURLToPath(import.meta.url)
@@ -158,14 +253,16 @@ function snapshot(git: GitReader, gitDir: string) {
   const branch = git(['symbolic-ref', '--quiet', 'HEAD'], [0, 1]).output.trim()
   const headTarget = git(['symbolic-ref', '--quiet', '--no-recurse', 'HEAD'], [0, 1]).output.trim()
   const head = git(['rev-parse', '--verify', 'HEAD']).output.trim()
-  const refs = git(['for-each-ref', '--format=%(refname) %(objectname) %(symref)'])
-    .output.trimEnd().split('\n').map((line) => {
-      const [name, object, symbolic] = line.split(' ')
-      if (!symbolic) return line.trimEnd()
-      // A resolved target alone can hide retargeting within a symbolic-ref chain.
-      const target = git(['symbolic-ref', '--quiet', '--no-recurse', '--', name]).output.trim()
-      return `${name} ${object} ${target}`
-    }).join('\n')
+  const firstRefs = readRefInventory(git)
+  if (headTarget) {
+    const headRef = firstRefs.entries.find(({ name }) => name === headTarget)
+    if (!headRef || headRef.chain.at(-1) !== branch || headRef.object !== head || headRef.objectType !== 'commit') {
+      throw new Error('HEAD symbolic ref chain is unresolved')
+    }
+  } else if (branch) {
+    throw new Error('HEAD branch resolution is inconsistent')
+  }
+  const upstream = readUpstream(git, branch)
   const worktrees = git(['worktree', 'list', '--porcelain']).output
   const indexPath = join(gitDir, 'index')
   const indexFile = lstatSync(indexPath)
@@ -186,12 +283,33 @@ function snapshot(git: GitReader, gitDir: string) {
   if (createHash('sha256').update(readFileSync(indexPath)).digest('hex') !== index) {
     throw new Error('index changed during the probe')
   }
-  const state = {
-    branch, headTarget, head, refs, worktrees, index, wip, unobservedIndexEntries, ...scanLocks(gitDir),
+  const finalRefs = readRefInventory(git)
+  const finalBranch = git(['symbolic-ref', '--quiet', 'HEAD'], [0, 1]).output.trim()
+  const finalHeadTarget = git(['symbolic-ref', '--quiet', '--no-recurse', 'HEAD'], [0, 1]).output.trim()
+  const finalHead = git(['rev-parse', '--verify', 'HEAD']).output.trim()
+  const finalUpstream = readUpstream(git, finalBranch)
+  if (firstRefs.formatted !== finalRefs.formatted ||
+      branch !== finalBranch || headTarget !== finalHeadTarget || head !== finalHead ||
+      JSON.stringify(upstream) !== JSON.stringify(finalUpstream)) {
+    throw new Error('ref inventory changed during the probe')
   }
+  const state = {
+    branch,
+    headTarget,
+    head,
+    refs: firstRefs.formatted,
+    upstream,
+    worktrees,
+    index,
+    wip,
+    unobservedIndexEntries,
+    ...scanLocks(gitDir),
+  }
+  const actionRefs = new Set([dev, trackingDev, branch, upstream.ref].filter(Boolean))
+  const stableState = { ...state, refs: safetyRelevantRefs(firstRefs, actionRefs) }
   return {
     ...state,
-    digest: createHash('sha256').update(JSON.stringify(state)).digest('hex'),
+    digest: createHash('sha256').update(JSON.stringify(stableState)).digest('hex'),
   }
 }
 
@@ -226,16 +344,23 @@ function releaseStep(git: GitReader, state: Snapshot, merge: string, remoteAnces
   if (state.wip.some((record) => !record.startsWith('?? ') && !record.startsWith('!! '))) {
     throw new Error('tracked or staged WIP blocks checkout release')
   }
-  const refs = new Map(state.refs.split('\n').map((line): [string, string] => {
-    const [name, object] = line.split(' ')
-    return [name, object]
-  }))
-  const local = refs.get(dev)
-  const tracking = refs.get(trackingDev)
-  if (!local || !tracking || !oid.test(local) || !oid.test(tracking)) {
-    throw new Error('expected local and tracking dev tips')
+  const refs = new Map<string, { object: string; objectType: string; symbolicChain: string | undefined }>()
+  for (const line of state.refs.split('\n')) {
+    const [name, object, objectType, symbolicChain] = line.split(' ')
+    if (!name || !object || !objectType) throw new Error('unsupported ref inventory entry')
+    refs.set(name, { object, objectType, symbolicChain })
   }
-  if (refs.get(state.branch) !== state.head) throw new Error('HEAD and branch evidence disagree')
+  const requiredCommit = (name: string) => {
+    const ref = refs.get(name)
+    if (!ref || !oid.test(ref.object ?? '') || ref.objectType !== 'commit' || ref.symbolicChain) {
+      throw new Error('expected a direct commit ref for checkout release')
+    }
+    return ref.object
+  }
+  const local = requiredCommit(dev)
+  const tracking = requiredCommit(trackingDev)
+  const active = requiredCommit(state.branch)
+  if (active !== state.head) throw new Error('HEAD and branch evidence disagree')
 
   const targetAvailable = git(['rev-parse', '--verify', '--quiet', `${merge}^{commit}`], [0, 1]).status === 0
   if (targetAvailable) {
