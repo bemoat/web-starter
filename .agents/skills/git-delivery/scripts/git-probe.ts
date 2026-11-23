@@ -78,6 +78,7 @@ function createGitReader(root: string) {
     if (result.error || result.status === null || !allowedStatuses.includes(result.status)) {
       throw new Error(`git ${args[0]} observation failed`)
     }
+    if (result.stderr) throw new Error(`git ${args[0]} observation produced diagnostics`)
     if (result.stdout.includes('\ufffd')) throw new Error('unsupported Git output encoding')
     return { status: result.status, output: result.stdout }
   }
@@ -101,7 +102,37 @@ type RefInventory = {
 
 const nulRecords = (value: string) => value.split('\0').filter(Boolean)
 
-function readRefInventory(git: GitReader): RefInventory {
+function readRefInventory(git: GitReader, gitDir: string): RefInventory {
+  const stored = new Set<string>()
+  function readLooseRefs(dir: string) {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const path = join(dir, entry.name)
+      const metadata = lstatSync(path)
+      if (metadata.isSymbolicLink()) throw new Error('unsupported ref storage')
+      if (metadata.isDirectory()) readLooseRefs(path)
+      else if (metadata.isFile()) {
+        if (!entry.name.endsWith('.lock')) stored.add(relative(gitDir, path))
+      } else throw new Error('unsupported ref storage')
+    }
+  }
+  readLooseRefs(join(gitDir, 'refs'))
+  const packed = join(gitDir, 'packed-refs')
+  const packedMetadata = lstatSync(packed, { throwIfNoEntry: false })
+  if (packedMetadata) {
+    if (!packedMetadata.isFile() || packedMetadata.isSymbolicLink()) {
+      throw new Error('unsupported ref storage')
+    }
+    for (const line of readFileSync(packed, 'utf8').split('\n')) {
+      if (!line || line.startsWith('#')) continue
+      if (line.startsWith('^')) {
+        if (!oid.test(line.slice(1))) throw new Error('unsupported ref storage')
+        continue
+      }
+      const match = line.match(/^([a-f0-9]{40}|[a-f0-9]{64}) (refs\/[^\s]+)$/)
+      if (!match) throw new Error('unsupported ref storage')
+      stored.add(match[2])
+    }
+  }
   const output = git([
     'for-each-ref', '--format=%(refname) %(objectname) %(objecttype) %(symref)',
   ]).output.trimEnd()
@@ -121,6 +152,9 @@ function readRefInventory(git: GitReader): RefInventory {
   }) : []
   const byName = new Map(entries.map((entry) => [entry.name, entry]))
   if (byName.size !== entries.length) throw new Error('duplicate ref inventory entry')
+  if (stored.size !== byName.size || [...stored].some((name) => !byName.has(name))) {
+    throw new Error('unresolved ref inventory')
+  }
 
   const dependedRefs = new Set<string>()
   for (const entry of entries) {
@@ -250,10 +284,10 @@ function scanLocks(gitDir: string) {
 }
 
 function snapshot(git: GitReader, gitDir: string) {
+  const firstRefs = readRefInventory(git, gitDir)
   const branch = git(['symbolic-ref', '--quiet', 'HEAD'], [0, 1]).output.trim()
   const headTarget = git(['symbolic-ref', '--quiet', '--no-recurse', 'HEAD'], [0, 1]).output.trim()
   const head = git(['rev-parse', '--verify', 'HEAD']).output.trim()
-  const firstRefs = readRefInventory(git)
   if (headTarget) {
     const headRef = firstRefs.entries.find(({ name }) => name === headTarget)
     if (!headRef || headRef.chain.at(-1) !== branch || headRef.object !== head || headRef.objectType !== 'commit') {
@@ -283,7 +317,7 @@ function snapshot(git: GitReader, gitDir: string) {
   if (createHash('sha256').update(readFileSync(indexPath)).digest('hex') !== index) {
     throw new Error('index changed during the probe')
   }
-  const finalRefs = readRefInventory(git)
+  const finalRefs = readRefInventory(git, gitDir)
   const finalBranch = git(['symbolic-ref', '--quiet', 'HEAD'], [0, 1]).output.trim()
   const finalHeadTarget = git(['symbolic-ref', '--quiet', '--no-recurse', 'HEAD'], [0, 1]).output.trim()
   const finalHead = git(['rev-parse', '--verify', 'HEAD']).output.trim()

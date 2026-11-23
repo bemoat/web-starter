@@ -886,6 +886,52 @@ describe('Recovery Git probe and checkout release', () => {
     }
   })
 
+  it('refuses a dangling symbolic ref introduced after the opening snapshot', () => {
+    const { fixtureRoot, work } = createFixture(false)
+    try {
+      const probe = installFixtureProbe(work)
+      const check = ['check', probeDigest(probe), 'founder-quiescence', 'clear']
+      expect(probeResult(probe, check)).toEqual({ observation: 'STABLE' })
+
+      const ref = 'refs/heads/probe-dangling'
+      const missing = 'refs/heads/probe-missing'
+      runGit(work, ['symbolic-ref', ref, missing])
+      expect(runGit(work, ['symbolic-ref', '--no-recurse', ref]).trim()).toBe(missing)
+      expect(spawnSync('git', ['show-ref', '--verify', '--quiet', missing], {
+        cwd: work, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' },
+      }).status).toBe(1)
+      expectProbeRefusal(probe(check), 'unresolved ref inventory')
+    } finally {
+      removeOwnedFixtureRoot(fixtureRoot)
+    }
+  })
+
+  it('checks loose overrides of packed refs and rejects symlinked ref storage', () => {
+    const { fixtureRoot, work } = createFixture(false)
+    try {
+      const probe = installFixtureProbe(work)
+      const watched = 'refs/heads/probe-packed'
+      runGit(work, ['branch', 'probe-packed'])
+      runGit(work, ['pack-refs', '--all'])
+      const check = ['check', probeDigest(probe), 'founder-quiescence', 'clear']
+      expect(probeResult(probe, check)).toEqual({ observation: 'STABLE' })
+
+      runGit(work, ['symbolic-ref', watched, 'refs/heads/probe-missing'])
+      expect(runGit(work, ['symbolic-ref', '--no-recurse', watched]).trim()).toBe('refs/heads/probe-missing')
+      expectProbeRefusal(probe(check), 'unresolved ref inventory')
+      rmSync(join(work, '.git', watched))
+      expect(probeResult(probe, check)).toEqual({ observation: 'STABLE' })
+
+      symlinkSync(join(fixtureRoot, 'remote.git'), join(work, '.git', 'refs', 'unsafe-link'))
+      expectProbeRefusal(probe(check), 'unsupported ref storage')
+      rmSync(join(work, '.git', 'refs', 'unsafe-link'))
+      writeFileSync(join(work, '.git', 'packed-refs'), '^invalid\n', { flag: 'a' })
+      expectProbeRefusal(probe(check), 'unsupported ref storage')
+    } finally {
+      removeOwnedFixtureRoot(fixtureRoot)
+    }
+  })
+
   it('keeps independent direct Codex turn-diff tree churn outside the stability digest', () => {
     const { fixtureRoot, work } = createFixture(false)
     try {
