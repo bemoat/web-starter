@@ -21,7 +21,7 @@ The existing Guard retains three protocol enum values for compatibility. Protoco
 
 ### 1. Admitted
 
-Admission requires current exact authority, scope, allowed effects, exclusive ownership, Host capability, canonical checkout, WIP preservation, protected refs, PStack provenance and required evidence. Root remains controller-only. One exclusive native Writer owns Source changes in one physical checkout. The first Source edit follows positive Stage B, guarded feature start, verified expected ref/base/HEAD and Root `SOURCE_MUTATION_ALLOWED`. A prior grant, design or completed checklist cannot admit a task.
+Admission requires current exact authority, scope, allowed effects, exclusive ownership, Host capability, canonical checkout, WIP preservation, protected refs, PStack provenance and required evidence. Root remains controller-only. One exclusive native Writer owns Source changes in one physical checkout. The first Source edit follows positive Stage B, guarded feature start, verified expected ref/base/HEAD and Root `SOURCE_MUTATION_ALLOWED`. If an exact Work Order expressly adopts an existing topic, attributable original guarded-start provenance replaces a new start; fresh Stage B, current ref/base/HEAD verification and Root's Source gate still apply, and start is never replayed. A prior grant, design or completed checklist cannot admit a task.
 
 ### 2. Implementing and testing
 
@@ -57,7 +57,7 @@ Root reconciles current H, live base, full effective diff, exact-head CI, indepe
 
 ## Fail-closed invariants
 
-- `CORRECT` permits only the next safe in-scope Writer action. `HOLD` waits for missing evidence or external action without prohibited effects. `STOP` marks an unsafe authority, ownership, Host, budget or no-safe-path boundary.
+- `CORRECT` permits only the next safe in-scope Writer action. Recoverable `HOLD` requires exact Work Order permission, valid authority and remaining budget, attributable proof of no Guard/Git dispatch and no pending actor/effect, and unchanged safe Host, custody, candidate H/tree, refs, WIP and locks. `STOP` is terminal for wrong or unprovable authority, exhausted budget, unsafe or changed state, or uncertain dispatch.
 - Required tests cannot be failing at candidate review or Git Delivery. Candidate review cannot be missing, failing or stale before Publish/Push. Wrong oracle or missing negative evidence cannot produce AC PASS.
 - Reviewer permission does not grant Source, test, generated-output, Git, database, data, PR or Issue mutation. Root cannot impersonate a Reviewer. Actual Host permissions and before/after no-mutation evidence remain required; workspace-write is not enforced read-only.
 - Preserve tracked, untracked, ignored, generated and editor-visible WIP, secrets, the original D1 database and its WAL/SHM. No unapproved remote Cloudflare, migration, deployment or production access.

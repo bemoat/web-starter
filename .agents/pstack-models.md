@@ -31,6 +31,8 @@ These are preferences for native Codex requests. Request a model or effort only 
 | `strongest judgment` | `gpt-6.1-sol` | `high` | Optional bounded read-only Solver when the work order allows it. |
 | `reviewer` | `gpt-6.1-sol` | `medium` | One separate read-only final-HEAD Reviewer when required. |
 
+For Issue #91 V2.3 only, request `gpt-6.1-sol` at `high` for the independent Reviewer when the Host offers it. This is a task-scoped preference; use the fallback and evidence rules below and keep the general Reviewer row at Medium.
+
 `default effort: session` means do not set an effort override for a role without a listed preference. `session hook: off` is documentary; no hook is installed or enabled by this sheet.
 
 ## Cursor preferences

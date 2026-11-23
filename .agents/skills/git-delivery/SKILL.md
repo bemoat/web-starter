@@ -43,7 +43,13 @@ Use `snapshot` for the opening observation. It reports local branch, refs, index
 
 For `check` or `release-step`, supply the digest from the last accepted observation in the current window. Use `writer-release` or `founder-quiescence` only when the corresponding custody facts are verified and one exclusive Child is assigned. In an uncontested fresh opening, an attributable Founder/Root accounting for the checkout and its current commands can establish `founder-quiescence`. Use `missing` or `competing` when indicated by the evidence. Dispatch takes `clear`, `pending`, or `unknown`; `clear` requires attributable accounting that no effect remains unresolved. Use `local` for local ancestry or `remote-verified` when M is missing locally and positive remote ancestry from both existing tips to verified M has been established. A candidate release step is read-only evidence for the [Checkout release procedure](../../../docs/engineering/executor/checkout-release.md).
 
-The probe runs fixed Git commands without a shell, with `GIT_OPTIONAL_LOCKS=0`, a restricted environment and helper suppression. It rejects unknown verbs, raw Git options, remotes and mutation commands. Use the existing Guard for guarded effects. If an authorized read-only observation falls outside the probe, every Root/Child-controlled raw Git invocation still sets `GIT_OPTIONAL_LOCKS=0` explicitly. This is a procedural requirement for manually typed commands. Findings from the probe do not authenticate Host evidence or grant permission. Remote evidence comes from the authorized GitHub/Guard route.
+The probe runs fixed Git commands without a shell, with `GIT_OPTIONAL_LOCKS=0`, a restricted environment and helper suppression. It rejects unknown verbs, raw Git options, remotes and mutation commands. Use the existing Guard for guarded effects. The prospective ordinary raw-read policy removes a flag-only hard gate for manually typed `GIT_OPTIONAL_LOCKS=0`; that does not make reads side-effect-free or prove index-refresh immunity. Until this policy is operative on protected `dev`, agents continue to set the flag on every raw checkout Git process. Probe internals and the Guard continue to require it. Findings from the probe do not authenticate Host evidence or grant permission. Remote evidence comes from the authorized GitHub/Guard route.
+
+### Scoped snapshot stability and bootstrap
+
+The snapshot retains the complete ref inventory and transitive symbolic-target chains for `release-step` resolution. Its stability digest includes every ref by default. It may omit only an observed direct tree ref with the exact Codex turn-diff capture/checkpoint shape when no symbolic chain or action input depends on that ref. Ref names, object types, immediate targets and full chains are read back. Unknown, malformed or ambiguous observed refs remain in the digest or cause refusal. If an observed symbolic ref cannot be resolved through its immediate target and the inventory, the probe refuses. Do not blanket-filter `refs/codex/*`, branches, remotes, tags, stash, replace refs or other namespaces. The digest also binds the active branch's configured upstream, merge target, fetch mapping and resolved upstream ref when present. A full inventory and upstream reread must match within each snapshot.
+
+The prospective ref projection is effective only when it is operative on protected `dev`. For an approved task that edits this canonical probe, first use the unchanged protected opening probe; after the edit, never execute the candidate to authenticate canonical checkout state. Use only a separately approved independent raw read-only reconciliation route, with `GIT_OPTIONAL_LOCKS=0` while required by protected policy, preserving the complete ref/upstream inventory, index, WIP, locks, operation markers and worktrees. Keep the protected Guard unchanged for effects. If the protected effect gate cannot be satisfied, stop; do not substitute the candidate probe or invent another route.
 
 ### Singleton Registry and Guard
 
@@ -87,7 +93,7 @@ Every ignored or untracked path outside the existing preserved WIP allowlists re
 
 Set `GIT_FLOW_BIN` to the verified absolute path in the current Child's shell and explicitly include it in each guarded command environment. Run `"$GIT_FLOW_BIN"` directly; do not rely on a shell `git flow` alias, PATH resolution, or inherited process environment. Confirm the version before use. Run the admission guard before each start or publish. Configure a local repository only after `dev` is protected:
 
-The following block is a command-order sketch, not a standalone or copy-paste shell script. For each publish Guard invocation, Root supplies the exact single-use proof bytes directly to that process's stdin. The Guard waits for those bytes; the effect command is dispatched only after that Guard returns PASS. Do not run a displayed publish Guard line by itself without Root's proof input.
+The following block is a command-order sketch, not a standalone or copy-paste shell script. The proof-bearing Guard calls are deliberately incomplete: use the Native process API below to pass in-memory proof only through stdin. Do not invoke a displayed proof Guard line from a shell or put proof bytes in a tool call, argv, environment, output, log, file, history, or GitHub.
 
 ```bash
 export GIT_FLOW_BIN=/absolute/path/to/pinned/git-flow
@@ -96,20 +102,20 @@ export GIT_FLOW_BIN=/absolute/path/to/pinned/git-flow
 
 NODE_OPTIONS=--no-deprecation node --import=tsx/esm .agents/skills/git-delivery/scripts/admission.ts start feature
 GIT_OPTIONAL_LOCKS=0 "$GIT_FLOW_BIN" feature start <name> --no-fetch --no-worktree
-# Root supplies proof bytes directly to this Guard's stdin.
+# Use the Native process API for proof input.
 NODE_OPTIONS=--no-deprecation node --import=tsx/esm .agents/skills/git-delivery/scripts/admission.ts publish feature && GIT_OPTIONAL_LOCKS=0 "$GIT_FLOW_BIN" feature publish
 
 NODE_OPTIONS=--no-deprecation node --import=tsx/esm .agents/skills/git-delivery/scripts/admission.ts start release
 GIT_OPTIONAL_LOCKS=0 "$GIT_FLOW_BIN" release start <name> --no-fetch --no-worktree
-# Root supplies proof bytes directly to this Guard's stdin.
+# Use the Native process API for proof input.
 NODE_OPTIONS=--no-deprecation node --import=tsx/esm .agents/skills/git-delivery/scripts/admission.ts publish release && GIT_OPTIONAL_LOCKS=0 "$GIT_FLOW_BIN" release publish
 
 NODE_OPTIONS=--no-deprecation node --import=tsx/esm .agents/skills/git-delivery/scripts/admission.ts start hotfix
 GIT_OPTIONAL_LOCKS=0 "$GIT_FLOW_BIN" hotfix start <name> --no-fetch --no-worktree
-# Root supplies proof bytes directly to this Guard's stdin.
+# Use the Native process API for proof input.
 NODE_OPTIONS=--no-deprecation node --import=tsx/esm .agents/skills/git-delivery/scripts/admission.ts publish hotfix && GIT_OPTIONAL_LOCKS=0 "$GIT_FLOW_BIN" hotfix publish
 ```
-These proof-bearing Guard commands consume Root's JSON from stdin. An absent or invalid proof fails closed and `&&` prevents the Git Flow effect. Never store proof in a file or environment variable. For a later push, Root supplies fresh proof bytes on stdin to `admission.ts push <kind>`; then use the explicit ordinary non-force command below.
+These proof-bearing Guard commands consume one in-memory serialization from the Writer's stdin bridge. An absent or invalid proof fails closed and `&&` prevents the Git Flow effect. For a later push, use the same Native process API with `admission.ts push <kind>`, then the explicit ordinary non-force command below.
 
 Open a feature PR to `dev` and a release or hotfix PR to `main`. After a Founder-merged release or hotfix, sync only its reviewed changes back to `dev` through a separate PR. Do not assume a hotfix fixture proves release PR acceptance.
 
@@ -119,7 +125,7 @@ The Git Flow `publish` command creates the remote topic branch and refuses if it
 
 Root supplies `task_scope=SOURCE|NON_SOURCE` and the exact mode from the admitted Founder-approved Work Order. The unchanged Guard protocol accepts three enum values: `MANDATORY_PRE_PUBLISH`, `PR_FIRST_FINAL_HEAD`, and `PRE_PUBLISH_CANDIDATE_PILOT`. The latter two remain compatibility values for explicitly authorized pre-activation Source work, not options for newly approved Source tasks. `AGENTS.md` and the lifecycle contract own policy selection. No environment, branch, receipt, Issue header, same-account comment or default may select authority. A Source release/hotfix is not a `NON_SOURCE` bypass.
 
-For a candidate-required proof, Root supplies the independently verified Reviewer verdict and `ROOT_PROVENANCE_VERIFIED` bound to exact Hn and material inputs. For an authorized pre-activation legacy proof, Root supplies exact task-mode approval/provenance without claiming a candidate verdict. The Writer passes a single-use, secret-free JSON proof on stdin to the matching `admission.ts publish <kind>` Guard for first publish or `admission.ts push <kind>` Guard for a later ordinary push. Missing required evidence stops the effect; protocol compatibility is not a fallback. The Guard rejects absent, oversized, malformed, duplicate-key, unknown-field, unsupported-mode, wrong-action/kind, stale-H/tree/base/merge-base/diff, and remote/upstream-mismatched proofs before the effect. It checks data consistency; a `ROOT_PROVENANCE_VERIFIED` field is not cryptographic Reviewer authentication. Never persist proof, pass it in an environment flag, or publish it as a GitHub comment. `start` remains proof-free and retains its existing protected-base guard.
+For a candidate-required operation, Root hands the Writer its independently verified Reviewer verdict, `ROOT_PROVENANCE_VERIFIED`, and the evidence fields bound to exact Hn and material inputs through the Native task context. The Writer independently checks those bindings against the admitted Work Order and current candidate, then serializes the single-use JSON proof in memory. Invoke the unchanged Guard with a native process API such as `spawnSync`, placing the proof only in the process `input` field; argv contains only the Guard action and kind. Do not paste serialized proof into a tool call, shell, argv, environment, output, log, file, history, or GitHub. Read back only the exit status and bounded Guard result. For an authorized pre-activation legacy operation, Root supplies the exact task-mode evidence without claiming a candidate verdict. Missing or mismatched evidence stops the effect; protocol compatibility is not a fallback. The Guard rejects absent, oversized, malformed, duplicate-key, unknown-field, unsupported-mode, wrong-action/kind, stale-H/tree/base/merge-base/diff, and remote/upstream-mismatched proofs before the effect. It checks data consistency; a `ROOT_PROVENANCE_VERIFIED` field is not cryptographic Reviewer authentication. `start` remains proof-free and retains its existing protected-base guard.
 
 At the effect boundary Root reads live protected-base and topic refs; the Guard also reads live remote refs and current local HEAD/tree/merge-base/diff metadata with `GIT_OPTIONAL_LOCKS=0`. First publish requires the topic ref absent. Later `push` requires the matching `origin/<branch>` upstream and safe remote ancestry; a new H requires new proof. These are procedural checks with a Guard-to-Git TOCTOU window. Direct `git push` remains technically possible outside the Guard; this is not OS- or Git-server enforcement.
 
