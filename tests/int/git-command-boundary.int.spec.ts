@@ -101,7 +101,7 @@ describe('project PreToolUse wire contract', () => {
     const invoke = (input: string | Buffer) => {
       const result = spawnSync(executable, argv, {
         cwd: root,
-        env: { PATH: dirname(process.execPath) },
+        env: { PATH: dirname(process.execPath), NODE_ENV: 'test' },
         input,
         encoding: 'utf8',
         timeout: Math.min(5000, timeout * 1000),

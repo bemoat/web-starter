@@ -105,6 +105,8 @@ For NORMAL Agent delivery, the Git Delivery Skill owns the pinned Git Flow execu
 
 Every newly approved NORMAL `SOURCE` Work Order must explicitly select `MANDATORY_PRE_PUBLISH`. Dispatcher prepares that selection and Root verifies it against the recorded Founder activation boundary. Missing or conflicting authority means HOLD/STOP. PR-first and Pilot are not workflow options for new Source tasks. There is no automatic fallback.
 
+The existing `harness-maintenance` profile is an eligible capability only after the Founder-selected profile and the active Host permissions are independently observed; its name or configuration grants no task or Git authority. Any use must have a fresh Founder-approved NORMAL `SOURCE` Work Order selecting `MANDATORY_PRE_PUBLISH`, with the exact editable and staging manifest, Writer, independent Reviewer, permitted effects, and finite correction budget recorded. Root remains controller-only, and the normal admission, PStack, lifecycle, Guard, GitHub, and Founder-only merge requirements still apply. `HARNESS_RECOVERY` remains Founder-controlled and does not convert into NORMAL maintenance.
+
 The [Execution Lifecycle Contract](docs/specs/execution-lifecycle.md) defines the single lifecycle and its immutable evidence:
 
 1. The Writer implements only approved Source changes. TDD applies when selected or required by the Work Order; it is not mandatory for every task.
@@ -117,5 +119,7 @@ The [Execution Lifecycle Contract](docs/specs/execution-lifecycle.md) defines th
 Work Orders explicitly approved before the recorded activation retain their exact authorized delivery requirements. This compatibility does not grant new tasks a legacy or Pilot option and does not retroactively require an unavailable candidate verdict. Preserve existing PRs, consumed grants, historical STOPs and acceptance evidence. The Guard's retained legacy protocol support does not select task authority.
 
 Candidate and final-head review remain separate stages. `NATIVE_BEHAVIOR=NOT_VERIFIED` until actual Native evidence exists. `HARNESS_RECOVERY` and Postmerge Maintenance remain separate safety/maintenance processes with their existing authority and semantics.
+
+For maintenance-profile work, each permitted candidate correction stays with the original Writer and within the Work Order's finite budget. Every changed candidate requires fresh applicable checks and independent review. Before a local stage or candidate commit, verify and record the exact authorized path set, Writer identity and provenance, task authority, Host, custody, WIP, locks, and pending-effect state; read back the staged diff and resulting candidate against that manifest. A profile, candidate, receipt, proof field, or non-denial result cannot authorize another operation or bypass the protected Guard.
 
 Read GitHub back after each Issue, PR, ref, CI, or review change. Require App15368 `check=PASS` on the immutable final PR HEAD, then an independent review under the currently operative policy. The Founder alone merges protected branches. Follow the approved conditional checkout-release clause only after verified Founder merge.
