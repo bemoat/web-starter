@@ -10,8 +10,15 @@ const assignment = /^[A-Za-z_][A-Za-z0-9_]*=/
 const gitExecutables = new Set(['git', 'git-flow', 'git-flow-next'])
 const benignCommands = new Set([':', 'cat', 'echo', 'false', 'ls', 'printf', 'pwd', 'true'])
 const systemCommands = new Set([
-  '/bin/cat', '/bin/echo', '/bin/ls', '/bin/pwd',
-  '/usr/bin/env', '/usr/bin/false', '/usr/bin/printf', '/usr/bin/sudo', '/usr/bin/true',
+  '/bin/cat',
+  '/bin/echo',
+  '/bin/ls',
+  '/bin/pwd',
+  '/usr/bin/env',
+  '/usr/bin/false',
+  '/usr/bin/printf',
+  '/usr/bin/sudo',
+  '/usr/bin/true',
 ])
 
 function classifyWords(words: Word[]): Decision {
@@ -49,7 +56,15 @@ function classifyWords(words: Word[]): Decision {
 function classifyCommand(command: string): Decision {
   if (command.length > maxCommandLength || command.includes('\0')) return 'UNKNOWN'
 
-  const token = /([ \t]+)|(&&|\|\||[;|\n])|((?:[A-Za-z0-9_./=:+,@%-]|'[^'\r\n]*'|"[^"\\$\x60\r\n]*"|\\[^\r\n])+)/y
+  const versionQuery =
+    /^[ \t]*(?:GIT_OPTIONAL_LOCKS=0[ \t]+)?(?:(?:\/[A-Za-z0-9._+-]+)+\/)?(?:git[ \t]+--version|git-flow(?:-next)?[ \t]+version)[ \t]*$/
+
+  if (!/[\r\n]/.test(command) && versionQuery.test(command)) {
+    return 'NOT_DENIED'
+  }
+
+  const token =
+    /([ \t]+)|(&&|\|\||[;|\n])|((?:[A-Za-z0-9_./=:+,@%-]|'[^'\r\n]*'|"[^"\\$\x60\r\n]*"|\\[^\r\n])+)/y
   let words: Word[] = []
   let unknownSegment = false
   let trailingOperator = ''
@@ -65,8 +80,9 @@ function classifyCommand(command: string): Decision {
       if (next && !/[ \t\n;&|<>]/.test(next)) {
         return classifyWords(words) === 'DENY' ? 'DENY' : 'UNKNOWN'
       }
-      const value = literal.replace(/'([^']*)'|"([^"]*)"|\\(.)/g, (_, single, double, escaped) =>
-        single ?? double ?? escaped,
+      const value = literal.replace(
+        /'([^']*)'|"([^"]*)"|\\(.)/g,
+        (_, single, double, escaped) => single ?? double ?? escaped,
       )
       words.push({ value, assignment: assignment.test(literal) })
       trailingOperator = ''

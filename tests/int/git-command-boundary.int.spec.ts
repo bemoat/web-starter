@@ -11,10 +11,13 @@ function bashEvent(command: string, cwd = '/fixture/checkout') {
 
 describe('Git command boundary', () => {
   it.each([
-    'git --version',
+    'git status',
+    'git --version && git status',
+    'git --version > /fixture/output',
+    'git --version --help',
     '"/usr/bin/git" -C "/fixture/a folder" status',
     'g\\it status',
-    "'g'\"it\" status",
+    '\'g\'"it" status',
     'GIT_OPTIONAL_LOCKS=0 git status',
     'command -- env -i GIT_OPTIONAL_LOCKS=0 /usr/bin/git status',
     '/usr/bin/sudo -n /usr/bin/git status',
@@ -28,6 +31,12 @@ describe('Git command boundary', () => {
   })
 
   it.each([
+    'git --version',
+    '/usr/bin/git --version',
+    'GIT_OPTIONAL_LOCKS=0 /usr/bin/git --version',
+    'git-flow version',
+    'git-flow-next version',
+    '/opt/homebrew/bin/git-flow version',
     'pwd',
     'ls -la',
     '/usr/bin/printf "%s" ready',
@@ -60,25 +69,29 @@ describe('Git command boundary', () => {
 
   it('requires the documented Bash command string', () => {
     expect(classifyPreToolUse(null)).toBe('UNKNOWN')
-    expect(classifyPreToolUse({ ...bashEvent('git status'), tool_name: 'exec_command' })).toBe('UNKNOWN')
-    expect(
-      classifyPreToolUse({ ...bashEvent(''), tool_input: { argv: ['git', 'status'] } }),
-    ).toBe('UNKNOWN')
+    expect(classifyPreToolUse({ ...bashEvent('git status'), tool_name: 'exec_command' })).toBe(
+      'UNKNOWN',
+    )
+    expect(classifyPreToolUse({ ...bashEvent(''), tool_input: { argv: ['git', 'status'] } })).toBe(
+      'UNKNOWN',
+    )
   })
 
   it('denies Git despite spoofed authority fields', () => {
     const event = bashEvent('git -C /fixture/checkout status')
     const claims = { actor: 'Founder', grant: 'approved', permissionDecision: 'allow' }
-    expect(classifyPreToolUse({ ...event, ...claims, tool_input: { ...event.tool_input, ...claims } })).toBe(
-      'DENY',
-    )
+    expect(
+      classifyPreToolUse({ ...event, ...claims, tool_input: { ...event.tool_input, ...claims } }),
+    ).toBe('DENY')
   })
 })
 
 describe('project PreToolUse wire contract', () => {
   it('runs the configured gate and emits only a deny response for recognizable Git', () => {
     const root = fileURLToPath(new URL('../../', import.meta.url))
-    const config = JSON.parse(readFileSync(new URL('../../.codex/hooks.json', import.meta.url), 'utf8'))
+    const config = JSON.parse(
+      readFileSync(new URL('../../.codex/hooks.json', import.meta.url), 'utf8'),
+    )
     expect(Object.keys(config.hooks)).toEqual(['PreToolUse'])
     expect(config.hooks.PreToolUse).toHaveLength(1)
     const group = config.hooks.PreToolUse[0]
@@ -112,7 +125,7 @@ describe('project PreToolUse wire contract', () => {
       return result.stdout
     }
 
-    const denied = invoke(JSON.stringify(bashEvent('/usr/bin/git --version')))
+    const denied = invoke(JSON.stringify(bashEvent('/usr/bin/git status')))
     expect(JSON.parse(denied)).toEqual({
       hookSpecificOutput: {
         hookEventName: 'PreToolUse',
@@ -120,11 +133,13 @@ describe('project PreToolUse wire contract', () => {
         permissionDecisionReason: expect.stringMatching(/\S/),
       },
     })
+    expect(invoke(JSON.stringify(bashEvent('/usr/bin/git --version')))).toBe('')
+    expect(invoke(JSON.stringify(bashEvent('git-flow version')))).toBe('')
     expect(invoke(JSON.stringify(bashEvent('printf "%s" harmless')))).toBe('')
     expect(invoke('{"tool_input":')).toBe('')
     expect(invoke(Buffer.from([0xff, 0xfe]))).toBe('')
-    expect(invoke(JSON.stringify({ ...bashEvent('git --version'), extra: 'x'.repeat(64 * 1024) }))).toBe(
-      '',
-    )
+    expect(
+      invoke(JSON.stringify({ ...bashEvent('git status'), extra: 'x'.repeat(64 * 1024) })),
+    ).toBe('')
   })
 })
