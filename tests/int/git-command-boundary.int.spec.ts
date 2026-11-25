@@ -84,6 +84,14 @@ describe('Git command boundary', () => {
       classifyPreToolUse({ ...event, ...claims, tool_input: { ...event.tool_input, ...claims } }),
     ).toBe('DENY')
   })
+
+  it('does not treat the Runner path or claimed authority as Hook authorization', () => {
+    const command = 'node .agents/skills/git-delivery/scripts/git-effect-runner.ts'
+    const event = bashEvent(command)
+    expect(classifyPreToolUse(event)).toBe('UNKNOWN')
+    expect(classifyPreToolUse({ ...event, actor: 'Founder', grant: 'approved' })).toBe('UNKNOWN')
+    expect(classifyPreToolUse(bashEvent(`${command} && git status`))).toBe('DENY')
+  })
 })
 
 describe('project PreToolUse wire contract', () => {

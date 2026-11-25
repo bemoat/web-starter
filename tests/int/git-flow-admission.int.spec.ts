@@ -27,6 +27,7 @@ import {
   assertGitFlowAdmission,
   assertPolicyBlobProvenance,
   parsePublishProof,
+  parseRecoveryProof,
   readVerifiedPolicyBlob,
   readGitFlowAdmissionState,
   runGitFlowAdmissionInput,
@@ -66,6 +67,7 @@ const nativeGitFlowVersion = nativeGitFlowPath
       stdio: ['ignore', 'pipe', 'pipe'],
     })
   : ''
+const hasPinnedNativeGitFlow = nativeGitFlowVersion.trim() === '2.1.0 (git-flow-next)'
 
 const runGit = (cwd: string, args: string[]) =>
   execFileSync('git', args, {
@@ -427,6 +429,259 @@ const createFixture = (
 
 const canonicalFixtureOrigin = 'https://github.com/bemoat/web-starter-v2.git'
 
+describe('Recovery proof boundary without native Git Flow', () => {
+  it('accepts only a bounded matching operation and rejects conflicting or consumed authority', () => {
+    const proof = {
+      operation: 'PUSH_FEATURE', phase: 'effect', topic: 'feature/115-fixture', parent: 'a'.repeat(40),
+      manifest: [] as string[], patch_fingerprint: 'NOT_APPLICABLE', writer_ref: 'writer', reviewer_ref: 'reviewer',
+      grant_ref: 'issue/115/grant', operation_ref: 'op/one', dispatch_ref: 'dispatch/one',
+      known_consumed: [] as string[], dispatch: 'COMMITTED', commitment: 'b'.repeat(64), observed_commitment: 'b'.repeat(64),
+      transition_commitment: 'NOT_APPLICABLE',
+    }
+    expect(parseRecoveryProof(JSON.stringify(proof), 'PUSH_FEATURE').operation).toBe('PUSH_FEATURE')
+    for (const change of [
+      { reviewer_ref: 'writer' }, { known_consumed: ['issue/115/grant'] },
+      { known_consumed: ['op/one'] }, { dispatch: 'UNKNOWN' }, { operation: 'START_FEATURE' },
+      { unexpected: true },
+    ]) {
+      expect(() => parseRecoveryProof(JSON.stringify({ ...proof, ...change }), 'PUSH_FEATURE')).toThrow()
+    }
+  })
+})
+
+describe.skipIf(!hasPinnedNativeGitFlow)('Recovery fixed-operation runner with pinned Git Flow', () => {
+  it('uses a reviewed patch and fixed effects against a disposable local remote', () => {
+    if (!nativeGitFlowPath) throw new Error('pinned Git Flow is required')
+    const { fixtureRoot, remote, work } = createFixture(true)
+    try {
+      runGit(work, ['remote', 'set-url', 'origin', canonicalFixtureOrigin])
+      const bin = join(fixtureRoot, 'runner-bin')
+      mkdirSync(bin)
+      const actualGit = realpathSync(execFileSync('which', ['git'], { encoding: 'utf8' }).trim())
+      const shim = join(bin, 'git')
+      writeFileSync(shim, `#!${process.execPath}\n` +
+        "const { spawnSync } = require('node:child_process'); const { existsSync } = require('node:fs')\n" +
+        `const args = process.argv.slice(2); const origin = ${JSON.stringify(canonicalFixtureOrigin)}; const remote = ${JSON.stringify(remote)}\n` +
+        `const failFetch = ${JSON.stringify(join(fixtureRoot, 'fail-fetch'))}; const tamperStage = ${JSON.stringify(join(fixtureRoot, 'tamper-stage'))}\n` +
+        "if (args[0] === 'ls-remote') { if (![3, 4].includes(args.length) || args[1] !== '--heads' || ![origin, 'origin'].includes(args[2]) || (args.length === 4 && !/^refs\\/heads\\/(dev|feature\\/115-recovery-(fixture|failure))$/.test(args[3]))) process.exit(88); args[2] = remote }\n" +
+        "if (['clone', 'pull', 'submodule'].includes(args[0]) || args[0]?.startsWith('remote-') || (args[0]?.startsWith('-') && args[0] !== '--version')) process.exit(88)\n" +
+        "if (args[0] === 'fetch') { if (JSON.stringify(args) !== JSON.stringify(['fetch', 'origin'])) process.exit(88); if (existsSync(failFetch)) process.exit(87); args.unshift('-c', `url.${remote}.insteadOf=${origin}`) }\n" +
+        "if (args[0] === 'push') { const allowed = ['fixture', 'failure'].flatMap(x => [['push', '-u', 'origin', `feature/115-recovery-${x}`], ['push', '--no-follow-tags', '--recurse-submodules=no', 'origin', `HEAD:refs/heads/feature/115-recovery-${x}`]]); if (!allowed.some(x => JSON.stringify(x) === JSON.stringify(args))) process.exit(88); args.unshift('-c', `url.${remote}.insteadOf=${origin}`) }\n" +
+        `const child = spawnSync(${JSON.stringify(actualGit)}, args, { stdio: 'inherit', env: process.env })\n` +
+        `if (args[0] === 'add' && child.status === 0 && existsSync(tamperStage)) { const change = spawnSync(${JSON.stringify(actualGit)}, ['config', 'branch.feature/115-recovery-fixture.remote', 'other'], { stdio: 'inherit', env: process.env }); if (change.status !== 0) process.exit(89) }\n` +
+        'process.exit(child.status ?? 1)\n')
+      chmodSync(shim, 0o755)
+      symlinkSync(nativeGitFlowPath, join(bin, 'git-flow'))
+      const env: NodeJS.ProcessEnv = {
+        PATH: `${bin}${delimiter}${dirname(process.execPath)}${delimiter}/usr/bin${delimiter}/bin`,
+        HOME: fixtureRoot, TMPDIR: fixtureRoot, NODE_ENV: 'test', LC_ALL: 'C',
+        GIT_OPTIONAL_LOCKS: '0', GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null',
+        GIT_TERMINAL_PROMPT: '0', GIT_NO_REPLACE_OBJECTS: '1', GIT_NO_LAZY_FETCH: '1',
+        GIT_ATTR_NOSYSTEM: '1', GIT_ALLOW_PROTOCOL: 'file',
+      }
+      const runner = resolve('.agents/skills/git-delivery/scripts/git-effect-runner.ts')
+      const nodeHash = createHash('sha256').update(readFileSync(process.execPath)).digest('hex')
+      const gitHash = createHash('sha256').update(readFileSync(shim)).digest('hex')
+      const flowHash = createHash('sha256').update(readFileSync(nativeGitFlowPath)).digest('hex')
+      const blobId = (path: string) => {
+        const bytes = readFileSync(path)
+        return createHash('sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex')
+      }
+      let topic = 'feature/115-recovery-fixture'
+      let lastRequest: Record<string, unknown> = {}
+      const invoke = (operation: 'START_FEATURE' | 'STAGE_COMMIT' | 'PUBLISH_FEATURE' | 'PUSH_FEATURE',
+        parent: string, manifest: string[] = [], fingerprint = 'NOT_APPLICABLE',
+        overrides: Record<string, unknown> = {}, beforeRun?: () => void, suffix = '') => {
+        const common = {
+          operation, phase: operation === 'STAGE_COMMIT' ? 'before-stage' : 'effect', topic, parent,
+          manifest, patch_fingerprint: fingerprint, writer_ref: 'writer-child', reviewer_ref: 'reviewer-child',
+          grant_ref: 'issue/115/grant', operation_ref: `op/${operation}${suffix}`, dispatch_ref: `dispatch/${operation}${suffix}`,
+          known_consumed: [] as string[], dispatch: 'COMMITTED', commitment: '0'.repeat(64),
+          observed_commitment: '0'.repeat(64), transition_commitment: operation === 'STAGE_COMMIT' ? '0'.repeat(64) : 'NOT_APPLICABLE',
+        }
+        const observer = spawnSync(process.execPath, ['--input-type=module', '-e',
+          `import { readFileSync } from 'node:fs'; const m = await import(${JSON.stringify(new URL('../../.agents/skills/git-delivery/scripts/admission.ts', import.meta.url).href)}); const p = JSON.parse(readFileSync(0, 'utf8')); process.stdout.write(m.readRecoveryCommitment(process.cwd(), p))`,
+        ], { cwd: work, env, input: JSON.stringify(common), encoding: 'utf8', timeout: 60_000 })
+        expect(observer.error).toBeUndefined()
+        expect(observer.status, observer.stderr).toBe(0)
+        const request = {
+          operation, topic, manifest, parent, patch_fingerprint: fingerprint, expected_commitment: observer.stdout,
+          writer_ref: common.writer_ref, reviewer_ref: common.reviewer_ref, grant_ref: common.grant_ref,
+          operation_ref: common.operation_ref, dispatch_ref: common.dispatch_ref, known_consumed: [] as string[],
+          guard_blob: blobId(admissionGuardPath), runner_blob: blobId(runner), node_sha256: nodeHash,
+          git_sha256: gitHash, flow_sha256: flowHash, ...overrides,
+        }
+        lastRequest = request
+        beforeRun?.()
+        return spawnSync(process.execPath, [runner], {
+          cwd: work, env, input: JSON.stringify(request), encoding: 'utf8', timeout: 120_000,
+        })
+      }
+      const base = runGit(work, ['rev-parse', 'HEAD']).trim()
+      for (const overrides of [
+        { expected_commitment: '0'.repeat(64) },
+        { reviewer_ref: 'writer-child' },
+        { known_consumed: ['op/START_FEATURE'] },
+        { known_consumed: ['issue/115/grant'] },
+        { operation: 'ARBITRARY_COMMAND' },
+        { guard_blob: '0'.repeat(40) },
+      ]) {
+        const before = readFixtureIdentity(work, remote)
+        const refused = invoke('START_FEATURE', base, [], 'NOT_APPLICABLE', overrides)
+        expect(refused.status).not.toBe(0)
+        expect(refused.stdout).not.toContain('DISPATCH_COMMITTED')
+        expect(readFixtureIdentity(work, remote)).toEqual(before)
+      }
+      const denyAfterChange = (change: () => void, restore: () => void) => {
+        let before: ReturnType<typeof readFixtureIdentity> | undefined
+        const result = invoke('START_FEATURE', base, [], 'NOT_APPLICABLE', {}, () => {
+          change()
+          before = readFixtureIdentity(work, remote)
+        })
+        expect(result.status).not.toBe(0)
+        expect(result.stdout).not.toContain('DISPATCH_COMMITTED')
+        expect(readFixtureIdentity(work, remote)).toEqual(before)
+        restore()
+      }
+      denyAfterChange(
+        () => runGit(work, ['switch', 'main']),
+        () => runGit(work, ['switch', 'dev']),
+      )
+      denyAfterChange(
+        () => runGit(work, ['remote', 'set-url', 'origin', 'https://example.invalid/unsafe.git']),
+        () => runGit(work, ['remote', 'set-url', 'origin', canonicalFixtureOrigin]),
+      )
+      denyAfterChange(
+        () => runGit(remote, ['update-ref', `refs/heads/${topic}`, base]),
+        () => runGit(remote, ['update-ref', '-d', `refs/heads/${topic}`]),
+      )
+      denyAfterChange(
+        () => writeFileSync(join(work, '.git/index.lock'), 'fixture lock'),
+        () => rmSync(join(work, '.git/index.lock')),
+      )
+      denyAfterChange(
+        () => writeFileSync(join(work, 'unowned.txt'), 'unowned fixture change'),
+        () => rmSync(join(work, 'unowned.txt')),
+      )
+      const otherWorktree = join(fixtureRoot, 'other-worktree')
+      denyAfterChange(
+        () => runGit(work, ['worktree', 'add', '--detach', otherWorktree, 'HEAD']),
+        () => runGit(work, ['worktree', 'remove', otherWorktree]),
+      )
+      const start = invoke('START_FEATURE', base)
+      expect(start.status, start.stderr).toBe(0)
+      expect(runGit(work, ['branch', '--show-current']).trim()).toBe(topic)
+      const beforeReuse = readFixtureIdentity(work, remote)
+      const reused = invoke('START_FEATURE', base, [], 'NOT_APPLICABLE', {}, undefined, '/reuse')
+      expect(reused.status, reused.stderr).toBe(0)
+      expect(reused.stdout).not.toContain('DISPATCH_COMMITTED')
+      expect(readFixtureIdentity(work, remote)).toEqual(beforeReuse)
+      writeFileSync(join(work, 'tracked.txt'), 'reviewed change\n')
+      writeFileSync(join(work, 'new.txt'), 'reviewed new file\n')
+      const manifest = ['new.txt', 'tracked.txt']
+      const entries = manifest.map((path) => ({ path, mode: '100644', blob: blobId(join(work, path)) }))
+      const fingerprint = createHash('sha256').update(JSON.stringify({ parent: base, entries })).digest('hex')
+      for (const overrides of [
+        { expected_commitment: '0'.repeat(64) },
+        { parent: '0'.repeat(40) },
+        { manifest: ['.ENV.local'] },
+        { manifest: ['.git/config'] },
+        { patch_fingerprint: '0'.repeat(64) },
+      ]) {
+        const before = readFixtureIdentity(work, remote)
+        const refused = invoke('STAGE_COMMIT', base, manifest, fingerprint, overrides)
+        expect(refused.status).not.toBe(0)
+        expect(refused.stdout).not.toContain('DISPATCH_COMMITTED')
+        expect(readFixtureIdentity(work, remote)).toEqual(before)
+      }
+      let changedPatch: ReturnType<typeof readFixtureIdentity> | undefined
+      const changed = invoke('STAGE_COMMIT', base, manifest, fingerprint, {}, () => {
+        writeFileSync(join(work, 'tracked.txt'), 'changed after review\n')
+        changedPatch = readFixtureIdentity(work, remote)
+      })
+      expect(changed.status).not.toBe(0)
+      expect(changed.stdout).not.toContain('DISPATCH_COMMITTED')
+      expect(readFixtureIdentity(work, remote)).toEqual(changedPatch)
+      writeFileSync(join(work, 'tracked.txt'), 'reviewed change\n')
+      let stagedMismatch: ReturnType<typeof readFixtureIdentity> | undefined
+      const mismatch = invoke('STAGE_COMMIT', base, manifest, fingerprint, {}, () => {
+        runGit(work, ['add', 'tracked.txt'])
+        stagedMismatch = readFixtureIdentity(work, remote)
+      })
+      expect(mismatch.status).not.toBe(0)
+      expect(mismatch.stdout).not.toContain('DISPATCH_COMMITTED')
+      expect(readFixtureIdentity(work, remote)).toEqual(stagedMismatch)
+      runGit(work, ['restore', '--staged', 'tracked.txt'])
+      const staged = invoke('STAGE_COMMIT', base, manifest, fingerprint)
+      expect(staged.status, staged.stderr).toBe(0)
+      const head = runGit(work, ['rev-parse', 'HEAD']).trim()
+      expect(runGit(work, ['rev-parse', 'HEAD^']).trim()).toBe(base)
+      expect(runGit(work, ['show', 'HEAD:new.txt'])).toBe('reviewed new file\n')
+      const publish = invoke('PUBLISH_FEATURE', head)
+      expect(publish.status, publish.stderr).toBe(0)
+      expect(runGit(work, ['ls-remote', '--heads', remote, `refs/heads/${topic}`])).toContain(head)
+      const publishedRequest = lastRequest
+      for (const replayRequest of [publishedRequest, { ...publishedRequest, known_consumed: ['op/PUBLISH_FEATURE'] }]) {
+        const before = readFixtureIdentity(work, remote)
+        const replay = spawnSync(process.execPath, [runner], {
+          cwd: work, env, input: JSON.stringify(replayRequest), encoding: 'utf8', timeout: 120_000,
+        })
+        expect(replay.status).not.toBe(0)
+        expect(replay.stdout).not.toContain('DISPATCH_COMMITTED')
+        expect(readFixtureIdentity(work, remote)).toEqual(before)
+      }
+      writeFileSync(join(work, 'tracked.txt'), 'subsequent change\n')
+      runGit(work, ['add', 'tracked.txt'])
+      runGit(work, ['commit', '-m', 'fixture follow-up'])
+      const later = runGit(work, ['rev-parse', 'HEAD']).trim()
+      const push = invoke('PUSH_FEATURE', later)
+      expect(push.status, push.stderr).toBe(0)
+      expect(runGit(work, ['ls-remote', '--heads', remote, `refs/heads/${topic}`])).toContain(later)
+
+      writeFileSync(join(work, 'tracked.txt'), 'reviewed interference fixture\n')
+      const interferenceEntries = [{ path: 'tracked.txt', mode: '100644', blob: blobId(join(work, 'tracked.txt')) }]
+      const interferenceFingerprint = createHash('sha256')
+        .update(JSON.stringify({ parent: later, entries: interferenceEntries })).digest('hex')
+      writeFileSync(join(fixtureRoot, 'tamper-stage'), 'fixture')
+      const interrupted = invoke('STAGE_COMMIT', later, ['tracked.txt'], interferenceFingerprint, {}, undefined, '/interference')
+      expect(interrupted.status).not.toBe(0)
+      expect(interrupted.stdout).toContain('DISPATCH_COMMITTED')
+      expect(interrupted.stdout).not.toContain('RECOVERY_EFFECT_READBACK_PASS')
+      expect(interrupted.stderr).toContain('partial or unknown')
+      expect(runGit(work, ['rev-parse', 'HEAD']).trim()).toBe(later)
+      expect(runGit(work, ['status', '--porcelain'])).toContain('M  tracked.txt')
+      expect(runGit(work, ['diff', '--cached', '--', 'tracked.txt'])).toContain('reviewed interference fixture')
+      expect(runGit(work, ['config', '--get', `branch.${topic}.remote`]).trim()).toBe('other')
+      runGit(work, ['config', `branch.${topic}.remote`, 'origin'])
+      runGit(work, ['restore', '--staged', '--worktree', 'tracked.txt'])
+      rmSync(join(fixtureRoot, 'tamper-stage'))
+
+      runGit(work, ['switch', 'dev'])
+      topic = 'feature/115-recovery-failure'
+      runGit(work, ['switch', '-c', topic])
+      runGit(work, ['commit', '--allow-empty', '-m', 'fixture failed fetch candidate'])
+      const failureHead = runGit(work, ['rev-parse', 'HEAD']).trim()
+      const oldHeads = runGit(work, ['ls-remote', '--heads', remote]).trim().split('\n')
+      const oldFetchHead = oldHeads.map((line) => {
+        const [oid, ref] = line.split(/\s+/)
+        return `${oid}\tnot-for-merge\tbranch '${ref.slice('refs/heads/'.length)}' of ${remote}\n`
+      }).join('')
+      writeFileSync(join(work, '.git/FETCH_HEAD'), oldFetchHead)
+      writeFileSync(join(fixtureRoot, 'fail-fetch'), 'fixture')
+      const failedFetch = invoke('PUBLISH_FEATURE', failureHead, [], 'NOT_APPLICABLE', {}, undefined, '/fetch-failure')
+      expect(failedFetch.status).not.toBe(0)
+      expect(failedFetch.stdout).toContain('DISPATCH_COMMITTED')
+      expect(failedFetch.stdout).not.toContain('RECOVERY_EFFECT_READBACK_PASS')
+      expect(failedFetch.stderr).toContain('partial or unknown')
+      expect(readFileSync(join(work, '.git/FETCH_HEAD'), 'utf8')).toBe(oldFetchHead)
+      expect(runGit(work, ['rev-parse', 'HEAD']).trim()).toBe(failureHead)
+      expect(runGit(work, ['ls-remote', '--heads', remote, `refs/heads/${topic}`])).toContain(failureHead)
+    } finally {
+      removeOwnedFixtureRoot(fixtureRoot)
+    }
+  }, 300_000)
+})
+
 const installAdmissionCliGitShim = (fixtureRoot: string, remote: string) => {
   const wrapper = join(fixtureRoot, 'admission-git-bin')
   const inventory = join(fixtureRoot, 'admission-git-commands.log')
@@ -493,7 +748,6 @@ const installAdmissionCliGitShim = (fixtureRoot: string, remote: string) => {
   }
 }
 
-const hasPinnedNativeGitFlow = nativeGitFlowVersion.trim() === '2.1.0 (git-flow-next)'
 
 function installFixtureProbe(work: string) {
   const script = join(work, probePath)

@@ -47,6 +47,11 @@ type PublishProof = {
   observed_at: string
 }
 
+type GitFlowBinding = Pick<PublishProof,
+  'origin' | 'ref' | 'upstream' | 'head' | 'tree' | 'reviewed_base' | 'current_base' |
+  'merge_base' | 'diff_fingerprint' | 'remote_ref'
+>
+
 export type GitFlowAdmissionState = {
   origin: string
   originUrls: string[]
@@ -78,7 +83,7 @@ export type GitFlowAdmissionDependencies = {
 
 type GitFlowAdmissionReadOptions = {
   dependencies?: GitFlowAdmissionDependencies
-  proof?: PublishProof
+  proof?: GitFlowBinding
   policy?: ValidatedPolicy
 }
 
@@ -645,7 +650,7 @@ const gitFlowLocalAdmissionViolations = (
 const gitFlowProofLocalViolations = (
   action: GitFlowAction,
   state: GitFlowAdmissionState,
-  proof: PublishProof,
+  proof: GitFlowBinding,
 ): string[] => {
   if (action === 'start') return []
   const violations: string[] = []
@@ -661,14 +666,11 @@ const gitFlowProofLocalViolations = (
   return violations
 }
 
-export const readGitFlowAdmissionState = (
+const readLocalAdmissionState = (
   cwd: string,
-  action: GitFlowAction = 'start',
-  kind: GitFlowKind = 'feature',
-  options: GitFlowAdmissionReadOptions = {},
+  action: GitFlowAction,
+  policy: ValidatedPolicy,
 ): GitFlowAdmissionState => {
-  const policy = options.policy ?? loadTrustedPolicy()
-  const expectedOrigin = canonicalOrigin(policy)
   const origin = readGitConfig(cwd, 'remote.origin.url')
   const originUrls = readGitConfigValues(cwd, 'remote.origin.url')
   const configuredPushOrigins = readGitConfigValues(cwd, 'remote.origin.pushurl')
@@ -727,6 +729,19 @@ export const readGitFlowAdmissionState = (
     gitLocks: readGitLocks(cwd),
   }
 
+  return localState
+}
+
+export const readGitFlowAdmissionState = (
+  cwd: string,
+  action: GitFlowAction = 'start',
+  kind: GitFlowKind = 'feature',
+  options: GitFlowAdmissionReadOptions = {},
+): GitFlowAdmissionState => {
+  const policy = options.policy ?? loadTrustedPolicy()
+  const expectedOrigin = canonicalOrigin(policy)
+  const localState = readLocalAdmissionState(cwd, action, policy)
+  const { branch, head } = localState
   const policyViolations = policyGitFailures(localState, policy)
   if (policyViolations.length > 0) throw new Error(policyViolations.join('; '))
   const localViolations = gitFlowLocalAdmissionViolations(cwd, action, kind, localState, policy)
@@ -772,6 +787,270 @@ export const readGitFlowAdmissionState = (
     diffFingerprint,
     remoteHeadIsAncestor,
   }
+}
+
+type RecoveryPatchPhase = 'before-stage' | 'before-commit'
+
+type RecoveryPatchEntry = { path: string; mode: string; blob: string }
+
+const recoveryPathIsSafe = (path: string): boolean =>
+  path.length > 0 &&
+  path.length <= 1024 &&
+  path.split('/').every((part) =>
+    part.length > 0 && part !== '.' && part !== '..' &&
+    !/^\.git$/i.test(part) && !/^\.env/i.test(part) && /^[A-Za-z0-9_.-]+$/.test(part),
+  )
+
+export const assertRecoveryGitBoundary = (cwd: string): void => {
+  const root = resolve(cwd)
+  if (realpathSync(root) !== root) throw new Error('noncanonical Recovery checkout')
+  const allowedGitEnvironment = new Set([
+    'GIT_OPTIONAL_LOCKS', 'GIT_CONFIG_NOSYSTEM', 'GIT_CONFIG_GLOBAL', 'GIT_TERMINAL_PROMPT',
+    'GIT_NO_REPLACE_OBJECTS', 'GIT_NO_LAZY_FETCH', 'GIT_ATTR_NOSYSTEM',
+    'GIT_ALLOW_PROTOCOL',
+  ])
+  if (Object.keys(process.env).some((key) => key.startsWith('GIT_') && !allowedGitEnvironment.has(key)) ||
+      Object.keys(process.env).some((key) => /^(?:https?_proxy|all_proxy|no_proxy|ssh_auth_sock|ssh_askpass|curl_home|netrc|node_options)$/i.test(key)) ||
+      process.env.GIT_CONFIG_NOSYSTEM !== '1' || process.env.GIT_CONFIG_GLOBAL !== '/dev/null' ||
+      process.env.GIT_TERMINAL_PROMPT !== '0' || process.env.GIT_NO_REPLACE_OBJECTS !== '1' ||
+      process.env.GIT_NO_LAZY_FETCH !== '1' || process.env.GIT_ATTR_NOSYSTEM !== '1' ||
+      process.env.GIT_OPTIONAL_LOCKS !== '0' ||
+      (process.env.GIT_ALLOW_PROTOCOL !== 'file' && process.env.GIT_ALLOW_PROTOCOL !== 'https')) {
+    throw new Error('unsafe Recovery Git environment')
+  }
+  const gitDir = join(root, '.git')
+  for (const name of ['', 'config', 'HEAD', 'index', 'objects', 'objects/info', 'refs', 'info',
+    'info/attributes', 'info/exclude', 'info/grafts', 'objects/pack', 'hooks', 'packed-refs', 'worktrees', 'reftable']) {
+    if (lstatSync(join(gitDir, name), { throwIfNoEntry: false })?.isSymbolicLink()) {
+      throw new Error('symlinked Git administrative path')
+    }
+  }
+  if (!lstatSync(gitDir).isDirectory() ||
+      !lstatSync(join(gitDir, 'config')).isFile() || !lstatSync(join(gitDir, 'HEAD')).isFile() ||
+      ['commondir', 'config.worktree', 'objects/info/alternates', 'objects/info/http-alternates', 'info/grafts']
+        .some((name) => lstatSync(join(gitDir, name), { throwIfNoEntry: false }))) {
+    throw new Error('unsupported Recovery Git layout')
+  }
+  if (readdirSync(gitDir).some((name) => /^sharedindex\.[a-f0-9]{40}(?:[a-f0-9]{24})?$/.test(name))) {
+    throw new Error('split index is unsupported')
+  }
+  if (['MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD', 'REBASE_HEAD', 'BISECT_LOG', 'sequencer',
+    'rebase-apply', 'rebase-merge'].some((name) => lstatSync(join(gitDir, name), { throwIfNoEntry: false }))) {
+    throw new Error('Git operation in progress')
+  }
+  const packs = join(gitDir, 'objects/pack')
+  if (lstatSync(packs, { throwIfNoEntry: false }) && readdirSync(packs).some((name) => name.endsWith('.promisor'))) {
+    throw new Error('partial-clone promisor packs are unsupported')
+  }
+  const hooksPath = join(gitDir, 'hooks')
+  if (lstatSync(hooksPath, { throwIfNoEntry: false }) &&
+      readdirSync(hooksPath).some((name) => {
+        if (name.endsWith('.sample')) return false
+        const metadata = lstatSync(join(hooksPath, name))
+        return metadata.isSymbolicLink() || (metadata.mode & 0o111) !== 0
+      })) throw new Error('executable or symlinked Git hook is unsupported')
+  const keys = runGit(root, ['config', '--local', '--no-includes', '--null', '--name-only', '--list'])
+    .split('\0').filter(Boolean).map((key) => key.toLowerCase())
+  if (keys.some((key) => /^(?:include\.path|includeif\..*\.path|filter\..*|core\.(?:worktree|attributesfile|excludesfile|hookspath|fsmonitor|sshcommand)|gitflow\.path\.hooks|extensions\.(?:worktreeconfig|partialclone)|remote\..*\.promisor|diff\.external|credential\..*|gpg\..*|commit\.gpgsign|tag\.gpgsign|url\..*\.(?:insteadof|pushinsteadof))$/.test(key))) {
+    throw new Error('unsupported Recovery Git configuration')
+  }
+  const actual = runGit(root, [
+    'rev-parse', '--path-format=absolute', '--show-toplevel', '--absolute-git-dir', '--git-common-dir',
+  ]).trimEnd()
+  if (actual !== [root, gitDir, gitDir].join('\n')) throw new Error('unexpected Recovery Git directory')
+}
+
+const assertRecoveryFetchConfiguration = (cwd: string): void => {
+  const mapping = readGitConfigValues(cwd, 'remote.origin.fetch')
+  const tagOption = readGitConfigValues(cwd, 'remote.origin.tagOpt')
+  if (mapping.length !== 1 || mapping[0] !== '+refs/heads/*:refs/remotes/origin/*' ||
+      tagOption.length > 1 || (tagOption.length === 1 && tagOption[0] !== '--no-tags')) {
+    throw new Error('unsupported Recovery fetch mapping or tag option')
+  }
+  for (const key of ['fetch.prune', 'fetch.pruneTags', 'remote.origin.prune', 'remote.origin.pruneTags',
+    'fetch.recurseSubmodules', 'submodule.recurse', 'fetch.writeCommitGraph']) {
+    const value = readGitBooleanConfig(cwd, key)
+    if (value.invalid || value.values.some((entry) => entry === 'true')) {
+      throw new Error(`unsafe Recovery fetch configuration: ${key}`)
+    }
+  }
+  if (readGitConfigValues(cwd, 'remote.origin.uploadpack').length ||
+      readGitConfigValues(cwd, 'remote.origin.proxy').length) throw new Error('unsafe origin transport configuration')
+}
+
+const assertRecoveryFlowConfiguration = (cwd: string): void => {
+  for (const [key, expected] of [
+    ['gitflow.version', '1.0'], ['gitflow.branch.feature.type', 'topic'],
+    ['gitflow.branch.feature.parent', 'dev'], ['gitflow.branch.feature.startpoint', 'dev'],
+    ['gitflow.branch.feature.prefix', 'feature/'], ['gitflow.branch.dev.type', 'base'],
+  ]) {
+    const values = readGitConfigValues(cwd, key)
+    if (values.length !== 1 || values[0] !== expected) throw new Error(`unsupported Git Flow configuration: ${key}`)
+  }
+  const origin = readGitConfigValues(cwd, 'gitflow.origin')
+  if (origin.length > 1 || (origin.length === 1 && origin[0] !== 'origin')) {
+    throw new Error('unsupported Git Flow origin')
+  }
+}
+
+export const readRecoveryFetchInventory = (cwd: string) => {
+  const remote = runGit(cwd, ['ls-remote', '--heads', 'origin']).trim()
+  const heads = remote ? remote.split('\n').map((line) => {
+    const match = /^([0-9a-f]{40})\t(refs\/heads\/\S+)$/.exec(line)
+    if (!match || match[2].includes("'")) throw new Error('invalid remote head inventory')
+    return { ref: match[2], oid: match[1] }
+  }).sort((left, right) => left.ref.localeCompare(right.ref)) : []
+  if (new Set(heads.map(({ ref }) => ref)).size !== heads.length) throw new Error('duplicate remote head')
+  const rawTracking = runGit(cwd, [
+    'for-each-ref', '--format=%(refname) %(objectname) %(symref)', 'refs/remotes/origin/',
+  ])
+  const tracking = rawTracking.split('\n').filter(Boolean).map((line) => {
+    const match = /^(refs\/remotes\/origin\/\S+) ([0-9a-f]{40}) ?(\S*)$/.exec(line)
+    if (!match) throw new Error('invalid tracking inventory')
+    return { ref: match[1], oid: match[2], symref: match[3] }
+  }).sort((left, right) => left.ref.localeCompare(right.ref))
+  const fetchPath = join(resolve(cwd), '.git/FETCH_HEAD')
+  const metadata = lstatSync(fetchPath, { bigint: true, throwIfNoEntry: false })
+  let fetchHead: { digest: string; device: string; inode: string; mtime: string; ctime: string;
+    entries: Array<{ ref: string; oid: string }> } | null = null
+  if (metadata) {
+    if (!isCanonicalRegularFile(fetchPath, metadata)) throw new Error('unsafe FETCH_HEAD')
+    const bytes = readFileSync(fetchPath)
+    const after = lstatSync(fetchPath, { bigint: true })
+    if (!samePolicyFileSnapshot(metadata, after)) throw new Error('FETCH_HEAD changed during observation')
+    const lines = bytes.toString('utf8').split('\n')
+    if (lines.pop() !== '') throw new Error('invalid FETCH_HEAD termination')
+    const entries = lines.map((line) => {
+      const match = /^([0-9a-f]{40})\t(?:not-for-merge)?\tbranch '([^']+)' of .+$/.exec(line)
+      if (!match) throw new Error('invalid FETCH_HEAD entry')
+      return { ref: `refs/heads/${match[2]}`, oid: match[1] }
+    }).sort((left, right) => left.ref.localeCompare(right.ref))
+    if (new Set(entries.map(({ ref }) => ref)).size !== entries.length) throw new Error('duplicate FETCH_HEAD entry')
+    fetchHead = {
+      digest: createHash('sha256').update(bytes).digest('hex'), device: String(metadata.dev),
+      inode: String(metadata.ino), mtime: String(metadata.mtimeNs), ctime: String(metadata.ctimeNs), entries,
+    }
+  }
+  return { heads, tracking, fetchHead }
+}
+
+const parseIndexEntry = (output: string, path: string): { mode: string; blob: string } | null => {
+  if (!output) return null
+  const records = output.split('\0')
+  if (records.length !== 2 || records[1] !== '') throw new Error('ambiguous index entry')
+  const match = /^(100644|100755) ([0-9a-f]{40}) 0\t([^\0]+)$/.exec(records[0])
+  if (!match || match[3] !== path) throw new Error('unsupported index entry')
+  return { mode: match[1], blob: match[2] }
+}
+
+const readHeadEntry = (cwd: string, path: string): { mode: string; blob: string } | null => {
+  const output = runGit(cwd, ['ls-tree', '-z', 'HEAD', '--', path])
+  if (!output) return null
+  const records = output.split('\0')
+  if (records.length !== 2 || records[1] !== '') throw new Error('ambiguous HEAD entry')
+  const match = /^(100644|100755) blob ([0-9a-f]{40})\t([^\0]+)$/.exec(records[0])
+  if (!match || match[3] !== path) throw new Error('unsupported HEAD entry')
+  return { mode: match[1], blob: match[2] }
+}
+
+/** Read-only boundary for a reviewed Recovery patch; this does not authorize an effect. */
+export const readRecoveryPatchBoundary = (
+  cwd: string,
+  options: {
+    phase: RecoveryPatchPhase
+    branch: string
+    parent: string
+    manifest: readonly string[]
+    fingerprint: string
+  },
+): { fingerprint: string; entries: RecoveryPatchEntry[] } => {
+  const { phase, branch, parent, manifest, fingerprint } = options
+  if (phase !== 'before-stage' && phase !== 'before-commit') throw new Error('unsupported patch phase')
+  if (!/^feature\/[A-Za-z0-9._-]+$/.test(branch)) throw new Error('invalid Recovery branch')
+  if (!/^[0-9a-f]{40}$/.test(parent) || !/^[0-9a-f]{64}$/.test(fingerprint)) {
+    throw new Error('invalid patch binding')
+  }
+  if (!manifest.length || new Set(manifest.map((path) => path.toLowerCase())).size !== manifest.length ||
+      !manifest.every(recoveryPathIsSafe)) {
+    throw new Error('invalid literal patch manifest')
+  }
+
+  assertRecoveryGitBoundary(cwd)
+  const policy = loadTrustedPolicy()
+  const state = readLocalAdmissionState(cwd, 'start', policy)
+  if (state.branch !== branch || state.head !== parent) throw new Error('Recovery branch or parent changed')
+  const originFailures = effectiveOriginViolations(state, policy)
+  if (originFailures.length || state.pushConfigurationViolations.length) {
+    throw new Error([...originFailures, ...state.pushConfigurationViolations].join('; '))
+  }
+
+  const indexFlags = runGit(cwd, ['ls-files', '-v', '-z']).split('\0').filter(Boolean)
+  if (indexFlags.some((entry) => !entry.startsWith('H '))) throw new Error('unsupported index flags or entries')
+  const rawStatus = runGit(cwd, [
+    'status', '--porcelain=v1', '-z', '--no-renames', '--untracked-files=all', '--ignored',
+  ])
+  const records = rawStatus.split('\0')
+  if (records.pop() !== '') throw new Error('invalid status output')
+  const owned = new Map<string, string>()
+  const paths = new Set(manifest)
+  for (const record of records) {
+    if (record.length < 4 || record[2] !== ' ') throw new Error('invalid status record')
+    const code = record.slice(0, 2)
+    const path = record.slice(3)
+    if (!paths.has(path)) continue
+    if (owned.has(path)) throw new Error('duplicate manifest status')
+    const allowed = phase === 'before-stage' ? [' M', '??'] : ['M ', 'A ']
+    if (!allowed.includes(code)) throw new Error('unsupported manifest status')
+    owned.set(path, code)
+  }
+  if (owned.size !== manifest.length) throw new Error('manifest does not match changed paths')
+
+  const remainingStatus = state.status.split(/\r?\n/).filter((line) => {
+    const path = line.slice(3)
+    return !owned.has(path) || line.slice(0, 2) !== owned.get(path)
+  }).join('\n')
+  const failures = policyGitFailures({ ...state, status: remainingStatus }, policy)
+  if (failures.length) throw new Error(failures.join('; '))
+
+  const entries = [...manifest].sort().map((path): RecoveryPatchEntry => {
+    const fullPath = resolve(state.workspace, path)
+    const before = lstatSync(fullPath, { bigint: true })
+    if (!isCanonicalRegularFile(fullPath, before)) throw new Error('manifest path is not a canonical regular file')
+    const bytes = readFileSync(fullPath)
+    const after = lstatSync(fullPath, { bigint: true })
+    if (!samePolicyFileSnapshot(before, after) || !isCanonicalRegularFile(fullPath, after)) {
+      throw new Error('manifest path changed while reading')
+    }
+    if ((before.mode & 0o011n) !== 0n && (before.mode & 0o100n) === 0n) {
+      throw new Error('ambiguous executable mode')
+    }
+    const mode = (before.mode & 0o100n) === 0n ? '100644' : '100755'
+    const blob = gitBlobId(bytes)
+    const headEntry = readHeadEntry(cwd, path)
+    const indexEntry = parseIndexEntry(runGit(cwd, ['ls-files', '--stage', '-z', '--', path]), path)
+    const code = owned.get(path)
+    if (code === '??' || code === 'A ') {
+      if (headEntry !== null || mode !== '100644') throw new Error('unsupported new file')
+      if (phase === 'before-stage' && indexEntry !== null) throw new Error('new file already indexed')
+    } else {
+      if (!headEntry || headEntry.mode !== mode) throw new Error('unsupported file mode or HEAD entry')
+      if (phase === 'before-stage' && (indexEntry?.mode !== headEntry.mode || indexEntry.blob !== headEntry.blob)) {
+        throw new Error('index differs from parent')
+      }
+    }
+    if (phase === 'before-commit' && (indexEntry?.mode !== mode || indexEntry.blob !== blob)) {
+      throw new Error('staged file differs from reviewed working file')
+    }
+    return { path, mode, blob }
+  })
+  const actual = createHash('sha256').update(JSON.stringify({ parent, entries })).digest('hex')
+  if (actual !== fingerprint) throw new Error('reviewed patch fingerprint changed')
+  const reread = readLocalAdmissionState(cwd, 'start', policy)
+  if (reread.head !== state.head || reread.branch !== state.branch || reread.status !== state.status ||
+      reread.gitLocks.length || reread.workspace !== state.workspace) {
+    throw new Error('checkout changed during Recovery validation')
+  }
+  return { fingerprint: actual, entries }
 }
 
 const proofStringFields = [
@@ -992,7 +1271,7 @@ export const gitFlowAdmissionViolations = (
   action: GitFlowAction,
   kind: GitFlowKind,
   state: GitFlowAdmissionState,
-  proof?: PublishProof,
+  proof?: GitFlowBinding,
   policy: ValidatedPolicy = loadTrustedPolicy(),
 ): string[] => {
   const violations: string[] = []
@@ -1059,7 +1338,7 @@ export const assertGitFlowAdmission = (
   action: GitFlowAction,
   kind: GitFlowKind,
   cwd: string,
-  proof?: PublishProof,
+  proof?: GitFlowBinding,
   dependencies: GitFlowAdmissionDependencies = {},
 ): GitFlowAdmissionState => {
   if (action !== 'start' && !proof) throw new Error('publish/push proof is required')
@@ -1082,6 +1361,204 @@ export const runGitFlowAdmissionInput = (
     ? undefined
     : parsePublishProof(proofInput ?? '', action, kind)
   return assertGitFlowAdmission(action, kind, cwd, proof, dependencies)
+}
+
+type RecoveryOperation = 'START_FEATURE' | 'STAGE_COMMIT' | 'PUBLISH_FEATURE' | 'PUSH_FEATURE'
+type RecoveryPhase = 'effect' | RecoveryPatchPhase
+export type RecoveryProof = {
+  operation: RecoveryOperation
+  phase: RecoveryPhase
+  topic: string
+  parent: string
+  manifest: string[]
+  patch_fingerprint: string
+  writer_ref: string
+  reviewer_ref: string
+  grant_ref: string
+  operation_ref: string
+  dispatch_ref: string
+  known_consumed: string[]
+  dispatch: 'COMMITTED'
+  commitment: string
+  observed_commitment: string
+  transition_commitment: string
+}
+
+export const parseRecoveryProof = (source: string, operation: RecoveryOperation): RecoveryProof => {
+  if (Buffer.byteLength(source, 'utf8') > maximumProofBytes) throw new Error('Recovery proof is too large')
+  let value: unknown
+  try { value = JSON.parse(source) } catch { throw new Error('invalid Recovery proof JSON') }
+  if (!isRecord(value) || JSON.stringify(value) !== compactJson(source)) {
+    throw new Error('invalid or noncanonical Recovery proof')
+  }
+  const fields = ['operation', 'phase', 'topic', 'parent', 'manifest', 'patch_fingerprint',
+    'writer_ref', 'reviewer_ref', 'grant_ref', 'operation_ref', 'dispatch_ref', 'known_consumed', 'dispatch', 'commitment',
+    'observed_commitment', 'transition_commitment']
+  if (Object.keys(value).length !== fields.length || fields.some((field) => !Object.hasOwn(value, field))) {
+    throw new Error('unsupported Recovery proof fields')
+  }
+  const { phase, topic, parent, manifest, patch_fingerprint, writer_ref, reviewer_ref, grant_ref,
+    operation_ref, dispatch_ref, known_consumed, dispatch, commitment, observed_commitment, transition_commitment } = value
+  if (value.operation !== operation ||
+      !['START_FEATURE', 'STAGE_COMMIT', 'PUBLISH_FEATURE', 'PUSH_FEATURE'].includes(operation)) {
+    throw new Error('Recovery operation mismatch')
+  }
+  if ((operation === 'STAGE_COMMIT' && phase !== 'before-stage' && phase !== 'before-commit') ||
+      (operation !== 'STAGE_COMMIT' && phase !== 'effect')) throw new Error('invalid Recovery phase')
+  if (typeof topic !== 'string' || !/^feature\/[A-Za-z0-9._-]+$/.test(topic) ||
+      typeof parent !== 'string' || !/^[0-9a-f]{40}$/.test(parent) ||
+      typeof commitment !== 'string' || !/^[0-9a-f]{64}$/.test(commitment) ||
+      typeof observed_commitment !== 'string' || !/^[0-9a-f]{64}$/.test(observed_commitment) ||
+      typeof transition_commitment !== 'string' ||
+      (operation === 'STAGE_COMMIT' ? !/^[0-9a-f]{64}$/.test(transition_commitment) : transition_commitment !== 'NOT_APPLICABLE')) {
+    throw new Error('invalid Recovery target binding')
+  }
+  if (!Array.isArray(manifest) || !manifest.every((path): path is string => typeof path === 'string') ||
+      typeof patch_fingerprint !== 'string' ||
+      (operation === 'STAGE_COMMIT'
+        ? !manifest.length || !/^[0-9a-f]{64}$/.test(patch_fingerprint)
+        : manifest.length !== 0 || patch_fingerprint !== 'NOT_APPLICABLE')) {
+    throw new Error('invalid Recovery patch binding')
+  }
+  if ([writer_ref, reviewer_ref, grant_ref, operation_ref, dispatch_ref].some((ref) =>
+    typeof ref !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,511}$/.test(ref),
+  ) || typeof writer_ref !== 'string' || typeof reviewer_ref !== 'string' ||
+      typeof grant_ref !== 'string' || typeof operation_ref !== 'string' || typeof dispatch_ref !== 'string' ||
+      writer_ref === reviewer_ref) {
+    throw new Error('invalid Recovery authority references')
+  }
+  if (!Array.isArray(known_consumed) ||
+      !known_consumed.every((ref): ref is string => typeof ref === 'string' && ref.length > 0 && ref.length <= 512) ||
+      (known_consumed.includes(operation_ref) || known_consumed.includes(grant_ref)) || dispatch !== 'COMMITTED') {
+    throw new Error('Recovery dispatch is consumed or unresolved')
+  }
+  if (phase !== 'effect' && phase !== 'before-stage' && phase !== 'before-commit') throw new Error('invalid phase')
+  return { operation, phase, topic, parent, manifest, patch_fingerprint, writer_ref, reviewer_ref,
+    grant_ref, operation_ref, dispatch_ref, known_consumed, dispatch, commitment, observed_commitment, transition_commitment }
+}
+
+export const readRecoveryTransitionCommitment = (cwd: string, proof: RecoveryProof): string => {
+  if (proof.operation !== 'STAGE_COMMIT' ||
+      (proof.phase !== 'before-stage' && proof.phase !== 'before-commit')) throw new Error('invalid transition phase')
+  assertRecoveryGitBoundary(cwd)
+  const patch = readRecoveryPatchBoundary(cwd, {
+    phase: proof.phase, branch: proof.topic, parent: proof.parent,
+    manifest: proof.manifest, fingerprint: proof.patch_fingerprint,
+  })
+  const state = readLocalAdmissionState(cwd, 'start', loadTrustedPolicy())
+  const owned = new Set(proof.manifest)
+  const status = state.status.split(/\r?\n/).filter((line) => !owned.has(line.slice(3))).join('\n')
+  const config = [
+    'remote.origin.fetch', 'remote.origin.tagOpt', 'remote.origin.prune', 'remote.origin.pruneTags',
+    'fetch.prune', 'fetch.pruneTags', 'fetch.recurseSubmodules', 'fetch.writeCommitGraph',
+    'submodule.recurse', 'core.filemode', 'core.ignorecase', 'core.symlinks', 'core.autocrlf',
+    'core.eol', 'core.safecrlf', 'index.sparse', 'extensions.objectformat',
+    'gitflow.version', 'gitflow.origin', 'gitflow.branch.feature.type', 'gitflow.branch.feature.parent',
+    'gitflow.branch.feature.startpoint', 'gitflow.branch.feature.prefix', 'gitflow.branch.dev.type',
+  ].map((key) => [key, readGitConfigValues(cwd, key)])
+  const refs = runGit(cwd, ['for-each-ref', '--format=%(refname) %(objectname) %(symref)'])
+  const headTarget = runGit(cwd, ['symbolic-ref', '--quiet', 'HEAD']).trim()
+  return createHash('sha256').update(JSON.stringify({ state: { ...state, status }, config, refs, headTarget, patch })).digest('hex')
+}
+
+/** The digest binds procedural evidence references to freshly observed Git facts, not actor identity. */
+export const readRecoveryCommitment = (
+  cwd: string,
+  proof: RecoveryProof,
+  dependencies: GitFlowAdmissionDependencies = {},
+): string => {
+  assertRecoveryGitBoundary(cwd)
+  runGit(cwd, ['check-ref-format', '--branch', proof.topic])
+  const authority = {
+    operation: proof.operation, phase: proof.phase, topic: proof.topic, parent: proof.parent,
+    writer_ref: proof.writer_ref, reviewer_ref: proof.reviewer_ref, grant_ref: proof.grant_ref,
+    operation_ref: proof.operation_ref, dispatch_ref: proof.dispatch_ref, known_consumed: proof.known_consumed,
+  }
+  let facts: unknown
+  if (proof.operation === 'STAGE_COMMIT') {
+    if (proof.phase !== 'before-stage' && proof.phase !== 'before-commit') throw new Error('invalid stage phase')
+    const patch = readRecoveryPatchBoundary(cwd, {
+      phase: proof.phase, branch: proof.topic, parent: proof.parent,
+      manifest: proof.manifest, fingerprint: proof.patch_fingerprint,
+    })
+    const state = readLocalAdmissionState(cwd, 'start', loadTrustedPolicy())
+    const indexPath = join(state.workspace, '.git/index')
+    const indexBefore = lstatSync(indexPath, { bigint: true })
+    if (!isCanonicalRegularFile(indexPath, indexBefore)) throw new Error('invalid Recovery index')
+    const indexBytes = readFileSync(indexPath)
+    const indexAfter = lstatSync(indexPath, { bigint: true })
+    if (!samePolicyFileSnapshot(indexBefore, indexAfter) || !isCanonicalRegularFile(indexPath, indexAfter)) {
+      throw new Error('Recovery index changed during observation')
+    }
+    const index = createHash('sha256').update(indexBytes).digest('hex')
+    facts = { patch, state, index }
+  } else if (proof.operation === 'START_FEATURE') {
+    assertRecoveryFlowConfiguration(cwd)
+    const policy = loadTrustedPolicy()
+    const state = readLocalAdmissionState(cwd, 'start', policy)
+    const failures = [
+      ...policyGitFailures(state, policy), ...effectiveOriginViolations(state, policy),
+      ...state.pushConfigurationViolations,
+    ]
+    if (failures.length) throw new Error(failures.join('; '))
+    if (state.head !== proof.parent) throw new Error('Recovery start parent changed')
+    const trackingBase = readRef(cwd, 'refs/remotes/origin/dev')
+    const target = readRef(cwd, `refs/heads/${proof.topic}`)
+    const remoteReader = dependencies.readRemoteRef ?? ((url, ref) => readRemoteRef(cwd, url, ref))
+    const base = remoteReader(canonicalOrigin(policy), 'refs/heads/dev')
+    const remoteTarget = remoteReader(canonicalOrigin(policy), `refs/heads/${proof.topic}`)
+    if (!base || trackingBase !== base) throw new Error('live protected base is not current')
+    if (state.branch === 'dev') {
+      if (state.head !== base || state.upstream?.remote !== 'origin' ||
+          state.upstream.ref !== 'refs/heads/dev' || target !== null || remoteTarget !== null) {
+        throw new Error('Recovery start target is occupied or base is invalid')
+      }
+    } else if (state.branch === proof.topic) {
+      if (target !== state.head || !isAncestor(cwd, base, state.head) ||
+          (remoteTarget !== null && remoteTarget !== state.head) ||
+          (remoteTarget === null && state.upstream !== null) ||
+          (remoteTarget !== null && (state.upstream?.remote !== 'origin' ||
+            state.upstream.ref !== `refs/heads/${proof.topic}` || state.remoteBranchHead !== remoteTarget))) {
+        throw new Error('Recovery branch reuse is not an exact match')
+      }
+    } else throw new Error('unexpected Recovery start branch')
+    facts = { state, base, target, remoteTarget }
+  } else {
+    const action = proof.operation === 'PUBLISH_FEATURE' ? 'publish' : 'push'
+    if (action === 'publish') {
+      assertRecoveryFlowConfiguration(cwd)
+      assertRecoveryFetchConfiguration(cwd)
+    }
+    const state = readGitFlowAdmissionState(cwd, action, 'feature', { dependencies })
+    if (state.branch !== proof.topic || state.head !== proof.parent || !state.tree || !state.liveBaseHead ||
+        !state.mergeBase || !state.diffFingerprint) throw new Error('Recovery delivery state is incomplete')
+    const binding: GitFlowBinding = {
+      origin: state.origin, ref: `refs/heads/${proof.topic}`, upstream: `origin/${proof.topic}`,
+      head: state.head, tree: state.tree, reviewed_base: state.liveBaseHead,
+      current_base: state.liveBaseHead, merge_base: state.mergeBase,
+      diff_fingerprint: state.diffFingerprint, remote_ref: state.liveRemoteBranchHead ?? 'ABSENT',
+    }
+    const failures = gitFlowAdmissionViolations(action, 'feature', state, binding)
+    if (failures.length) throw new Error(failures.join('; '))
+    const fetch = action === 'publish' ? readRecoveryFetchInventory(cwd) : null
+    facts = { state, binding, fetch }
+  }
+  return createHash('sha256').update(JSON.stringify({ authority, facts })).digest('hex')
+}
+
+export const assertRecoveryAdmission = (
+  cwd: string,
+  proof: RecoveryProof,
+  dependencies: GitFlowAdmissionDependencies = {},
+): void => {
+  const actual = readRecoveryCommitment(cwd, proof, dependencies)
+  if (actual !== proof.commitment || actual !== proof.observed_commitment) {
+    throw new Error('Recovery evidence commitment is stale')
+  }
+  if (proof.operation === 'STAGE_COMMIT' &&
+      readRecoveryTransitionCommitment(cwd, proof) !== proof.transition_commitment) {
+    throw new Error('Recovery staged transition changed')
+  }
 }
 
 const readProofInputFromStdin = (): string => {
@@ -1113,7 +1590,18 @@ if (isEntrypoint) {
   const action = process.argv[2]
   const kind = process.argv[3]
 
-  if (
+  if (action === 'recovery' &&
+      (kind === 'START_FEATURE' || kind === 'STAGE_COMMIT' ||
+       kind === 'PUBLISH_FEATURE' || kind === 'PUSH_FEATURE') && process.argv.length === 4) {
+    try {
+      const proof = parseRecoveryProof(readProofInputFromStdin(), kind)
+      assertRecoveryAdmission(process.cwd(), proof)
+      console.log(`Recovery ${kind} admission passed.`)
+    } catch (error) {
+      console.error(error instanceof Error ? error.message : String(error))
+      process.exitCode = 1
+    }
+  } else if (
     (action !== 'start' && action !== 'publish' && action !== 'push') ||
     (kind !== 'feature' && kind !== 'release' && kind !== 'hotfix')
   ) {
