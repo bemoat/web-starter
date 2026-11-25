@@ -1,0 +1,16 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "^Bash$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node .agents/skills/git-delivery/scripts/git-command-gate.ts",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}
