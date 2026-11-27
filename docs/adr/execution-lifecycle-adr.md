@@ -96,7 +96,10 @@ This extension removes redundant reapproval only for routine transitions already
 
 ## Minimum Viable Safe Harness V1: Founder-assisted Recovery
 
-Status: PROPOSED / NON-OPERATIVE.
+Status: PROPOSED / NON-OPERATIVE until the recorded
+prospective activation conditions below are satisfied;
+thereafter operative only for expressly adopting
+future HARNESS_RECOVERY Work Orders.
 Decision owner: Founder.
 Owning Issue: #115; coordination: #117.
 Requirements: HARNESS-ARCH-REQ-V1.
@@ -114,6 +117,64 @@ Consolidate duplicated requirements under their existing canonical owners. Rejec
 This decision trades bounded Founder involvement for lower operational complexity. Improve autonomy only where demonstrated value justifies its cost.
 
 Activation requires lawful delivery under the current protected contract, Founder merge, exact-M required CI and a recorded prospective activation boundary. The candidate cannot authorize its own delivery. Preserve NORMAL, historical grants, acceptance debt and separate checkout-release authority.
+
+### Founder constitutional bootstrap resolution
+
+The Founder distinguishes constitutional governance
+authority from Agent execution authority.
+
+A governance amendment must not depend recursively
+on successful Agent admission where that admission
+is the governance conflict being corrected.
+
+The first delivery of this amendment is governed
+by an explicit, exact Founder-personal policy-level
+supersession recorded in Issue #115.
+
+That decision is external to the previous Agent
+execution contract. It must not be represented as
+compliance with its historical admission or
+emergency eligibility requirements.
+
+The candidate amendment does not authorize its
+own delivery.
+
+After protected merge and exact-merge required CI,
+future Founder-personal governance amendments follow
+the protected AGENTS.md constitutional provision.
+
+No ordinary Agent execution contract is superseded.
+
+### One-time prospective MVSH activation — PR #118
+
+For PR #118 only, the Founder supersedes the
+historical lawful-delivery activation prerequisite
+for the technically accepted MVSH implementation at
+merge SHA
+8448d25c91518b8cc39acbafd3b4ac203f473584.
+
+This supersession becomes effective only after
+delivery of this combined governance amendment under
+the separately recorded Founder constitutional
+decision, independent review, Founder-only protected
+merge, exact-merge required CI PASS and a recorded
+prospective activation boundary.
+
+This provision does not retrospectively certify
+historical authority, Guard execution, Native
+provenance, Reviewer provenance, emergency
+eligibility or operational behavior.
+
+Preserve MFR-04 as a historical governance deviation,
+MHA-08/MD-09, all historical acceptance obligations,
+Native NOT_VERIFIED outcomes, consumed grants and
+separate checkout-release authority.
+
+Future adoption requires an exact Founder-approved
+HARNESS_RECOVERY Work Order expressly selecting
+the activated MVSH contract.
+
+This decision grants no Agent execution authority.
 
 Rollback requires a new bounded Founder decision. It cannot restore consumed authority or erase historical effects.
 
