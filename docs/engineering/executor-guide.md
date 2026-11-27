@@ -37,5 +37,7 @@ Reuse unchanged evidence on reentry only within the same authority and applicabl
 - STOP, reentry, grants: [Recovery](executor/recovery.md).
 - V2 mode/phase: [Spec](../specs/execution-lifecycle.md); design: [ADR](../adr/execution-lifecycle-adr.md).
 
+L2 size is advisory: warn above 8,000 characters; above 12,000, consider trigger-based refactoring after removing duplication. Never block admission or delivery on L2 length alone.
+
 Load an existing L3 Skill or framework guide only when its trigger occurs. Do not read unrelated L2 or L3 material. Before any command, verify its script, configuration, fixture, output paths, and effects against the Work Order. Do not run broad suites by default.
 <!-- END:executor-guide:L1 -->
