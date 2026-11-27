@@ -9,6 +9,56 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 <!-- END:nextjs-agent-rules -->
 
 
+## Founder constitutional governance amendments
+
+NORMAL and HARNESS_RECOVERY govern Agent execution.
+They do not constitute the repository Founder's
+constitutional authority to amend the governance
+that defines those execution contracts.
+
+When governance itself prevents its safe amendment,
+the Founder may personally deliver an exact,
+explicitly approved documentation-only governance
+amendment through an existing permitted human
+operator route and a protected pull request.
+
+Record the governance conflict, exact amendment,
+baseline, editable manifest, operator, permitted
+effects and finite bounds in the owning Issue.
+
+This is not an execution mode, emergency Recovery
+eligibility, an Agent fallback or delegated authority.
+It does not require Agent admission, Native stdin,
+Agent Runner execution or Guard proof.
+
+The Recovery operator-specific delivery requirements
+continue to govern Recovery Work Orders, not this
+Founder-personal governance amendment.
+
+No Agent may perform, authorize or indirectly
+reroute mutation through this provision.
+Actual Host restrictions remain binding.
+
+Preserve exclusive mutation custody, existing WIP,
+locks, protected data, repository and ref identity,
+reviewed-content identity and non-force delivery.
+
+Require independent review of the exact amendment
+before publication, independent final-head review,
+exact-head required CI and current-base integration
+before Founder-only protected PR merge.
+
+Verify the exact merge SHA and required CI before
+any prospective activation.
+
+An unknown dispatch must be reconciled without
+replay. Missing applicable safety evidence blocks
+the affected effect.
+
+No historical grant, STOP, delivery deviation,
+acceptance debt or checkout-release authority is
+altered by this provision.
+
 ## Harness Recovery
 
 Default execution mode is NORMAL.
