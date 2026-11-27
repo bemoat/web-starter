@@ -1,16 +1,16 @@
 <!-- BEGIN:executor-guide:L2:implementation -->
 ## Implementation
 
-Read before Writer edits, scoped corrections, or any local command, test, build, or Typegen operation. The exact Work Order is the boundary for Source paths, checks, effects, and output. The same admitted Writer makes only in-scope corrections. A needed fifteenth path, unapproved output, changed effect, or unsafe result is STOP for exact Founder reconciliation.
+Read before Writer edits or local commands. Keep Source, checks and outputs within the exact Work Order. Only the admitted Writer makes in-scope corrections. Stop before an operation that needs an unapproved path or effect.
 
-Before a command, read the exact `package.json` script and referenced configuration. Identify every output, fixture, and data boundary. A command name, local binding, or read-only-looking option does not prove safe effects. Run a focused check only when the current Work Order authorizes all its effects. Never run broad suites by default.
+Before any command, verify the exact script, configuration, fixtures, outputs and safety of all effects within the Work Order. Confirm output ownership and collision risk before writing. Never run broad suites by default.
 
 | Command | Effects to account for |
 | --- | --- |
 | `pnpm run lint` | Runs ESLint across the repository. |
 | `pnpm run typecheck` | Runs TypeScript with `--noEmit`; inspect TypeScript configuration for incremental outputs. |
 | `pnpm run check` | Runs the Cloudflare guard, lint, typecheck, and every integration test. Integration tests use persisted local D1 state. |
-| `pnpm run test:int -- tests/int/<spec>.int.spec.ts` | Writes through `.wrangler-test/state/v3`. Confirm the exact local fixture before running. |
+| `pnpm run test:int -- tests/int/<spec>.int.spec.ts` | Configures `.wrangler-test/state/v3`. Determine whether selected tests reach it and verify any applicable fixture. |
 | `pnpm run test:e2e -- tests/e2e/<spec>.spec.ts` | Loads `dotenv/config` through Playwright, starts `pnpm dev`, uses `.wrangler-test/e2e`, can push Payload schema and generated types, changes test data, and writes Playwright reports and results. |
 | `pnpm run test` | Runs integration and E2E suites and combines database, server, secret-file, generated-file, and report effects. |
 | `pnpm run dev` | Starts Next.js. Payload development can generate types and push schema changes to the bound D1 database. |
@@ -18,7 +18,13 @@ Before a command, read the exact `package.json` script and referenced configurat
 | `pnpm run build` | Runs `next build`, writes build output, and uses `.wrangler-build/state/<pid>`. |
 | `pnpm run generate:types` | Rewrites `cloudflare-env.d.ts` and `src/payload-types.ts`. |
 
-The scripts select separate local persistence paths. Verify bindings, fixture identity, and collision risk before any writing command. Keep the original D1 and WAL/SHM closed and unchanged. Vitest setup and Playwright may load the exact repository-root `.env` via `dotenv/config` for authorized local development. A read alone is not STOP; never disclose values or alter the file. Other `.env*` variants and production credentials are excluded. Never run commands that modify protected files, original databases, or unowned outputs.
+### Q0 before tests
+
+Immediately before each authorized test, verify the exact selection, transitive setup and loaders, effective bindings, relevant disposable fixtures, temporary files, caches, outputs, ownership and collision risks. Verify isolation from protected data, remote services and unowned WIP. Reuse evidence while the command, inputs, Host and custody remain current.
+
+Check test-only effects at Q0. Verify any fact needed earlier for Source or Git safety at that earlier boundary. Required authorized tests must still pass before candidate review and delivery.
+
+Keep the original D1 and WAL/SHM closed and unchanged. Vitest setup and Playwright may load the exact repository-root `.env` via `dotenv/config` for authorized local development. Preserve the file and keep its values private. Other `.env*` variants and production credentials remain protected.
 
 Before a loader reads an environment file, verify every effective input is the canonical repository-root `.env` and is a regular non-symlink file. Control `DOTENV_CONFIG_PATH` and `dotenv_config_path` arguments so they cannot redirect the input. Clear `DOTENV_KEY`, `DOTENV_CONFIG_DOTENV_KEY`, and `dotenv_config_DOTENV_KEY` to disable dotenv vault mode. Disable Vite env-file loading (`envFile: false`) to prevent reads of `.env*` variants. The Git Guard's metadata check does not verify a loader's effective input. STOP before loading if the path, file type, or vault mode is unverified.
 
@@ -38,7 +44,7 @@ Before test edits, read this contract and verified pinned local [Test Behavior, 
 
 Before handing off for review, derive the required check inventory from [the CI workflow](../../../.github/workflows/ci.yml) and expand its calls using [the project scripts](../../../package.json) at the revision under review. Include separate workflow commands and their artifact assertions. Record CI setup, the pinned toolchain and frozen dependency inputs, and each check's effective configuration and data or fixture inputs. For project TypeScript, account for the Next.js declarations and generated types the project config actually includes. Bind the inventory and runs to the exact HEAD and reviewed tree or patch fingerprint, including uncommitted edits when applicable.
 
-For each check, provide the command as run, the effective config, input, and Host identity, actual coverage, exit status, and material outputs or artifact checks. Document any equivalence claimed for a locally scoped invocation. Run a check only within the Work Order's authorized effect and fixture boundaries. Mark omitted or unverifiable checks `NOT_VERIFIED` and record the reason. The inventory grants no execution authority for broader test suites, D1, or a Worker build. STOP before dispatch on any unsafe or unauthorized effect.
+Record the command, effective config, inputs, Host, coverage, exit and material outputs. Document any claimed local equivalence. Mark omitted or unverifiable checks `NOT_VERIFIED` and record why. The inventory grants no additional authority. STOP before dispatch on any unsafe or unauthorized effect.
 
 Report a passing focused run as `FOCUSED_TEST_PASS`. Claim `LOCAL_CI_PARITY_PASS` only when verified, authorized evidence covers every required CI check for the reviewed revision and material inputs. A focused Vitest pass with missing TypeScript proof leaves `LOCAL_CI_PARITY_NOT_VERIFIED`. Synthetic contract fixtures establish the evidence rule. Actual local parity and Native behavior each require their own observed evidence.
 
