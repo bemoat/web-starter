@@ -93,3 +93,28 @@ A Founder-controlled rollback can stop future adoption of this extension or appr
 The [direct-cutover amendment](https://github.com/bemoat/web-starter-v2/issues/70#issuecomment-6819767251) activates mandatory pre-publish review on Founder merge of PR #100 and supersedes the former Pilot prerequisite. That decision remains intact. The later [Event-Driven extension approval](https://github.com/bemoat/web-starter-v2/issues/70#issuecomment-6820888828) adds bounded resume to the same PR under two Founder-controlled sessions, with explicit acceptance between them.
 
 This extension removes redundant reapproval only for routine transitions already covered by exact valid authority. It does not supersede terminal STOP, historical consumption, operation retry limits, Root/Reviewer constraints, protected merge, HARNESS_RECOVERY or the separate maintenance grant. PR #100 remains an existing bounded Founder-controlled delivery exception, not general Agent Source or Git authority. The design has been Founder-accepted and the implementation is included in PR #100; final-head review, current-base integration, Founder merge and Native behavioral acceptance are not claimed here.
+
+## Minimum Viable Safe Harness V1: Founder-assisted Recovery
+
+Status: PROPOSED / NON-OPERATIVE.
+Decision owner: Founder.
+Owning Issue: #115; coordination: #117.
+Requirements: HARNESS-ARCH-REQ-V1.
+
+The Harness exists to enable safe product delivery and repair. Full Agent autonomy is not a prerequisite for useful repair.
+
+Retain NORMAL and HARNESS_RECOVERY. Reuse the existing lifecycle, authority, operation-accounting and evidence contracts.
+
+For expressly adopting future Recovery Work Orders, select the lawful and capable operator before the applicable effect. Separate Source repair admission from unrelated Git delivery capability. The Founder may personally perform expressly authorized Git operations while an admitted Agent performs scoped repair, tests and bounded corrections.
+
+Maintain one active mutator, positive sequential ownership transfer, independent review, exact reviewed-content identity, protected data, actual Host restrictions and required GitHub checks.
+
+Consolidate duplicated requirements under their existing canonical owners. Reject additional execution modes, infrastructure, mandatory failed Agent attempts, repeated ordinary correction approvals and speculative automation.
+
+This decision trades bounded Founder involvement for lower operational complexity. Improve autonomy only where demonstrated value justifies its cost.
+
+Activation requires lawful delivery under the current protected contract, Founder merge, exact-M required CI and a recorded prospective activation boundary. The candidate cannot authorize its own delivery. Preserve NORMAL, historical grants, acceptance debt and separate checkout-release authority.
+
+Rollback requires a new bounded Founder decision. It cannot restore consumed authority or erase historical effects.
+
+This ADR grants no execution authority and proves no Native behavior.
