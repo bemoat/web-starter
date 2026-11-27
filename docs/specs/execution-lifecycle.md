@@ -57,19 +57,89 @@ Root reconciles current H, live base, full effective diff, exact-head CI, indepe
 
 ## Fail-closed invariants
 
-- `CORRECT` permits only the next safe in-scope Writer action. Recoverable `HOLD` requires exact Work Order permission, valid authority and remaining budget, attributable proof of no Guard/Git dispatch and no pending actor/effect, and unchanged safe Host, custody, candidate H/tree, refs, WIP and locks. `STOP` is terminal for wrong or unprovable authority, exhausted budget, unsafe or changed state, or uncertain dispatch.
-- Required tests cannot be failing at candidate review or Git Delivery. Candidate review cannot be missing, failing or stale before Publish/Push. Wrong oracle or missing negative evidence cannot produce AC PASS.
+- For NORMAL and non-adopting tasks, `CORRECT` permits only the next safe in-scope Writer action. Recoverable `HOLD` requires exact Work Order permission, valid authority and remaining budget, attributable proof of no Guard/Git dispatch and no pending actor/effect, and unchanged safe Host, custody, candidate H/tree, refs, WIP and locks. `STOP` is terminal for wrong or unprovable authority, exhausted budget, unsafe or changed state, or uncertain dispatch. For expressly adopting Recovery, block the affected effect and classify the disposition under the adopting Recovery contract below; retain the existing dispatch/consumption rules and separate one-shot restrictions.
+- Required tests cannot be failing at the applicable review or Git Delivery boundary. For the applicable committed-candidate route, candidate review cannot be missing, failing or stale before Publish/Push. For expressly adopting Recovery, use the reviewed frozen-patch and resulting commit identity requirements below. Wrong oracle or missing negative evidence cannot produce AC PASS.
 - Reviewer permission does not grant Source, test, generated-output, Git, database, data, PR or Issue mutation. Root cannot impersonate a Reviewer. Actual Host permissions and before/after no-mutation evidence remain required; workspace-write is not enforced read-only.
 - Preserve tracked, untracked, ignored, generated and editor-visible WIP, secrets, the original D1 database and its WAL/SHM. No unapproved remote Cloudflare, migration, deployment or production access.
 - No static document, deterministic test or CI result proves Native behavior. Keep unobserved Native evidence `NOT_VERIFIED`. A Native Pilot requires separate task authority if undertaken and is not an activation prerequisite.
 
 ## Separate maintenance and acceptance boundaries
 
-`HARNESS_RECOVERY` retains its exact separate admission and safety semantics. It is not an alternative NORMAL Source workflow.
+Non-adopting `HARNESS_RECOVERY` retains its exact separate admission and safety semantics. Recovery is not an alternative NORMAL Source workflow. Expressly adopting Recovery follows the contract below.
 
 Postmerge Maintenance is checkout-only `NON_SOURCE`. After Founder merge, verify actual merge SHA M and App15368 `check=PASS` on M. Checkout release requires its own unused objective-specific one-shot, a positive current-custody handoff, new exclusive Maintenance ownership, and fresh Host/ref/lock/WIP/ancestry checks. Source PStack Stage A/B, AC admission, Guard and candidate review remain on the Source route. The one-shot governs a verified no-op, safe switch, and bounded fetch/fast-forward when required. Terminal PASS/STOP consumes it. See the triggered [Checkout release procedure](../engineering/executor/checkout-release.md).
 
 Keep each proof linked to its adopted AC, observable oracle, immutable H or M, fixture/Host identity, independent verdict and remaining owner/trigger. Distinguish delivery, merge readiness and Issue acceptance. Missing evidence is `NOT_VERIFIED`; only genuinely preauthorized and evidenced `NOT_APPLICABLE` is allowed. Do not create a trace database, extra approval layer or false backfill.
+
+### Minimum Viable Safe Harness: adopting Recovery objectives
+
+This contract applies prospectively only to exact Founder-approved HARNESS_RECOVERY Work Orders expressly adopting the lawfully activated MVSH decision. It governs only the specified Recovery differences. NORMAL, non-adopting Recovery Work Orders, historical Work Orders and separate postmerge maintenance retain their applicable pre-existing protected procedures, dispositions, exact approvals and consumption rules. Do not delete operative requirements on which those Work Orders depend, silently migrate an existing grant, or use a candidate to authorize its own delivery. Where a shared clause refers to a NORMAL or non-adopting operation, apply it only to that operation; the expressly adopting Recovery contract controls its authorized Recovery-specific application.
+
+#### Authority and operator selection
+
+One objective grant identifies the existing required authority bounds, including named operators, permitted effects, sequential handoff boundaries, validity and finite admission, correction and operation budgets.
+
+Select the lawful, capable operator before the applicable effect. Source repair admission verifies exact authority, the admitted repair actor's actual permissions, positive current exclusive ownership, the authorized feature ref/base/HEAD and safe checkout state, approved paths and applicable Source/data safety. An authorized feature start or exact reuse and verified handoff must precede Source mutation. Before each authorized test, verify the applicable test, fixture, environment and output safety predicates. A repair-only Writer does not need to prove or exercise Agent Git delivery capability for effects assigned to another authorized operator. Use applicable checkout-state observations under the Git Delivery Skill; the receiving actor need not invoke Git solely to consume valid evidence. Missing required state evidence blocks the affected effect.
+
+An operator change within the originally approved ownership rules requires verified handoff, not another objective approval. A change outside those rules requires a new exact Founder decision.
+
+#### Single active mutator
+
+Only one authorized operator may mutate the canonical checkout at a time.
+
+Before transferring mutation ownership, positively establish the outgoing operator's release or attributable Founder-controlled quiescence, completed or resolved command accounting, and absence of pending effects. Verify the incoming operator's authority, actual permissions, current checkout, refs, WIP, locks and applicable tool identity.
+
+A chat response, clean status, absent lock or elapsed time alone does not establish release. A competing owner or unresolved consequential dispatch blocks further mutation.
+
+Independent Reviewers remain distinct and nonmutating.
+
+#### Evidence binding and reuse
+
+Reuse evidence only while its identity and material dependencies remain valid. Bind each relevant record to the Work Order version, actor, effect, target, observed state and evidence source.
+
+Immutable evidence may be reused against the same verified identities. Session observations may be reused within their unchanged applicable window. Reverify volatile facts at the applicable effect boundary.
+
+Actor changes invalidate actor-specific permission and capability evidence, not unrelated immutable evidence. Changed checkout, tool bytes, configuration, refs, WIP, locks, test inputs, patch or authority invalidate their dependent evidence. Current-window unexplained interference or uncertain effects remain terminal.
+
+An observation made by another operator may supply corroborating state evidence; it cannot establish the receiving operator's own permissions, executable integrity or independent identity. The receiving operator verifies applicable bindings and current facts through lawful observations.
+
+#### Pre-effect HOLD, WAIT and correction
+
+Use the existing Work Order states and dispatch contract.
+
+For adopting Recovery objectives, a recoverable pre-effect HOLD is a gate disposition within AUTHORIZED or RUNNING, not a new lifecycle state. It requires valid exact authority, explicit HOLD permission, remaining budget, a named safely correctable deficiency, positive proof that neither the applicable Guard/proof invocation nor consequential operation was dispatched, and no unresolved actor or effect.
+
+HOLD permits only authorized safe evidence acquisition or setup correction. It grants no Source mutation before Source admission and no affected consequential operation before its gate passes.
+
+Maintain WAITING_EVENT for named expected external dependencies after admission, under its existing transition rules. A planned Founder handoff may WAIT when its conditions are satisfied. Do not transition AUTHORIZED directly into WAITING_EVENT.
+
+CORRECT permits the originally admitted Writer to make expressly authorized in-scope changes, rerun required checks and obtain fresh independent review within the existing finite budget.
+
+Expected test or review failure is not itself terminal. Actual denial of a required operation, invalid or unprovable authority, unsafe state, unexplained current-window interference, unknown consequential completion or any governing terminal refusal remains STOP. Expiry or exhausted required budget ends authority under the existing terminal rules.
+
+A planned sequential ownership transition is not unexplained drift; it requires the positive handoff and fresh applicable admission defined above.
+
+Do not replay unknown or consumed effects, revive terminal grants or route around an actual Host denial. Retain the existing operation-specific dispatch, proof-consumption and retry requirements.
+
+#### Recovery patch and delivery identity
+
+Before Recovery stage/commit, the distinct independent Reviewer inspects the complete frozen patch against its exact parent, sorted changed-path/mode/raw-blob identity, approved manifest, required passing checks and material inputs. Include additions, deletions and mode changes.
+
+Before stage/commit, verify that the approved reviewed identity remains current. Stage only the authorized manifest and verify the staged identity before commit. Read back the resulting commit parent, tree, complete changed paths, modes and blobs, preserved WIP and expected effects.
+
+A mismatch blocks delivery. Reconcile the actual state; do not automatically repair or repeat a dispatched Git operation.
+
+Publish or push only the exact authorized commit derived from the valid reviewed patch. A changed patch or material input requires fresh affected checks and independent review.
+
+The independent final-head review, exact-head App15368 check, current-base integration, Founder-only merge and separate checkout-release authority remain mandatory.
+
+#### Compatibility
+
+The existing Event-driven execution contract supplies authority bounds, state transitions, dispatch accounting, retry and consumption semantics. This section defines only the Recovery-specific application.
+
+The NORMAL committed-candidate route, PStack admission, non-adopting Recovery admission/delivery procedures, historical dispositions and separate checkout-release grants remain unchanged. For expressly adopting Recovery, the Spec's pre-effect HOLD and terminal rules govern classification after blocking an affected effect; no generic STOP wording, dispatcher shorthand or duplicate procedure can broaden or narrow that disposition. A required terminal refusal, actual denial or safety failure remains terminal. No rule here grants an effect or weakens existing observation, fixture, raw-Git, independent review, CI or protected-data requirements.
+
+Unobserved Native behavior remains NOT_VERIFIED. Structural acceptance is not protected activation or operational acceptance.
 
 ## Event-driven execution V1
 
@@ -84,7 +154,7 @@ An adopted Work Order identifies the following bounds in its existing authority 
 | Bound | Required meaning |
 | --- | --- |
 | Identity and scope | Exact versioned Work Order and Founder decision, repository, Issue, objective, approved paths, canonical Source policy, PR and branch when established. |
-| Ownership and environment | Controller, exclusive Writer, distinct Reviewer, one physical checkout, actual Host permissions, allowed fixtures and data boundaries. Ownership must be positively verified at admission and consequential effects. |
+| Ownership and environment | Controller, exclusive Writer, distinct Reviewer, one physical checkout, actual Host permissions, allowed fixtures and data boundaries. For expressly adopting Recovery, identify approved sequential operators and effect assignments under the adopting contract. Ownership must be positively verified at admission and consequential effects. |
 | Permitted operations | Named effects, responsible actors, targets and preconditions. A conditional postmerge grant is explicit and separate. No operation is inferred from the objective alone. |
 | Validity | Explicit expiry or objective/PR completion boundary, cancellation, supersession and other terminal conditions. Any required postmerge outcome must fit within its explicit grant validity. Merge and waiting never extend authority. |
 | Budgets | Finite operation attempts and bounded correction cycles, including any permitted retries, authorized test reruns and CI reruns. No unspecified retry or correction budget is inferred. |
@@ -98,7 +168,7 @@ Routine authorized transitions require verification, not another Founder approva
 
 These states describe the execution status of the existing lifecycle. They do not add another Source workflow or replace its candidate, delivery, CI, review, integration or maintenance phases. `AUTHORIZED` records verified Work Order approval before execution admission. `RUNNING` means admitted work within that approval. It is not a blanket effect permit.
 
-`WAITING_EVENT` means a named, expected external dependency is pending, authority remains valid, and no unresolved consequential dispatch exists. `HOLD` maps to this state only under those conditions. A pending check or an expected Reviewer response can qualify. An unsafe or contradictory admission cannot be relabeled WAIT. Expected TDD RED stays within the authorized development cycle.
+`WAITING_EVENT` means a named, expected external dependency is pending, authority remains valid, and no unresolved consequential dispatch exists. A pending check or an expected Reviewer response can qualify. For existing non-adopting contracts, retain their existing HOLD mapping and conditions. For expressly adopting Recovery, a recoverable pre-effect HOLD is a gate disposition within AUTHORIZED or RUNNING under the adopting Recovery contract; it is not a new state or an automatic transition into WAITING_EVENT. An unsafe or contradictory admission cannot be relabeled WAIT. Expected TDD RED stays within the authorized development cycle.
 
 Only the following transitions are legal:
 
@@ -124,20 +194,20 @@ An authorized new correction for a failed candidate is a new bounded correction 
 
 ### Checkpoint identity and trigger contract
 
-A checkpoint uses the existing authorized task record or session evidence, not a new database or registry. Its minimum identity binds the Work Order version and approval, repository/Issue/PR, lifecycle phase, Host/checkout/owner, branch and H/tree/B/G or M as applicable. It also identifies the last completed operation, any committed dispatch, grant and attempt consumption, the expected dependency, next permitted operation and remaining bounds. Only relevant material inputs belong in the checkpoint; secrets and single-use Guard proof payloads never do.
+A checkpoint uses the existing authorized task record or session evidence, not a new database or registry. Its minimum identity binds the Work Order version and approval, repository/Issue/PR, lifecycle phase, Host/checkout/owner, branch and H/tree/B/G or M as applicable. It also identifies the last completed operation, any committed dispatch, grant and attempt consumption, the expected dependency, next permitted operation and remaining bounds. Only relevant material inputs belong in the checkpoint; secrets and single-use Guard proof payloads never do. For expressly adopting Recovery, include the exact frozen-patch parent and sorted path/mode/raw-blob identity before commit, then the resulting commit identity; bind named operator/effect and handoff evidence as applicable.
 
 An event is a hint to inspect live state. Event delivery ID or timestamp alone cannot prove freshness, Reviewer identity, authority or operation completion. The checkpoint's operation identity determines whether work was already dispatched or completed. Manual notification and Host continuation use the same verification contract.
 
 | Observed trigger | Evidence required before continuation | Permitted next boundary |
 | --- | --- | --- |
 | CI reports SUCCESS | Live App15368 `check=PASS` on exact current PR H, correct PR/repository and required check identity. Old, cancelled, superseded or unrelated runs do not qualify. | Reconcile final review and current-base integration. CI cannot permit publish, merge or a CI rerun. |
-| Independent Reviewer evidence arrives | Genuine distinct native identity, complete candidate or final-head diff as applicable, exact immutable inputs, verdict, actual Host permissions and before/after no-mutation evidence. | Candidate PASS permits Root provenance verification and the matching Guard. Final PASS permits readiness reconciliation. FAIL permits only an explicitly budgeted in-scope correction; missing evidence remains pending only when safely obtainable under existing authority. |
-| Bounded Writer correction completes | Same exclusive Writer, authorized paths/effects, cycle budget, passed required local tests and new immutable Hn where candidate review is required. | Fresh candidate review before guarded delivery. Old-H review and CI cannot qualify. |
+| Independent Reviewer evidence arrives | Genuine distinct native identity, complete candidate, adopting Recovery frozen patch, or final-head diff as applicable, exact immutable inputs, verdict, actual Host permissions and before/after no-mutation evidence. | Candidate PASS permits Root provenance verification and the matching Guard. Adopting Recovery patch PASS permits verification of the reviewed identity and applicable authorized stage/commit boundary, not automatic dispatch. Final PASS permits readiness reconciliation. FAIL permits only an explicitly budgeted in-scope correction; missing evidence remains pending only when safely obtainable under existing authority. |
+| Bounded Writer correction completes | Same exclusive Writer, authorized paths/effects, cycle budget, passed required local tests and new immutable Hn where candidate review is required. | Fresh candidate review before guarded delivery, or fresh frozen-patch review before stage/commit for expressly adopting Recovery. Old-H review and CI cannot qualify. |
 | PR appears merge-ready | Exact live H/base/full diff, current App15368 check, independent final-head review, positive current-base integration and all adopted blockers reconciled. | Ready for Founder decision. The Agent cannot perform or infer protected merge. |
 | Founder merges the exact PR | Live merged PR and destination, authenticated Founder merge evidence under the operative authority model, actual M and covered H/diff. A synthetic test merge SHA is not M. | Observe merge; wait for exact-M check if pending. No checkout mutation follows from the event alone. |
 | Exact merge evidence is complete | Verified Founder merge and App15368 `check=PASS` on actual M, plus the original explicit unused objective-specific postmerge grant. | Fresh Postmerge Maintenance admission, including a positive current-custody handoff and new exclusive Maintenance ownership. Admission and dispatch remain separate. |
 
-Changed H withdraws all dependent old-H CI, review, receipts and integration evidence. Same H does not rescue a review with wrong base, diff, material inputs, permissions or oracle. Protected-base drift withdraws readiness until independent review equivalence or fresh review and positive current-base integration are verified. Revalidation permits only authorized checks and effects within remaining budgets. Expected missing replacement evidence may WAIT; unsafe drift, current-window interference or a required terminal STOP cannot. No event authorizes merge, base repair, push or rerun to restore readiness.
+Changed H withdraws all dependent old-H CI, review, receipts and integration evidence. Same H does not rescue a review with wrong base, diff, material inputs, permissions or oracle. Protected-base drift withdraws readiness until independent review equivalence or fresh review and positive current-base integration are verified. Revalidation permits only authorized checks and effects within remaining budgets. Expected missing replacement evidence may WAIT; unsafe drift, current-window interference or a required terminal STOP cannot. No event authorizes merge, base repair, push or rerun to restore readiness. For expressly adopting Recovery, changed frozen patch, parent or material inputs also withdraw dependent precommit review and check evidence; verify the reviewed patch-to-commit identity before publication.
 
 ### Dispatch, idempotency and grant consumption
 
