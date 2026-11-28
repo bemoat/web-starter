@@ -239,7 +239,7 @@ describe('content available for review', () => {
     const parent = realpathSync(tmpdir())
     const root = mkdtempSync(join(parent, 'issue115-content-'))
     const identity = lstatSync(root, { bigint: true })
-    const env = { PATH: process.env.PATH, HOME: root, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null', GIT_OPTIONAL_LOCKS: '0' }
+    const env: NodeJS.ProcessEnv = { NODE_ENV: 'test', PATH: process.env.PATH, HOME: root, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null', GIT_OPTIONAL_LOCKS: '0' }
     const git = (...args: string[]) => {
       const result = spawnSync('git', args, { cwd: root, env, encoding: 'utf8' })
       expect(result.error).toBeUndefined()
