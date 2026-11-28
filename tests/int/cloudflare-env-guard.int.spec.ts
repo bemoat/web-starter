@@ -1,5 +1,7 @@
-import { existsSync, readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { spawnSync } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { delimiter, dirname, join, resolve } from 'node:path'
 
 import { describe, expect, it } from 'vitest'
 
@@ -12,6 +14,43 @@ import { isRemoteBindingsAuthorized } from '../../src/lib/payloadBuildContext'
 const currentWrangler = readFileSync('wrangler.jsonc', 'utf8')
 const skillGuardPath = resolve('.agents/skills/cloudflare-safety/scripts/guard-cloudflare-env.ts')
 const rootGuardPath = resolve('scripts/guard-cloudflare-env.ts')
+const guardCommand = /^\s*cross-env\s+NODE_OPTIONS=(?:--no-deprecation|'--no-deprecation'|"--no-deprecation")\s+node\s+--import=tsx\/esm\s+(?:\.agents\/skills\/cloudflare-safety\/scripts\/guard-cloudflare-env\.ts|'\.agents\/skills\/cloudflare-safety\/scripts\/guard-cloudflare-env\.ts'|"\.agents\/skills\/cloudflare-safety\/scripts\/guard-cloudflare-env\.ts")\s*$/
+
+function runConfiguredGuard(script: string, cloudflareEnv: string, remote: boolean) {
+  if (!guardCommand.test(script)) throw new Error('unsupported guard command')
+
+  const fixture = mkdtempSync(join(tmpdir(), 'cloudflare-guard-'))
+  try {
+    const scripts = join(fixture, '.agents/skills/cloudflare-safety/scripts')
+    mkdirSync(scripts, { recursive: true })
+    symlinkSync(skillGuardPath, join(scripts, 'guard-cloudflare-env.ts'))
+    symlinkSync(resolve('node_modules'), join(fixture, 'node_modules'), 'dir')
+    writeFileSync(join(fixture, 'wrangler.jsonc'), JSON.stringify({
+      d1_databases: [{ database_id: 'production-fixture' }],
+      r2_buckets: [{ bucket_name: 'production-fixture', preview_bucket_name: 'production-preview-fixture' }],
+      env: { dev: {
+        d1_databases: [{ database_id: 'DEV_DATABASE_ID' }],
+        r2_buckets: [{ bucket_name: 'dev-fixture', preview_bucket_name: 'dev-preview-fixture' }],
+      } },
+    }))
+
+    return spawnSync('/bin/sh', ['-c', script], {
+      cwd: fixture,
+      env: {
+        NODE_ENV: 'test',
+        PATH: [join(fixture, 'node_modules/.bin'), dirname(process.execPath), '/usr/bin', '/bin'].join(delimiter),
+        CLOUDFLARE_ENV: cloudflareEnv,
+        PAYLOAD_MIGRATE_REMOTE: String(remote),
+        TMPDIR: fixture,
+        TSX_DISABLE_CACHE: '1',
+      },
+      encoding: 'utf8',
+      timeout: 10_000,
+    })
+  } finally {
+    rmSync(fixture, { recursive: true, force: true })
+  }
+}
 
 describe('Cloudflare environment safety', () => {
   it('keeps one authoritative guard in the project Skill path', () => {
@@ -21,9 +60,29 @@ describe('Cloudflare environment safety', () => {
 
     expect(existsSync(skillGuardPath)).toBe(true)
     expect(existsSync(rootGuardPath)).toBe(false)
-    expect(packageJson.scripts?.['guard:cloudflare-env']).toContain(
-      '.agents/skills/cloudflare-safety/scripts/guard-cloudflare-env.ts',
-    )
+    const script = packageJson.scripts?.['guard:cloudflare-env'] ?? ''
+    expect(script).toMatch(guardCommand)
+
+    const allowed = runConfiguredGuard(script, 'dev', false)
+    expect(allowed.error).toBeUndefined()
+    expect(allowed.status).toBe(0)
+    expect(allowed.stdout).toContain('Cloudflare environment guard passed.')
+
+    const refused = runConfiguredGuard(script, 'dev', true)
+    expect(refused.error).toBeUndefined()
+    expect(refused.status).toBe(1)
+    expect(refused.stderr).toContain('[remote-d1-provisioned]')
+  })
+
+  it('accepts equivalent command spacing and rejects misleading or masked scripts', () => {
+    const script = 'cross-env   NODE_OPTIONS="--no-deprecation" node --import=tsx/esm ".agents/skills/cloudflare-safety/scripts/guard-cloudflare-env.ts"'
+    expect(guardCommand.test(script)).toBe(true)
+    expect(runConfiguredGuard(script, 'dev', false).status).toBe(0)
+    expect(runConfiguredGuard(script, 'dev', true).status).toBe(1)
+
+    expect(guardCommand.test('echo .agents/skills/cloudflare-safety/scripts/guard-cloudflare-env.ts')).toBe(false)
+    expect(guardCommand.test('node -e "process.exit(0)"')).toBe(false)
+    expect(guardCommand.test(`${script} || true`)).toBe(false)
   })
 
   it('uses local bindings unless remote authorization is explicit', () => {
