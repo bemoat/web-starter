@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
-import { dirname, resolve } from 'node:path'
+import { chmodSync, lstatSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { classifyPreToolUse } from '../../.agents/skills/git-delivery/scripts/git-command-gate'
@@ -11,23 +12,61 @@ function bashEvent(command: string, cwd = '/fixture/checkout') {
 
 describe('Git command boundary', () => {
   it.each([
+    'git status --short --branch',
+    'git --no-pager status --short',
+    'git -P diff -- file.txt',
+    'git diff --src-prefix abcdef0123456789abcdef0123456789abcdef01 -- file.txt',
+    'git status --short',
     'git status',
+    'git diff',
+    'git diff -- file.txt',
+    'git diff -- feature/topic',
+    'git diff --color=always -- file.txt',
+    'git diff --color=never',
+    'git diff --src-prefix= --dst-prefix= -- file.txt',
+    "git diff --src-prefix '' --dst-prefix '' -- file.txt",
+    'git diff -U -- file.txt',
+    'git diff -U3 -- file.txt',
+    'git diff --unified=3 -- file.txt',
+    'git diff --unified -- file.txt',
+    'git diff --color=auto -- feature/topic',
+    'git diff file.txt',
+    'GIT_OPTIONAL_LOCKS=0 git diff -- file.txt',
     'git --version && git status',
-    'git --version > /fixture/output',
-    'git --version --help',
     '"/usr/bin/git" -C "/fixture/a folder" status',
     'g\\it status',
     '\'g\'"it" status',
     'GIT_OPTIONAL_LOCKS=0 git status',
     'command -- env -i GIT_OPTIONAL_LOCKS=0 /usr/bin/git status',
     '/usr/bin/sudo -n /usr/bin/git status',
-    'git-flow-next feature publish',
-    'printf "%s" ready && git status',
-    'printf "%s" ready\n/usr/bin/git --version',
-    'git>"/fixture/output"',
-    'git --version $(printf "%s" ignored)',
-  ])('denies recognizable Git in %s', (command) => {
+    'printf "%s" ready && git diff -- file.txt',
+  ])('denies targeted observations in %s', (command) => {
     expect(classifyPreToolUse(bashEvent(command, '/fixture/elsewhere'))).toBe('DENY')
+  })
+
+  it.each([
+    'git diff --cached',
+    'git diff --cached --color=always',
+    'git diff --color=always --cached',
+    'git diff --cached -- --color=invalid',
+    'git diff --no-index left right',
+    'git diff --no-index -- left right',
+    'git diff --no-index - right',
+    'git diff HEAD',
+    'git diff feature/topic -- file.txt',
+    'git diff feature/topic --',
+    'git diff --color=always feature/topic -- file.txt',
+    `git diff ${'a'.repeat(40)}..${'b'.repeat(40)}`,
+    `git diff ${'a'.repeat(40)}...${'b'.repeat(40)}`,
+    'git diff --staged -- file.txt',
+    `git diff ${'a'.repeat(40)} ${'b'.repeat(40)}`,
+    'git add file.txt',
+    'git commit -m message',
+    'git-flow feature start example',
+    'git-flow feature publish example',
+    'git push origin HEAD',
+  ])('does not deny covered comparisons or other operations: %s', (command) => {
+    expect(classifyPreToolUse(bashEvent(command))).toBe('NOT_DENIED')
   })
 
   it.each([
@@ -54,6 +93,23 @@ describe('Git command boundary', () => {
     'echo ready &&',
     '"git',
     'git$SUFFIX status',
+    'git --unknown-global status',
+    'git diff --unknown-option',
+    'git diff ambiguous-name',
+    'git diff feature/topic',
+    'git diff --color=invalid -- file.txt',
+    'git diff --cached --color=invalid',
+    'git diff --color=invalid --cached',
+    'git diff --no-index --color=invalid -- left right',
+    'git diff --no-index',
+    'git diff --no-index -- file.txt',
+    'git diff --no-index one two three',
+    'git diff --no-index --cached one two',
+    'git diff --cached --no-index one two',
+    'git diff --cached one two',
+    'git diff --unified=bogus -- file.txt',
+    'git diff --src-prefix -- file.txt',
+    'git diff --cached --output -- file.txt',
     'echo $(git status)',
     'bash -c "git status"',
     'env -S "git status"',
@@ -133,14 +189,40 @@ describe('project PreToolUse wire contract', () => {
       return result.stdout
     }
 
-    const denied = invoke(JSON.stringify(bashEvent('/usr/bin/git status')))
-    expect(JSON.parse(denied)).toEqual({
+    const denied = [
+      'git status --short --branch', 'git status --short', 'git diff', 'git status',
+      'git diff -- file.txt', 'git diff -- feature/topic',
+      'git diff --color=always -- file.txt', 'git diff --color=never',
+      'git diff --src-prefix= --dst-prefix= -- file.txt',
+      "git diff --src-prefix '' --dst-prefix '' -- file.txt",
+      'git diff -U -- file.txt', 'git diff -U3 -- file.txt',
+      'git diff --unified=3 -- file.txt', 'git diff --unified -- file.txt',
+      'git diff --color=auto -- feature/topic', 'GIT_OPTIONAL_LOCKS=0 git diff',
+      'GIT_OPTIONAL_LOCKS=0 git status --short', 'git --no-pager status',
+      'printf ready && git -P diff -- file.txt',
+    ]
+    const expectedDenial = {
       hookSpecificOutput: {
         hookEventName: 'PreToolUse',
         permissionDecision: 'deny',
         permissionDecisionReason: expect.stringMatching(/\S/),
       },
-    })
+    }
+    for (const command of denied) {
+      expect(JSON.parse(invoke(JSON.stringify(bashEvent(command))))).toEqual(expectedDenial)
+    }
+    const event = bashEvent('git status')
+    expect(JSON.parse(invoke(JSON.stringify({ ...event, actor: 'Founder', grant: 'approved', guard: 'PASS', tool_input: { ...event.tool_input, guard: 'PASS' } })))).toEqual(expectedDenial)
+    expect(invoke(JSON.stringify(bashEvent('git diff feature/topic -- file.txt')))).toBe('')
+    expect(invoke(JSON.stringify(bashEvent('git diff --color=always feature/topic -- file.txt')))).toBe('')
+    expect(invoke(JSON.stringify(bashEvent('git diff --color=invalid -- file.txt')))).toBe('')
+    expect(invoke(JSON.stringify(bashEvent('git diff --cached --color=invalid')))).toBe('')
+    expect(invoke(JSON.stringify(bashEvent('git diff --no-index')))).toBe('')
+    expect(invoke(JSON.stringify(bashEvent('git diff --no-index -- file.txt')))).toBe('')
+    expect(invoke(JSON.stringify(bashEvent('git diff --no-index -- left right')))).toBe('')
+    expect(invoke(JSON.stringify(bashEvent('git diff --unified=bogus -- file.txt')))).toBe('')
+    expect(invoke(JSON.stringify(bashEvent('git diff --cached')))).toBe('')
+    expect(invoke(JSON.stringify(bashEvent('git push origin HEAD')))).toBe('')
     expect(invoke(JSON.stringify(bashEvent('/usr/bin/git --version')))).toBe('')
     expect(invoke(JSON.stringify(bashEvent('git-flow version')))).toBe('')
     expect(invoke(JSON.stringify(bashEvent('printf "%s" harmless')))).toBe('')
@@ -149,5 +231,71 @@ describe('project PreToolUse wire contract', () => {
     expect(
       invoke(JSON.stringify({ ...bashEvent('git status'), extra: 'x'.repeat(64 * 1024) })),
     ).toBe('')
+  })
+})
+
+describe('content available for review', () => {
+  it('exposes all staged content and distinct immutable content and modes', () => {
+    const parent = realpathSync(tmpdir())
+    const root = mkdtempSync(join(parent, 'issue115-content-'))
+    const identity = lstatSync(root, { bigint: true })
+    const env: NodeJS.ProcessEnv = { NODE_ENV: 'test', PATH: process.env.PATH, HOME: root, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null', GIT_OPTIONAL_LOCKS: '0' }
+    const git = (...args: string[]) => {
+      const result = spawnSync('git', args, { cwd: root, env, encoding: 'utf8' })
+      expect(result.error).toBeUndefined()
+      expect(result.status, result.stderr).toBe(0)
+      return result.stdout
+    }
+    const review = (...args: string[]) => {
+      const command = `git ${args.join(' ')}`
+      expect(classifyPreToolUse(bashEvent(command))).toBe('NOT_DENIED')
+      const result = spawnSync(process.execPath, [resolve('.agents/skills/git-delivery/scripts/git-command-gate.ts')], {
+        input: JSON.stringify(bashEvent(command)), encoding: 'utf8',
+      })
+      expect(result.status).toBe(0)
+      expect(result.stdout).toBe('')
+      return git(...args)
+    }
+    try {
+      git('init', '-q')
+      git('config', 'user.name', 'Fixture')
+      git('config', 'user.email', 'fixture@example.invalid')
+      writeFileSync(join(root, 'file.txt'), 'base content\n')
+      git('add', 'file.txt')
+      git('commit', '-qm', 'base')
+      const base = git('rev-parse', 'HEAD').trim()
+      writeFileSync(join(root, 'file.txt'), 'staged content\n')
+      writeFileSync(join(root, 'extra.txt'), 'extra staged content\n')
+      git('add', 'file.txt', 'extra.txt')
+      writeFileSync(join(root, 'file.txt'), 'unstaged content\n')
+      const staged = review('diff', '--cached')
+      expect(staged).toContain('+staged content')
+      expect(staged).toContain('+extra staged content')
+      expect(staged).not.toContain('unstaged content')
+      const stagedNames = review('diff', '--staged', '--name-only')
+      expect(stagedNames.trim().split('\n')).toEqual(['extra.txt', 'file.txt'])
+      git('commit', '-qm', 'staged')
+      const first = git('rev-parse', 'HEAD').trim()
+      git('add', 'file.txt')
+      git('commit', '-qm', 'second')
+      const second = git('rev-parse', 'HEAD').trim()
+      const firstContent = review('diff', base, first)
+      const secondContent = review('diff', base, second)
+      expect(firstContent).toContain('+staged content')
+      expect(secondContent).toContain('+unstaged content')
+      expect(firstContent).not.toEqual(secondContent)
+      chmodSync(join(root, 'file.txt'), 0o755)
+      git('add', 'file.txt')
+      git('commit', '-qm', 'mode')
+      const mode = git('rev-parse', 'HEAD').trim()
+      const modeEvidence = review('diff', '--raw', '--no-abbrev', second, mode)
+      expect(modeEvidence).toMatch(/:100644 100755 ([0-9a-f]{40}) \1 M\s+file\.txt/)
+    } finally {
+      const current = lstatSync(root, { bigint: true })
+      if (!current.isDirectory() || current.isSymbolicLink() || current.dev !== identity.dev || current.ino !== identity.ino || realpathSync(root) !== root || dirname(root) !== parent) {
+        throw new Error('fixture cleanup refused changed ownership')
+      }
+      rmSync(root, { recursive: true })
+    }
   })
 })

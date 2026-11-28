@@ -21,6 +21,47 @@ const systemCommands = new Set([
   '/usr/bin/true',
 ])
 
+const fullOid = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/i
+const oidRange = /^(?:[0-9a-f]{40}|[0-9a-f]{64})\.{2,3}(?:[0-9a-f]{40}|[0-9a-f]{64})$/i
+
+function classifyDiff(args: string[]): Decision {
+  const operands: string[] = []
+  let delimited = false
+  let comparison: 'staged' | 'no-index' | undefined
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i]
+    if (arg === '--') {
+      delimited = true
+      if (comparison === 'no-index') operands.push(...args.slice(i + 1))
+      break
+    }
+    if (arg === '--cached' || arg === '--staged' || arg === '--no-index') {
+      const selected = arg === '--no-index' ? 'no-index' : 'staged'
+      if (comparison && comparison !== selected) return 'UNKNOWN'
+      comparison = selected
+      continue
+    }
+    if (arg === '-U' || arg === '--unified') continue
+    if (['--src-prefix', '--dst-prefix', '--output'].includes(arg)) {
+      if (i + 1 >= args.length || args[i + 1] === '--') return 'UNKNOWN'
+      i++
+      continue
+    }
+    if (/^(?:--unified=[0-9]+|--(?:src-prefix|dst-prefix)=.*|--output=.+|--color=(?:always|never|auto)|-U[0-9]+)$/.test(arg)) continue
+    if (['--stat', '--name-only', '--name-status', '--raw', '--patch', '-p', '--no-ext-diff', '--no-color', '--color', '--full-index', '--no-abbrev', '--binary', '--'].includes(arg)) continue
+    if (arg.startsWith('-') && arg !== '-') return 'UNKNOWN'
+    operands.push(arg)
+  }
+  if (comparison === 'no-index') return operands.length === 2 ? 'NOT_DENIED' : 'UNKNOWN'
+  if (comparison === 'staged') return operands.length <= 1 ? 'NOT_DENIED' : 'UNKNOWN'
+  if (!operands.length) return 'DENY'
+  if (delimited) return operands.length <= 2 ? 'NOT_DENIED' : 'UNKNOWN'
+  if (operands.length === 1 && (fullOid.test(operands[0]) || oidRange.test(operands[0]) || /^HEAD(?:[~^][0-9]*)*$/.test(operands[0]) || operands[0].startsWith('refs/'))) return 'NOT_DENIED'
+  if (operands.length === 2 && operands.every((operand) => fullOid.test(operand))) return 'NOT_DENIED'
+  if (operands.every((operand) => (/^(?:\.\.?\/|\/)/.test(operand)) || (operand.includes('.') && !oidRange.test(operand)))) return 'DENY'
+  return 'UNKNOWN'
+}
+
 function classifyWords(words: Word[]): Decision {
   let index = 0
   while (words[index]?.assignment) index++
@@ -28,7 +69,28 @@ function classifyWords(words: Word[]): Decision {
   while (index < words.length) {
     const word = words[index++].value
     const executable = basename(word)
-    if (gitExecutables.has(executable)) return 'DENY'
+    if (gitExecutables.has(executable)) {
+      if (executable !== 'git') return 'NOT_DENIED'
+      while (index < words.length) {
+        const option = words[index].value
+        if (['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--config-env'].includes(option)) {
+          if (!words[index + 1]) return 'UNKNOWN'
+          index += 2
+        } else if (
+          /^(?:-C|-c).+/.test(option) ||
+          /^--(?:git-dir|work-tree|namespace|config-env)=.+/.test(option) ||
+          ['--no-optional-locks', '--no-pager', '--paginate', '-P', '-p', '--bare', '--literal-pathspecs', '--glob-pathspecs', '--noglob-pathspecs', '--icase-pathspecs'].includes(option)
+        ) {
+          index++
+        } else if (option.startsWith('-')) {
+          return option === '--version' ? 'NOT_DENIED' : 'UNKNOWN'
+        } else break
+      }
+      const subcommand = words[index++]?.value
+      if (subcommand === 'status') return 'DENY'
+      if (subcommand === 'diff') return classifyDiff(words.slice(index).map((arg) => arg.value))
+      return subcommand ? 'NOT_DENIED' : 'UNKNOWN'
+    }
     if (word !== executable && !systemCommands.has(word)) return 'UNKNOWN'
 
     switch (executable) {
