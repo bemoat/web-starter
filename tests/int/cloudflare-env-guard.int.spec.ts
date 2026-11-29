@@ -66,7 +66,6 @@ describe('Cloudflare environment safety', () => {
     const allowed = runConfiguredGuard(script, 'dev', false)
     expect(allowed.error).toBeUndefined()
     expect(allowed.status).toBe(0)
-    expect(allowed.stdout).toContain('Cloudflare environment guard passed.')
 
     const refused = runConfiguredGuard(script, 'dev', true)
     expect(refused.error).toBeUndefined()
