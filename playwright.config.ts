@@ -1,5 +1,8 @@
 import { defineConfig, devices } from '@playwright/test'
 
+const persistencePath = process.env.BEMOAT_TEST_WRANGLER_PERSIST ?? '.wrangler-test/e2e'
+const artifactRoot = process.env.BEMOAT_TEST_ARTIFACT_ROOT
+
 /**
  * Read environment variables from file.
  * https://github.com/motdotla/dotenv
@@ -18,7 +21,10 @@ export default defineConfig({
   /* Opt out of parallel tests on CI. */
   workers: process.env.CI ? 1 : undefined,
   /* Reporter to use. See https://playwright.dev/docs/test-reporters */
-  reporter: 'html',
+  reporter: artifactRoot
+    ? [['html', { outputFolder: `${artifactRoot}/playwright-report`, open: 'never' }]]
+    : 'html',
+  ...(artifactRoot ? { outputDir: `${artifactRoot}/test-results` } : {}),
   /* Shared settings for all the projects below. See https://playwright.dev/docs/api/class-testoptions. */
   use: {
     /* Base URL to use in actions like `await page.goto('/')`. */
@@ -35,7 +41,7 @@ export default defineConfig({
   ],
   webServer: {
     command:
-      'cross-env CLOUDFLARE_ENV=dev PAYLOAD_MIGRATE_REMOTE=false PAYLOAD_SECRET=local-test-placeholder BEMOAT_TEST_WRANGLER_PERSIST=.wrangler-test/e2e pnpm dev',
+      `cross-env CLOUDFLARE_ENV=dev PAYLOAD_MIGRATE_REMOTE=false PAYLOAD_SECRET=local-test-placeholder BEMOAT_TEST_WRANGLER_PERSIST=${persistencePath} SEO_INDEXING_ENABLED=true SITE_URL=https://bilingual.internal pnpm dev`,
     reuseExistingServer: false,
     url: 'http://localhost:3000',
   },

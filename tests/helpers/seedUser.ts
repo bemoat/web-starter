@@ -6,12 +6,14 @@ export const testUser = {
 }
 
 async function getIsolatedPayload() {
+  const persistencePath = process.env.BEMOAT_TEST_WRANGLER_PERSIST ?? '.wrangler-test/e2e'
+
   Object.assign(process.env, {
     NODE_ENV: 'test',
     CLOUDFLARE_ENV: 'dev',
     PAYLOAD_MIGRATE_REMOTE: 'false',
     PAYLOAD_SECRET: 'local-test-placeholder',
-    BEMOAT_TEST_WRANGLER_PERSIST: '.wrangler-test/e2e',
+    BEMOAT_TEST_WRANGLER_PERSIST: persistencePath,
   })
 
   const { default: config } = await import('../../src/payload.config.js')

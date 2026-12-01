@@ -1,4 +1,7 @@
-import type { Metadata } from 'next'
+import type { Metadata, MetadataRoute } from 'next'
+
+import type { HomepageSnapshot } from '@/globals/Homepage'
+import { locales, localePath, type Locale } from '@/lib/locale'
 
 export type SeoRoute = {
   path: string
@@ -145,6 +148,87 @@ export function createRouteMetadata(route: SeoRoute, config: SeoConfig): Metadat
         }
       : {}),
   }
+}
+
+function homepageSeoConfig(locale: Locale, config: SeoConfig, description: string): SeoConfig {
+  return {
+    ...config,
+    locale: locale === 'th' ? 'th_TH' : 'en_US',
+    language: locale,
+    description,
+  }
+}
+
+function homepageCanonicalUrls(
+  homepage: HomepageSnapshot,
+  config: SeoConfig,
+): Partial<Record<Locale, string>> {
+  const urls: Partial<Record<Locale, string>> = {}
+
+  for (const locale of locales) {
+    const edition = homepage[locale]
+    if (!edition) continue
+
+    const metadata = createRouteMetadata(
+      {
+        path: localePath(locale),
+        title: edition.heading,
+        description: edition.intro,
+        publicReady: true,
+      },
+      homepageSeoConfig(locale, config, edition.intro),
+    )
+    const canonical = metadata.alternates?.canonical
+    if (canonical) urls[locale] = canonical
+  }
+
+  return urls
+}
+
+export function createHomepageMetadata(
+  locale: Locale,
+  homepage: HomepageSnapshot,
+  config: SeoConfig,
+): Metadata {
+  const edition = homepage[locale]
+  const metadata = createRouteMetadata(
+    {
+      path: localePath(locale),
+      ...(edition ? { title: edition.heading, description: edition.intro } : { description: '' }),
+      publicReady: Boolean(edition),
+    },
+    homepageSeoConfig(locale, config, edition?.intro ?? ''),
+  )
+  const canonical = metadata.alternates?.canonical
+
+  if (!canonical) return metadata
+
+  const eligibleUrls = homepageCanonicalUrls(homepage, config)
+  const languages: Record<string, string> = {}
+
+  for (const alternateLocale of locales) {
+    const url = eligibleUrls[alternateLocale]
+    if (url) languages[alternateLocale] = url
+  }
+
+  return {
+    ...metadata,
+    alternates: { canonical, languages },
+  }
+}
+
+export function createHomepageSitemap(
+  homepage: HomepageSnapshot,
+  config: SeoConfig,
+): MetadataRoute.Sitemap {
+  if (!config.indexingEnabled) return []
+
+  const eligibleUrls = homepageCanonicalUrls(homepage, config)
+
+  return locales.flatMap((locale) => {
+    const url = eligibleUrls[locale]
+    return url ? [{ url }] : []
+  })
 }
 
 function routeCanonical(path: string, origin: URL): URL {
