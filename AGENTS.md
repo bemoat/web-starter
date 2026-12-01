@@ -122,6 +122,48 @@ An Independent Reviewer is a native Child Reviewer instance distinct from the Wr
 When an observed STOP is evidenced as false, unsupported, or contradictory, or an actual unexpected hazardous event occurred, read `.agents/skills/postmortem/SKILL.md` at the next safe checkpoint for the Issue-scoped receipt and RCA threshold. Contain the STOP and escalate serious risk immediately; do not preload the Skill or invoke it for ordinary expected STOPs.
 
 
+## Canonical execution checkout and custody
+
+At most one physical checkout may be designated and active as the canonical
+execution checkout for this repository at any time. The one physical checkout
+rule, including the model sheet cap, applies to that execution checkout.
+It must contain one Git worktree. At most one exclusive Source Writer may
+hold custody at a time. Existing exclusive custody rules for Recovery and
+checkout maintenance continue to apply.
+
+The parked Issue #35 checkout remains in place under exclusive Founder
+custody. Its files, refs, Git metadata, dependencies, WIP and data are
+outside active execution scope. Use its recorded Issue custody evidence.
+Any return to execution requires an explicit Founder decision ending the
+park and fresh applicable authority and admission.
+
+The Founder designates the canonical execution checkout in the owning Issue
+by exact realpath, repository identity, effective fetch and push destination,
+Host, and protected base SHA. Any standalone clone used for execution must
+have independent Git storage, including its index, refs and object store,
+and independent dependencies and data. The clone must not be a linked
+worktree or share mutable state with a parked checkout.
+
+Before a change of designation, record the outgoing checkout, its last
+verified refs and WIP, and the custody handoff. Positively verify that its
+Writer and any other mutation custodian have stopped and released execution
+custody and that no competing actor, lock, operation or unresolved dispatch
+remains. Preserve the outgoing checkout in place. Link the previous
+designation and custody record from the new designation. Resolve conflicting
+or missing evidence under the applicable disposition before activating the
+incoming checkout. Never replay an unknown dispatch.
+
+Before the first effect on the incoming checkout, verify actual Host
+permissions, repository and ref identity, isolation, WIP, locks, dispatch and
+exclusive custody under the applicable admission procedure. Bind the exact
+Work Order and actual operator to that checkout. A verified designation may
+carry forward to later Work Orders while its facts remain valid, with fresh
+applicable task admission. Designation and custody records grant no
+checkout creation, Git, Source, data, checkout release or retry authority.
+They do not change Host restrictions, Guard, independent review, required
+CI, current-base integration or Founder-only protected merge.
+
+
 ## Safety kernel
 
 - The live task Issue and Founder-approved Work Order define permitted files, operations, owner, and environment. Skills define how to perform approved work. An open Issue, PR, parent task, prior approval, or instruction-source branch does not expand scope.
