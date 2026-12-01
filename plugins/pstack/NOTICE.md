@@ -2,7 +2,7 @@
 
 ## Upstream release
 
-This skills-only selection is from [michael-denyer/pstack-claude v0.9.162](https://github.com/michael-denyer/pstack-claude/tree/abedb40100a6fab56f991bfcd76834a4d9191418), commit `abedb40100a6fab56f991bfcd76834a4d9191418`. This section is the authoritative active release pin and inventory. The files below are unmodified upstream Git blobs.
+This skills-only selection is from [michael-denyer/pstack-claude v0.9.162](https://github.com/michael-denyer/pstack-claude/tree/abedb40100a6fab56f991bfcd76834a4d9191418). This section is the authoritative active release pin and inventory. The files below are unmodified upstream Git blobs.
 
 | Path | Git blob |
 | --- | --- |
@@ -18,4 +18,4 @@ This skills-only selection is from [michael-denyer/pstack-claude v0.9.162](https
 
 ## Attribution
 
-The pstack-claude port and additions are copyright 2026 Michael Denyer under the MIT license. The selected work includes pstack material by Lauren Tan and Cursor. See [NOTICE-skills.md](NOTICE-skills.md) and the preserved license files for third-party attribution and terms. The local Codex manifest and notices are project-maintained. This package contains only the selected skills and Codex reference; it registers no hooks.
+The pstack-claude port and additions are copyright 2026 Michael Denyer under the MIT license. The selected work includes Lauren Tan's PStack and community port material. See [NOTICE-skills.md](NOTICE-skills.md) and the preserved license files for attribution and terms. The local Codex manifest and notices are project-maintained. This package contains only the selected skills and Codex reference; it registers no hooks.

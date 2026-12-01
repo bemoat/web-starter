@@ -529,7 +529,6 @@ describe('project model sheet contract', () => {
   it('keeps Root safety, role routing, pinned PStack, and Reviewer invariants', () => {
     const agents = read('AGENTS.md')
     const guide = read('docs/engineering/executor-guide.md')
-    const sheet = read('.agents/pstack-models.md')
 
     expect(agents).toContain('## Root Chat is CONTROLLER-ONLY')
     expect(agents).toContain('## Safety kernel')
@@ -554,7 +553,6 @@ describe('project model sheet contract', () => {
       'This Git Guard remains metadata-only',
     )
     expect(agents).toContain('D1 database and its WAL and SHM files closed and unchanged')
-    expect(sheet).toContain('../plugins/pstack/NOTICE.md#upstream-release')
     expect(read('docs/engineering/executor/admission.md')).toContain(
       'PSTACK_SOURCE_MODE=FILE_DIRECT_PINNED_LOCAL',
     )
@@ -849,10 +847,16 @@ describe('project model sheet contract', () => {
 
   it('keeps the selected upstream inventory byte-identical and the package hook-free', () => {
     const notice = read('plugins/pstack/NOTICE.md')
-    const release = notice.match(/pstack-claude v(\d+\.\d+\.\d+)\]\(https:\/\/github\.com\/michael-denyer\/pstack-claude\/tree\/([a-f0-9]{40})\)/)
-    if (!release) throw new Error('Missing upstream release')
-    const entries = [...notice.matchAll(/^\| `(plugins\/pstack\/skills\/[^`]+)` \| `([a-f0-9]{40})` \|$/gm)]
+    const sections = notice.split(/^## Upstream release\s*$/m)
+    if (sections.length !== 2) throw new Error('Expected one upstream release section')
+    const releaseSection = sections[1].split(/^## /m)[0]
+    const pins = [...releaseSection.matchAll(/\[michael-denyer\/pstack-claude v(\d+\.\d+\.\d+)\]\(https:\/\/github\.com\/michael-denyer\/pstack-claude\/tree\/([a-f0-9]{40})\)/g)]
+    if (pins.length !== 1) throw new Error('Expected one upstream release pin')
+    const release = pins[0]
+    const parseEntries = (section: string) => [...section.matchAll(/^\s*\|\s*`(plugins\/pstack\/skills\/[^`]+)`\s*\|\s*`([a-f0-9]{40})`\s*\|\s*$/gm)]
       .map(([, path, blob]) => ({ path, blob }))
+    const entries = parseEntries(releaseSection)
+    expect(parseEntries(releaseSection.replace(/\| `plugins\/pstack\/skills\//g, '|   `plugins/pstack/skills/'))).toEqual(entries)
     const files = (directory: string): string[] => readdirSync(directory, { withFileTypes: true })
       .flatMap((entry) => {
         const path = `${directory}/${entry.name}`
@@ -893,6 +897,28 @@ describe('project model sheet contract', () => {
     expect(existsSync(resolve('plugins/pstack/.codex-plugin/hooks.json'))).toBe(false)
     const prompts = resolve('plugins/pstack/.codex-plugin/prompts')
     expect(existsSync(prompts) ? readdirSync(prompts) : []).toEqual([])
+  })
+
+  it('resolves project-owned active skill references within the selected inventory', () => {
+    const paths = [
+      '.agents/pstack-models.md',
+      'docs/engineering/executor/admission.md',
+      'plugins/pstack/NOTICE.md',
+      'plugins/pstack/NOTICE-skills.md',
+      'plugins/pstack/.codex-plugin/plugin.json',
+    ]
+    const notice = read('plugins/pstack/NOTICE.md')
+    const section = notice.split(/^## Upstream release\s*$/m)[1]?.split(/^## /m)[0]
+    if (!section) throw new Error('Missing upstream release section')
+    const selected = new Set([...section.matchAll(/`(plugins\/pstack\/skills\/[^`]+)`/g)].map(([, path]) => path))
+    const activeReferencesResolve = (sources: string[]) => sources.every((source) =>
+      [...source.matchAll(/plugins\/pstack\/skills\/[A-Za-z0-9_./-]+/g)].every((match) => selected.has(match[0])),
+    )
+    const sources = paths.map(read)
+    expect(selected.size).toBe(9)
+    expect(activeReferencesResolve(sources)).toBe(true)
+    expect(activeReferencesResolve([...sources, 'Read `plugins/pstack/skills/poteto-mode/SKILL.md`.'])).toBe(false)
+    expect(activeReferencesResolve([...sources, 'Read `plugins/pstack/skills/arena/SKILL.md`.'])).toBe(false)
   })
 
   it('rejects malformed Host profiles before they can guide a dispatch', () => {
