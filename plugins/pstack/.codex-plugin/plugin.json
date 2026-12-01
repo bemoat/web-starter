@@ -1,7 +1,7 @@
 {
   "name": "pstack",
-  "version": "0.9.102",
-  "description": "If you want to go fast, go deep first. pstack helps you write less, but higher quality code. rigorous agent workflows you can parallelize with confidence. Codex port of the Claude Code plugin; skills are shared, tool names resolve via skills/poteto-mode/references/codex-tools.md. Original pstack by Lauren Tan (poteto).",
+  "version": "0.9.162",
+  "description": "Selected upstream pstack skills and Codex tool mapping for repository-governed workflows.",
   "author": {
     "name": "Michael Denyer",
     "url": "https://github.com/michael-denyer"
@@ -11,27 +11,15 @@
   "license": "MIT",
   "keywords": [
     "pstack",
-    "poteto-mode",
-    "workflow",
-    "principles",
-    "agent-style",
-    "subagents",
-    "unslop",
-    "claude-code",
     "skills",
     "tdd",
-    "code-review",
-    "parallel-agents",
-    "codex",
-    "opencode",
-    "gemini-cli",
-    "prime-agent"
+    "codex"
   ],
   "skills": "./skills/",
   "interface": {
     "displayName": "pstack",
-    "shortDescription": "Rigorous, parallelizable agent workflows: go deep first, write less, verify everything",
-    "longDescription": "pstack guides agent work through poteto-mode's principles, parallel design exploration (architect/arena), adversarial multi-model review (interrogate), root-cause debugging, prose deslopping, and verified delivery. Skills are shared with the Claude Code build; on Codex, tool names resolve via the codex-tools mapping.",
+    "shortDescription": "Selected skills for design, investigation, and verification",
+    "longDescription": "Selected upstream skills and Codex tool mapping. Repository instructions govern authority and execution.",
     "developerName": "Michael Denyer (port of Lauren Tan's pstack)",
     "category": "Developer Tools",
     "capabilities": [
@@ -40,8 +28,7 @@
       "Write"
     ],
     "defaultPrompt": [
-      "Work on this in poteto-mode.",
-      "Interrogate this diff with multiple models."
+      "Investigate this question using the selected how skill."
     ],
     "websiteURL": "https://github.com/michael-denyer/pstack-claude",
     "brandColor": "#7C3AED",

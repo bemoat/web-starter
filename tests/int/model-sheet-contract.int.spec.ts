@@ -1,4 +1,5 @@
-import { existsSync, readFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 
 import { describe, expect, it } from 'vitest'
@@ -553,7 +554,7 @@ describe('project model sheet contract', () => {
       'This Git Guard remains metadata-only',
     )
     expect(agents).toContain('D1 database and its WAL and SHM files closed and unchanged')
-    expect(sheet).toContain('356c6e0f978df729eb16f227d795f34d221c5aad')
+    expect(sheet).toContain('../plugins/pstack/NOTICE.md#upstream-release')
     expect(read('docs/engineering/executor/admission.md')).toContain(
       'PSTACK_SOURCE_MODE=FILE_DIRECT_PINNED_LOCAL',
     )
@@ -842,11 +843,56 @@ describe('project model sheet contract', () => {
     expect(sheet).toContain('no runnable Child')
     expect(sheet).toContain('exact routing acceptance `PARTIAL`')
     expect(sheet).toContain('HOST_SUBSTITUTION_VIOLATES_WORK_ORDER / STOP')
-    expect(sheet).toContain('356c6e0f978df729eb16f227d795f34d221c5aad')
-    expect(existsSync(resolve('plugins/pstack/skills/poteto-mode/SKILL.md'))).toBe(true)
-    expect(existsSync(resolve('plugins/pstack/skills/poteto-mode/references/codex-tools.md'))).toBe(
-      true,
-    )
+    expect(sheet).toContain('../plugins/pstack/NOTICE.md#upstream-release')
+    expect(sheet).toContain('../docs/engineering/executor/admission.md#normal-source-pstack-and-stage-b')
+  })
+
+  it('keeps the selected upstream inventory byte-identical and the package hook-free', () => {
+    const notice = read('plugins/pstack/NOTICE.md')
+    const release = notice.match(/pstack-claude v(\d+\.\d+\.\d+)\]\(https:\/\/github\.com\/michael-denyer\/pstack-claude\/tree\/([a-f0-9]{40})\)/)
+    if (!release) throw new Error('Missing upstream release')
+    const entries = [...notice.matchAll(/^\| `(plugins\/pstack\/skills\/[^`]+)` \| `([a-f0-9]{40})` \|$/gm)]
+      .map(([, path, blob]) => ({ path, blob }))
+    const files = (directory: string): string[] => readdirSync(directory, { withFileTypes: true })
+      .flatMap((entry) => {
+        const path = `${directory}/${entry.name}`
+        if (entry.isDirectory()) return files(path)
+        if (!entry.isFile()) throw new Error(`Non-regular skill path: ${path}`)
+        return [path]
+      })
+    const validate = (inventory: typeof entries, paths: string[], bytes: (path: string) => Buffer) => {
+      if (inventory.length !== 9 || new Set(inventory.map(({ path }) => path)).size !== 9) return false
+      if (JSON.stringify(inventory.map(({ path }) => path).sort()) !== JSON.stringify(paths.sort())) return false
+      return inventory.every(({ path, blob }) => {
+        const content = bytes(path)
+        return createHash('sha1').update(`blob ${content.length}\0`).update(content).digest('hex') === blob
+      })
+    }
+    const paths = files('plugins/pstack/skills')
+    const bytes = (path: string) => readFileSync(path)
+    expect(paths.sort()).toEqual([
+      'plugins/pstack/skills/architect/SKILL.md',
+      'plugins/pstack/skills/how/SKILL.md',
+      'plugins/pstack/skills/poteto-mode/references/codex-tools.md',
+      'plugins/pstack/skills/principle-prove-it-works/SKILL.md',
+      'plugins/pstack/skills/principle-subtract-before-you-add/SKILL.md',
+      'plugins/pstack/skills/principle-test-behavior-not-implementation/SKILL.md',
+      'plugins/pstack/skills/reflect/SKILL.md',
+      'plugins/pstack/skills/tdd/SKILL.md',
+      'plugins/pstack/skills/why/SKILL.md',
+    ])
+    expect(validate(entries, paths, bytes)).toBe(true)
+    expect(validate(entries.slice(1), paths, bytes)).toBe(false)
+    expect(validate(entries, [...paths, 'plugins/pstack/skills/extra/SKILL.md'], bytes)).toBe(false)
+    expect(validate(entries, paths, (path) => Buffer.concat([bytes(path), Buffer.from('fault')]))).toBe(false)
+    const manifest = JSON.parse(read('plugins/pstack/.codex-plugin/plugin.json'))
+    expect(manifest.version).toBe(release[1])
+    expect(manifest.skills).toBe('./skills/')
+    expect(manifest.hooks).toBeUndefined()
+    expect(existsSync(resolve('plugins/pstack/hooks'))).toBe(false)
+    expect(existsSync(resolve('plugins/pstack/.codex-plugin/hooks.json'))).toBe(false)
+    const prompts = resolve('plugins/pstack/.codex-plugin/prompts')
+    expect(existsSync(prompts) ? readdirSync(prompts) : []).toEqual([])
   })
 
   it('rejects malformed Host profiles before they can guide a dispatch', () => {
