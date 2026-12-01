@@ -553,7 +553,15 @@ describe('project model sheet contract', () => {
       'This Git Guard remains metadata-only',
     )
     expect(agents).toContain('D1 database and its WAL and SHM files closed and unchanged')
-    expect(sheet).toContain('356c6e0f978df729eb16f227d795f34d221c5aad')
+    const pin = 'abedb40100a6fab56f991bfcd76834a4d9191418'
+    const admission = read('docs/engineering/executor/admission.md')
+    const plugin: unknown = JSON.parse(read('plugins/pstack/.codex-plugin/plugin.json'))
+    expect(sheet).toContain(pin)
+    expect(admission).toContain(pin)
+    expect(read('plugins/pstack/NOTICE.md')).toContain(pin)
+    expect(read('plugins/pstack/NOTICE-skills.md')).toContain(pin)
+    expect(plugin).toEqual(expect.objectContaining({ version: '0.9.162', skills: './skills/' }))
+    expect(plugin).not.toHaveProperty('hooks')
     expect(read('docs/engineering/executor/admission.md')).toContain(
       'PSTACK_SOURCE_MODE=FILE_DIRECT_PINNED_LOCAL',
     )
@@ -842,7 +850,7 @@ describe('project model sheet contract', () => {
     expect(sheet).toContain('no runnable Child')
     expect(sheet).toContain('exact routing acceptance `PARTIAL`')
     expect(sheet).toContain('HOST_SUBSTITUTION_VIOLATES_WORK_ORDER / STOP')
-    expect(sheet).toContain('356c6e0f978df729eb16f227d795f34d221c5aad')
+    expect(sheet).toContain('abedb40100a6fab56f991bfcd76834a4d9191418')
     expect(existsSync(resolve('plugins/pstack/skills/poteto-mode/SKILL.md'))).toBe(true)
     expect(existsSync(resolve('plugins/pstack/skills/poteto-mode/references/codex-tools.md'))).toBe(
       true,
