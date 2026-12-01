@@ -85,6 +85,10 @@ For NORMAL Source admission, before Writer Stage B, the Root selects only a know
 
 For NORMAL Source admission, establish the Writer's actual permission. The Writer independently rechecks the same path and literal version output exactly `2.1.0 (git-flow-next)` before Stage B PASS. The Writer records its path and version readback in the Stage B receipt before PASS. It explicitly binds that path in its own scoped command environment and uses it for every guarded start or publish. An unset or unverified path, wrong version, legacy `git-flow` alias, or PATH-only lookup blocks Stage B and mutation. Reverify after a material Host or file change; reuse evidence only while executable, configuration and Host remain unchanged. Do not install or download a CLI or change global `PATH` or configuration to resolve missing provenance.
 
+**NORMAL remote process environment.** Preserve the actual verified Host-managed network and authentication environment for remote readiness, Guard and Git delivery processes. Do not use blanket `env -i` or reconstruct an environment that discards required Host transport context. Apply only necessary verified executable and command-scoped overrides.
+
+Retain all existing executable provenance, effective Git configuration, Host permission, secret protection and Guard requirements. This rule does not modify the restricted local probe environment or Recovery-specific execution boundaries.
+
 ### Exact root .env path metadata
 
 Ordinary Git status may show the exact root entry `!! .env`. This is path metadata and does not require a STOP or an incident report. Preserve the file in place. This Git Guard remains metadata-only: it must not open, read, print, log, hash, copy, move, modify, delete, or disclose contents. Separately authorized local development tools may read the exact root `.env`; that exception does not expand Guard behavior or permit content disclosure or mutation.
