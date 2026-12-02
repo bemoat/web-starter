@@ -1,7 +1,7 @@
 <!-- BEGIN:executor-guide:L2:checkout-release -->
 ## Checkout release
 
-Use this procedure for checkout-only `NON_SOURCE` postmerge maintenance under an exact unused, objective-specific grant. Verify the Founder merge, actual merge SHA M, and App15368 `check=PASS` on M before admitting a Maintenance Child. The shared Safety kernel and common Host, ownership, ref, WIP, and lock checks apply. Source PStack Stage A/B, the AC ledger, the Git Delivery Guard, and candidate review have no trigger for this operation.
+Apply the [Shared Safety Kernel](../executor-guide.md#shared-safety-kernel) before checkout-only maintenance observations or effects. Use this procedure for checkout-only `NON_SOURCE` postmerge maintenance under an exact unused, objective-specific grant. Verify the Founder merge, actual merge SHA M, and App15368 `check=PASS` on M before admitting a Maintenance Child. Common Host, ownership, ref, WIP, and lock checks apply. Source PStack Stage A/B, the AC ledger, the Git Delivery Guard, and candidate review have no trigger for this operation.
 
 For an adopting Work Order, a verified Founder merge of the exact PR triggers inspection of actual merge SHA M; it does not permit checkout mutation. If exact-M CI is pending, WAIT only while the original grant expressly permits nonterminal waiting, remains valid and unused, and positive evidence proves no command was dispatched. Wrong-M or synthetic evidence cannot qualify. Resume after live readback and fresh admission; never convert Resume to Retry.
 

@@ -1,7 +1,7 @@
 <!-- BEGIN:executor-guide:L2:review -->
 ## Review
 
-Read before an explicitly authorized patch or candidate review, or the required independent final-HEAD review. A Reviewer is a distinct native Child, never the Writer. Review permission, metadata effects, exact base/head, and the allowed mode come from the live Founder-approved Work Order. The review procedure does not grant Source, Git, PR, merge, or Issue-comment permission.
+Apply the [Shared Safety Kernel](../executor-guide.md#shared-safety-kernel) before review observations or separately authorized metadata effects. Read before an explicitly authorized patch or candidate review, or the required independent final-HEAD review. A Reviewer is a distinct native Child, never the Writer. Review permission, metadata effects, exact base/head, and the allowed mode come from the live Founder-approved Work Order. The review procedure does not grant Source, Git, PR, merge, or Issue-comment permission.
 
 Before review-triggered Git probes, read the [Git Delivery Skill](../../../.agents/skills/git-delivery/SKILL.md) for its serialized read-only probe and Host-aware no-mutation requirements.
 
@@ -10,6 +10,8 @@ Before review-triggered Git probes, read the [Git Delivery Skill](../../../.agen
 At candidate or authorized Recovery frozen-patch review, independently derive the expected applicable checks from CI and project scripts at the reviewed revision, then reconcile the [Writer evidence inventory](implementation.md#local-ci-parity-evidence) with the actual commands, inputs, scope, Host, exit statuses and exact candidate identity. Verify any claimed equivalence to CI. The Reviewer inspects evidence read-only and does not dispatch effectful tests. Missing, failing, stale or unsafe mandatory local evidence prevents candidate or frozen-patch PASS; the existing publication gate refuses a missing required PASS. Corrections and fresh affected evidence remain within the approved budget.
 
 For example, green focused tests with missing or failing typecheck cannot pass review; missing or failing lint also blocks it. Current passing evidence for all applicable mandatory checks permits the local-check portion of review to pass, subject to all other review predicates. These are contract decision traces, not observed Native refusal. Refuse any claim based on stale or wrong HEAD, changed material inputs, or unauthorized or unsafe effects. Accept `LOCAL_CI_PARITY_PASS` only when every required check has verified passing evidence. Otherwise report `LOCAL_CI_PARITY_NOT_VERIFIED`. Exact final-HEAD CI, independent full-diff review and current-base integration remain required.
+
+For a Work Order expressly adopting the routing-only review criteria, at each candidate and final-head review independently record the exact reviewed base and head, passages or route, and verdict for each: (1) the mandatory route reaches the relocated canonical Shared Safety Kernel before governed effects; (2) Root attestation requires express Native-first adoption; (3) canonical policy prohibits reading production credentials without exception. Missing or failing evidence blocks delivery.
 
 <!-- review:candidate -->
 ### Committed-candidate route

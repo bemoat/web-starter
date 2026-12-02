@@ -1,7 +1,11 @@
 <!-- BEGIN:executor-guide:L2:admission -->
 ## Admission
 
-For NORMAL admission, read the shared Loader and L1 at one verified protected SHA. Reconcile the live Issue, exact Work Order, applicable Dispatcher or expressly adopting Native-first Root attestation, and amendments. Retrieve task-relevant PR/CI/review evidence and history for named gaps. The Work Order owns paths, effects, checks, base, mode, and owner.
+For NORMAL admission, read the [Shared Safety Kernel](../executor-guide.md#shared-safety-kernel), shared Loader and L1 at one verified protected SHA. Bind the command working directory to the Founder-designated canonical realpath before checkout-directed commands and on each new command context. Reconcile the live Issue, exact Work Order, applicable Dispatcher or expressly adopting Native-first Root attestation, and amendments. Retrieve task-relevant PR/CI/review evidence and history for named gaps. The Work Order owns paths, effects, checks, base, mode, and owner.
+
+### Opening observation
+
+Before the first checkout-directed Git observation in NORMAL admission, read the bounded L1, the Admission procedure, and the Git Delivery Skill’s bounded-observation section. Reconcile live task authority and establish the applicable Host and opening custody and dispatch facts. Verify the protected probe and record `LOCAL_IDENTITY_VERIFIED` for the selected Node and Git executables under the Skill’s opening requirements. Use the Skill’s bounded, read-only `snapshot` with `GIT_OPTIONAL_LOCKS=0` as the first checkout-directed Git observation. If its prerequisites cannot be verified or the probe refuses, apply the Work Order’s STOP rules without substituting raw Git. This local identity standard applies only to the opening snapshot. Consequential Git Flow actions require the existing Guard and all applicable safety checks.
 
 ### Host, owner, and checkout
 
@@ -22,6 +26,49 @@ Before effects, verify applicable custody, refs, WIP, locks and dispatch. Reuse 
 Use the [lifecycle dispositions](../../specs/execution-lifecycle.md#fail-closed-invariants). HOLD requires a named recoverable pre-effect gap, exact permission, remaining budget, unchanged safe state and positive proof of no Guard or Git dispatch or pending actor or effect. WAIT requires a named dependency and valid transition. CORRECT stays with the same Writer within its authorized bound. Actual denial, invalid authority, unsafe state, uncertain dispatch and exhausted authority remain terminal. Apply the separate Recovery or historical procedure where it governs.
 
 The Git Delivery Guard inspects exact root `!! .env` metadata only. Authorized local development Agents/tools may read the actual root `.env` for task-relevant use (including `dotenv/config`). Never disclose contents or hash, copy, move, modify, stage, commit, or delete it. Other `.env*` files and production credentials remain protected. Keep D1 and WAL/SHM closed and unchanged.
+
+### Canonical execution checkout and custody
+
+At most one physical checkout may be designated and active as the canonical
+execution checkout for this repository at any time. The one physical checkout
+rule, including the model sheet cap, applies to that execution checkout.
+It must contain one Git worktree. At most one exclusive Source Writer may
+hold custody at a time. Existing exclusive custody rules for Recovery and
+checkout maintenance continue to apply.
+
+The parked Issue #35 checkout remains in place under exclusive Founder
+custody. Its files, refs, Git metadata, dependencies, WIP and data are
+outside active execution scope. Use its recorded Issue custody evidence.
+Any return to execution requires an explicit Founder decision ending the
+park and fresh applicable authority and admission.
+
+The Founder designates the canonical execution checkout in the owning Issue
+by exact realpath, repository identity, effective fetch and push destination,
+Host, and protected base SHA. Any standalone clone used for execution must
+have independent Git storage, including its index, refs and object store,
+and independent dependencies and data. The clone must not be a linked
+worktree or share mutable state with a parked checkout.
+
+Before a change of designation, record the outgoing checkout, its last
+verified refs and WIP, and the custody handoff. Positively verify that its
+Writer and any other mutation custodian have stopped and released execution
+custody and that no competing actor, lock, operation or unresolved dispatch
+remains. Preserve the outgoing checkout in place. Link the previous
+designation and custody record from the new designation. Resolve conflicting
+or missing evidence under the applicable disposition before activating the
+incoming checkout. Never replay an unknown dispatch.
+
+Before the first effect on the incoming checkout, verify actual Host
+permissions, repository and ref identity, isolation, WIP, locks, dispatch and
+exclusive custody under the applicable admission procedure. Bind the exact
+Work Order and actual operator to that checkout. A verified designation may
+carry forward to later Work Orders while its facts remain valid, with fresh
+applicable task admission. Designation and custody records grant no
+checkout creation, Git, Source, data, checkout release or retry authority.
+They do not change Host restrictions, Guard, independent review, required
+CI, current-base integration or Founder-only protected merge.
+
+
 
 ### NORMAL Source PStack and Stage B
 
