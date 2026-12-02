@@ -36,7 +36,7 @@ It must contain one Git worktree. At most one exclusive Source Writer may
 hold custody at a time. Existing exclusive custody rules for Recovery and
 checkout maintenance continue to apply.
 
-The parked Issue #35 checkout remains in place under exclusive Founder
+In Web Starter, the parked Issue #35 checkout remains in place under exclusive Founder
 custody. Its files, refs, Git metadata, dependencies, WIP and data are
 outside active execution scope. Use its recorded Issue custody evidence.
 Any return to execution requires an explicit Founder decision ending the
@@ -83,6 +83,8 @@ If Host source selection is observable, confirm the pinned local plugin. A confl
 ### Singleton policy consumers
 
 `.agents/harness-policy.json` Registry owns `HP-GIT-001…005`/`HP-PRE-001` meanings/parameters; `.agents/harness-policy.ts` validates/evaluates it. Verify protected blob IDs, import closure, runtime provenance first; versions/copies insufficient. Git Delivery Guard passes observed origin, worktree, WIP, locks, and exact root `.env` metadata to the Adapter, failing closed unless Git rules allow. Check these independently: branch/upstream/ancestry/proof, task authority, Host, Founder, protected data, GitHub. `HP-PRE-001` classifies bounded scratch effects; it never authorizes Git.
+
+For NORMAL, Root and Writer independently bind the approved consumer repository ID and canonical origin, protected ref and live full commit, and fixed-path regular Registry mode and blob at that commit before using the Guard. The Guard verifies the live ref, local protected object and Registry bytes; supplied selectors do not establish authority or provenance by themselves. Recovery retains its explicit Web Starter Registry pin.
 
 Use pre-task checkout acquisition only when the original Work Order explicitly grants it and local `dev` trails live protected `dev`. A separate exclusive Maintenance Child may fetch and fast-forward only after fresh Host, ref, lock, worktree, owner, WIP, and ancestry checks. If already synchronized, verify the authorized no-op and ownership. Terminal PASS or STOP consumes that one-shot. Do not borrow or replay a historical grant.
 <!-- END:executor-guide:L2:admission -->

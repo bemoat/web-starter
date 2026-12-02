@@ -263,7 +263,27 @@ const validatePolicyShape = (value: unknown): ValidatedRegistryData => {
     if (!expected) throw new Error('STOP: UNKNOWN_RULE_ID')
     if (rule.predicate !== expected.predicate) throw new Error('STOP: INVALID_RULE_PREDICATE')
     if (!hasExactKeys(rule.parameters, Object.keys(expected.parameters))) throw new Error('STOP: INVALID_PARAMETER_SHAPE')
-    if (!jsonEqual(rule.parameters, expected.parameters)) throw new Error('STOP: POLICY_PARAMETER_MISMATCH')
+    if (rule.id === 'HP-GIT-001') {
+      const origin = rule.parameters.canonical_url
+      if (typeof origin !== 'string' || !/^https:\/\/github\.com\/[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\/[A-Za-z0-9_.-]+\.git$/.test(origin)) {
+        throw new Error('STOP: POLICY_PARAMETER_MISMATCH')
+      }
+      let parsed: URL
+      try {
+        parsed = new URL(origin)
+      } catch {
+        throw new Error('STOP: POLICY_PARAMETER_MISMATCH')
+      }
+      const [, owner, repository] = parsed.pathname.split('/')
+      const repositoryName = repository.slice(0, -4)
+      if (parsed.href !== origin || owner.length > 39 || owner.includes('--') ||
+          repositoryName.length > 100 || repositoryName === '.' || repositoryName === '..' || !repositoryName) {
+        throw new Error('STOP: POLICY_PARAMETER_MISMATCH')
+      }
+      if (!jsonEqual({ ...rule.parameters, canonical_url: policyContract.rules[0].parameters.canonical_url }, expected.parameters)) {
+        throw new Error('STOP: POLICY_PARAMETER_MISMATCH')
+      }
+    } else if (!jsonEqual(rule.parameters, expected.parameters)) throw new Error('STOP: POLICY_PARAMETER_MISMATCH')
 
     const parameters: JsonRecord = { ...rule.parameters }
     deepFreeze(parameters)

@@ -3,7 +3,7 @@
 
 Read before Writer edits or local commands. Keep Source, checks and outputs within the exact Work Order. Only the admitted Writer makes in-scope corrections. Stop before an operation that needs an unapproved path or effect.
 
-Before any command, verify the exact script, configuration, fixtures, outputs and safety of all effects within the Work Order. Confirm output ownership and collision risk before writing. Never run broad suites by default.
+Before any command, verify the exact script, configuration, fixtures, outputs and safety of all effects within the Work Order. Confirm output ownership and collision risk before writing. Never run broad suites by default. The commands and effects below describe Web Starter; other consumers inventory their own exact scripts and Q0 effects.
 
 | Command | Effects to account for |
 | --- | --- |
