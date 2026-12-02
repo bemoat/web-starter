@@ -32,17 +32,23 @@ Add metadata for a route with `createRouteMetadata` in that route's `generateMet
 
 ### Native Git Flow delivery
 
-Batch B changes start from the protected `dev` branch and finish through a reviewed pull request into `dev`. Use the pinned `git-flow-next` CLI after admission confirms the canonical origin, one checkout, preserved WIP, and the expected ref:
+Web Starter feature work targets protected `dev`. Its effective protection currently requires the `check` result from GitHub App 15368. Reconcile the exact Work Order and live protection under the [CI evidence contract](docs/specs/execution-lifecycle.md#required-ci-evidence), then use the [Git Delivery Skill](.agents/skills/git-delivery/SKILL.md) and its verified protected-ref selectors. Do not run Git Flow finish against protected branches.
 
-```bash
-pnpm exec tsx .agents/skills/git-delivery/scripts/admission.ts start
-git flow init --local --main=main --develop=dev --no-create-branches -d
-git flow feature start <name> --no-fetch
-pnpm exec tsx .agents/skills/git-delivery/scripts/admission.ts publish
-git flow feature publish <name>
-```
+### Local command effects
 
-Do not run `git flow finish` against protected branches. A pull request, the required `check`, and an independent final-head review control delivery.
+| Command | Effects to account for |
+| --- | --- |
+| `pnpm run lint` | Runs ESLint across the repository. |
+| `pnpm run typecheck` | Runs TypeScript with `--noEmit`; inspect TypeScript configuration for incremental outputs. |
+| `pnpm run check` | Runs the Cloudflare guard, lint, typecheck, and every integration test. Integration tests use persisted local D1 state. |
+| `pnpm run test:int -- tests/int/<spec>.int.spec.ts` | Configures `.wrangler-test/state/v3`. Determine whether selected tests reach it and verify any applicable fixture. |
+| `pnpm run test:e2e -- tests/e2e/<spec>.spec.ts` | Loads `dotenv/config` through Playwright, starts `pnpm dev`, uses `.wrangler-test/e2e`, can push Payload schema and generated types, changes test data, and writes Playwright reports and results. |
+| `pnpm run test` | Runs integration and E2E suites and combines database, server, secret-file, generated-file, and report effects. |
+| `pnpm run dev` | Starts Next.js. Payload development can generate types and push schema changes to the bound D1 database. |
+| `pnpm run devsafe` | Deletes `.next` and `.open-next`, then starts Next.js. |
+| `pnpm run build` | Runs `next build`, writes build output, and uses `.wrangler-build/state/<pid>`. |
+| `pnpm run generate:types` | Rewrites `cloudflare-env.d.ts` and `src/payload-types.ts`. |
+
 
 ## How it works
 
@@ -145,3 +151,34 @@ This also applies to your own code, in the case of importing a lot of libraries 
 ## Questions
 
 If you have any issues or questions, reach out to us on [Discord](https://discord.com/invite/payload) or start a [GitHub discussion](https://github.com/payloadcms/payload/discussions).
+
+### Web Starter checkout release preauthorization
+
+The following is the existing Web Starter `feature/* -> dev` preauthorization wording. It is retained for compatibility with exact legacy grants; it does not create a new grant.
+
+A GitHub PR readback confirming the Founder merge marks `PR_MERGED`; it does **not** imply that the local checkout was released. For a merged `feature/* -> dev` PR, complete the local release as part of the normal after-finish handoff when an authorized operator is available, or at the beginning of the next task's acquisition **before** starting any new feature. Do not delay acknowledgement of the successful PR merge or create another approval checkpoint merely to report the local state.
+
+**Owner and preauthorization:** Founder/local operator owns postmerge checkout
+mutation by default. For a new `feature/* -> dev` Source task, include the
+following bounded clause in its original Founder Source-approval work order
+and verify that the Founder explicitly approved it at task admission:
+"For this authorized objective and its resulting feature PR to protected
+`dev`, I additionally preauthorize exactly one safe post-Founder-merge
+local checkout release by one separately admitted exclusive native Child
+in the same physical checkout. This permission becomes usable only after
+the Founder merge and required exact-merge-SHA checks are verified and
+origin/ref/ownership/locks, all tracked/untracked/ignored/generated WIP,
+and a safe switch plus fast-forward-only `dev` transition are freshly
+verified. Root stays read-only; the prior Writer does not silently retain
+ownership. STOP without mutation on missing evidence or unsafe state.
+The grant ends on one recorded PASS or STOP and cannot authorize Source
+changes, protected merge, deployment, additional checkout or cleanup."
+A valid Founder approval containing this clause covers the conditional
+postmerge maintenance; do not request a second Founder approval solely
+to repeat it after the merge. Verify the clause at original task admission,
+not first during postmerge release. Its absence is **not** implicit
+permission: retain Founder/local operator ownership, or obtain specific
+Founder authority; never treat an Issue link, Skill, prior Child or
+successful PR merge as Child mutation authorization. Root may only inspect
+and hand off; a new/reused Child must independently prove exclusive
+maintenance ownership before acting.

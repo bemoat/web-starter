@@ -87,7 +87,6 @@ function classifyWords(words: Word[]): Decision {
         } else break
       }
       const subcommand = words[index++]?.value
-      if (subcommand === 'status') return 'DENY'
       if (subcommand === 'diff') return classifyDiff(words.slice(index).map((arg) => arg.value))
       return subcommand ? 'NOT_DENIED' : 'UNKNOWN'
     }

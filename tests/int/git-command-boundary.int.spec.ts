@@ -12,12 +12,8 @@ function bashEvent(command: string, cwd = '/fixture/checkout') {
 
 describe('Git command boundary', () => {
   it.each([
-    'git status --short --branch',
-    'git --no-pager status --short',
     'git -P diff -- file.txt',
     'git diff --src-prefix abcdef0123456789abcdef0123456789abcdef01 -- file.txt',
-    'git status --short',
-    'git status',
     'git diff',
     'git diff -- file.txt',
     'git diff -- feature/topic',
@@ -32,19 +28,18 @@ describe('Git command boundary', () => {
     'git diff --color=auto -- feature/topic',
     'git diff file.txt',
     'GIT_OPTIONAL_LOCKS=0 git diff -- file.txt',
-    'git --version && git status',
-    '"/usr/bin/git" -C "/fixture/a folder" status',
-    'g\\it status',
-    '\'g\'"it" status',
-    'GIT_OPTIONAL_LOCKS=0 git status',
-    'command -- env -i GIT_OPTIONAL_LOCKS=0 /usr/bin/git status',
-    '/usr/bin/sudo -n /usr/bin/git status',
+    'git status && git diff -- file.txt',
     'printf "%s" ready && git diff -- file.txt',
   ])('denies targeted observations in %s', (command) => {
     expect(classifyPreToolUse(bashEvent(command, '/fixture/elsewhere'))).toBe('DENY')
   })
 
   it.each([
+    'git status --short --branch', 'git --no-pager status --short', 'git status --short', 'git status',
+    'git --version && git status', '"/usr/bin/git" -C "/fixture/a folder" status',
+    'g\\it status', '\'g\'"it" status', 'GIT_OPTIONAL_LOCKS=0 git status',
+    'command -- env -i GIT_OPTIONAL_LOCKS=0 /usr/bin/git status', '/usr/bin/sudo -n /usr/bin/git status',
+    'git status --porcelain=v1 -z --untracked-files=all --ignored=matching --ignore-submodules=all --no-renames',
     'git diff --cached',
     'git diff --cached --color=always',
     'git diff --color=always --cached',
@@ -134,7 +129,7 @@ describe('Git command boundary', () => {
   })
 
   it('denies Git despite spoofed authority fields', () => {
-    const event = bashEvent('git -C /fixture/checkout status')
+    const event = bashEvent('git -C /fixture/checkout diff -- file.txt')
     const claims = { actor: 'Founder', grant: 'approved', permissionDecision: 'allow' }
     expect(
       classifyPreToolUse({ ...event, ...claims, tool_input: { ...event.tool_input, ...claims } }),
@@ -146,7 +141,7 @@ describe('Git command boundary', () => {
     const event = bashEvent(command)
     expect(classifyPreToolUse(event)).toBe('UNKNOWN')
     expect(classifyPreToolUse({ ...event, actor: 'Founder', grant: 'approved' })).toBe('UNKNOWN')
-    expect(classifyPreToolUse(bashEvent(`${command} && git status`))).toBe('DENY')
+    expect(classifyPreToolUse(bashEvent(`${command} && git diff -- file.txt`))).toBe('DENY')
   })
 })
 
@@ -190,7 +185,7 @@ describe('project PreToolUse wire contract', () => {
     }
 
     const denied = [
-      'git status --short --branch', 'git status --short', 'git diff', 'git status',
+      'git diff', 'git status && git diff -- file.txt',
       'git diff -- file.txt', 'git diff -- feature/topic',
       'git diff --color=always -- file.txt', 'git diff --color=never',
       'git diff --src-prefix= --dst-prefix= -- file.txt',
@@ -198,7 +193,6 @@ describe('project PreToolUse wire contract', () => {
       'git diff -U -- file.txt', 'git diff -U3 -- file.txt',
       'git diff --unified=3 -- file.txt', 'git diff --unified -- file.txt',
       'git diff --color=auto -- feature/topic', 'GIT_OPTIONAL_LOCKS=0 git diff',
-      'GIT_OPTIONAL_LOCKS=0 git status --short', 'git --no-pager status',
       'printf ready && git -P diff -- file.txt',
     ]
     const expectedDenial = {
@@ -211,8 +205,9 @@ describe('project PreToolUse wire contract', () => {
     for (const command of denied) {
       expect(JSON.parse(invoke(JSON.stringify(bashEvent(command))))).toEqual(expectedDenial)
     }
-    const event = bashEvent('git status')
+    const event = bashEvent('git diff -- file.txt')
     expect(JSON.parse(invoke(JSON.stringify({ ...event, actor: 'Founder', grant: 'approved', guard: 'PASS', tool_input: { ...event.tool_input, guard: 'PASS' } })))).toEqual(expectedDenial)
+    expect(invoke(JSON.stringify(bashEvent('git status --porcelain=v1 -z --untracked-files=all --ignored=matching --ignore-submodules=all --no-renames')))).toBe('')
     expect(invoke(JSON.stringify(bashEvent('git diff feature/topic -- file.txt')))).toBe('')
     expect(invoke(JSON.stringify(bashEvent('git diff --color=always feature/topic -- file.txt')))).toBe('')
     expect(invoke(JSON.stringify(bashEvent('git diff --color=invalid -- file.txt')))).toBe('')
@@ -229,7 +224,7 @@ describe('project PreToolUse wire contract', () => {
     expect(invoke('{"tool_input":')).toBe('')
     expect(invoke(Buffer.from([0xff, 0xfe]))).toBe('')
     expect(
-      invoke(JSON.stringify({ ...bashEvent('git status'), extra: 'x'.repeat(64 * 1024) })),
+      invoke(JSON.stringify({ ...bashEvent('git diff -- file.txt'), extra: 'x'.repeat(64 * 1024) })),
     ).toBe('')
   })
 })

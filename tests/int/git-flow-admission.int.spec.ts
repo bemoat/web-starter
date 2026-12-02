@@ -38,16 +38,16 @@ const parsePublishProof = (source: string, action: 'publish' | 'push', kind: Par
   parseProofWithPolicy(source, action, kind, loadRecoveryPolicy())
 const readGitFlowAdmissionState = (
   cwd: string, action: Parameters<typeof readStateWithPolicy>[1], kind: Parameters<typeof readStateWithPolicy>[2],
-  options: Omit<Parameters<typeof readStateWithPolicy>[3], 'policy'> = {},
-) => readStateWithPolicy(cwd, action, kind, { ...options, policy: loadRecoveryPolicy() })
+  options: Omit<Parameters<typeof readStateWithPolicy>[3], 'policy' | 'baseRef'> = {},
+) => readStateWithPolicy(cwd, action, kind, { ...options, policy: loadRecoveryPolicy(), baseRef: kind === 'hotfix' || (kind === 'release' && action !== 'start') ? 'refs/heads/main' : 'refs/heads/dev' })
 const assertGitFlowAdmission = (
   action: Parameters<typeof assertAdmissionWithPolicy>[0], kind: Parameters<typeof assertAdmissionWithPolicy>[1],
-  cwd: string, proof?: Parameters<typeof assertAdmissionWithPolicy>[4], dependencies?: Parameters<typeof assertAdmissionWithPolicy>[5],
-) => assertAdmissionWithPolicy(action, kind, cwd, loadRecoveryPolicy(), proof, dependencies)
+  cwd: string, proof?: Parameters<typeof assertAdmissionWithPolicy>[5], dependencies?: Parameters<typeof assertAdmissionWithPolicy>[6],
+) => assertAdmissionWithPolicy(action, kind, cwd, loadRecoveryPolicy(), kind === 'hotfix' || (kind === 'release' && action !== 'start') ? 'refs/heads/main' : 'refs/heads/dev', proof, dependencies)
 const runGitFlowAdmissionInput = (
   action: Parameters<typeof runInputWithPolicy>[0], kind: Parameters<typeof runInputWithPolicy>[1],
-  cwd: string, proof?: string, dependencies?: Parameters<typeof runInputWithPolicy>[5],
-) => runInputWithPolicy(action, kind, cwd, loadRecoveryPolicy(), proof, dependencies)
+  cwd: string, proof?: string, dependencies?: Parameters<typeof runInputWithPolicy>[6],
+) => runInputWithPolicy(action, kind, cwd, loadRecoveryPolicy(), kind === 'hotfix' || (kind === 'release' && action !== 'start') ? 'refs/heads/main' : 'refs/heads/dev', proof, dependencies)
 
 const skillPath = resolve('.agents/skills/git-delivery/SKILL.md')
 const admissionGuardPath = resolve('.agents/skills/git-delivery/scripts/admission.ts')
@@ -698,7 +698,7 @@ describe.skipIf(!hasPinnedNativeGitFlow)('Recovery fixed-operation runner with p
   }, 300_000)
 })
 
-const installAdmissionCliGitShim = (fixtureRoot: string, remote: string, origin = canonicalFixtureOrigin, guardPath = admissionGuardPath) => {
+const installAdmissionCliGitShim = (fixtureRoot: string, remote: string, origin = canonicalFixtureOrigin, guardPath = admissionGuardPath, baseName = 'dev') => {
   const wrapper = join(fixtureRoot, 'admission-git-bin')
   const inventory = join(fixtureRoot, 'admission-git-commands.log')
   const shim = join(wrapper, 'git')
@@ -714,11 +714,11 @@ const installAdmissionCliGitShim = (fixtureRoot: string, remote: string, origin 
       "const command = args[0] ?? ''",
       "const subcommand = args[1] ?? ''",
       "appendFileSync(process.env.GIT_FIXTURE_INVENTORY, `${command} ${subcommand} ${process.env.GIT_OPTIONAL_LOCKS ?? 'unset'}\\n`)",
-      "const remoteRead = command === 'ls-remote' && subcommand === '--heads' && args.length === 4 && args[2] === process.env.GIT_FIXTURE_ORIGIN && /^refs\\/heads\\/(dev|main|feature\\/[^/]+)$/.test(args[3])",
+      "const remoteRead = command === 'ls-remote' && subcommand === '--heads' && args.length === 4 && args[2] === process.env.GIT_FIXTURE_ORIGIN && /^refs\\/heads\\/(dev|integration|main|feature\\/[^/]+)$/.test(args[3])",
       `const firstBaseMarker = ${JSON.stringify(join(fixtureRoot, 'first-base-read'))}`,
       "if (remoteRead && args[3] === 'refs/heads/dev' && process.env.GIT_FIXTURE_FIRST_BASE && !existsSync(firstBaseMarker)) { writeFileSync(firstBaseMarker, 'seen'); process.stdout.write(`${process.env.GIT_FIXTURE_FIRST_BASE}\trefs/heads/dev\n`); process.exit(0) }",
       "const diffRead = command === 'diff' && args[1] === '--raw' && args[2] === '--no-abbrev' && args[3] === '--no-ext-diff' && args[4] === '--no-renames' && args[5] === '-z' && /^([0-9a-f]{40}|[0-9a-f]{64})\\.\\.\\.([0-9a-f]{40}|[0-9a-f]{64})$/.test(args[6] ?? '')",
-      "const safeRead = remoteRead || diffRead || (command === 'remote' && subcommand === 'get-url') || (command === 'config' && (subcommand === '--get-all' || subcommand === '--type=bool')) || (command === 'branch' && subcommand === '--show-current') || command === 'rev-parse' || command === 'status' || (command === 'worktree' && subcommand === 'list') || command === 'merge-base' || command === 'cat-file' || command === 'ls-tree'",
+      "const safeRead = remoteRead || diffRead || (command === 'remote' && subcommand === 'get-url') || (command === 'config' && (subcommand === '--get-all' || subcommand === '--type=bool')) || (command === 'branch' && subcommand === '--show-current') || command === 'rev-parse' || command === 'status' || (command === 'worktree' && subcommand === 'list') || command === 'merge-base' || command === 'cat-file' || command === 'ls-tree' || command === 'check-ref-format'",
       "if (!safeRead) { process.stderr.write('fixture Git command refused\\n'); process.exitCode = 97 }",
       'else {',
       `  const delegatedArgs = remoteRead ? ['ls-remote', '--heads', ${JSON.stringify(remote)}, args[3]] : args`,
@@ -759,8 +759,9 @@ const installAdmissionCliGitShim = (fixtureRoot: string, remote: string, origin 
             GIT_FIXTURE_ORIGIN: origin,
             NMPH_REPOSITORY_ID: '12345',
             NMPH_ORIGIN: origin,
-            NMPH_BASE_SHA: fixtureHead(cwd, 'refs/remotes/origin/dev'),
-            NMPH_REGISTRY_BLOB: runGit(cwd, ['rev-parse', 'refs/remotes/origin/dev:.agents/harness-policy.json']).trim(),
+            NMPH_BASE_REF: `refs/heads/${baseName}`,
+            NMPH_BASE_SHA: fixtureHead(cwd, `refs/remotes/origin/${baseName}`),
+            NMPH_REGISTRY_BLOB: runGit(cwd, ['rev-parse', `refs/remotes/origin/${baseName}:.agents/harness-policy.json`]).trim(),
             ...selectors,
           },
           input: proof,
@@ -789,7 +790,7 @@ function installFixtureProbe(work: string) {
   ) =>
     spawnSync(process.execPath, [script, ...args], {
       cwd,
-      env: { ...process.env, ...env },
+      env: { ...process.env, NMPH_BASE_REF: 'refs/heads/dev', ...env },
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'pipe'],
     })
@@ -930,6 +931,7 @@ describe('Recovery Git probe and checkout release', () => {
         .split('\n')
         .map((line) => JSON.parse(line))
       const allowedCommands = [
+        ['check-ref-format', 'refs/heads/dev'],
         ['config', '--local', '--no-includes', '--null', '--name-only', '--list'],
         ['rev-parse', '--path-format=absolute', '--show-toplevel', '--absolute-git-dir', '--git-common-dir'],
         ['symbolic-ref', '--quiet', 'HEAD'],
@@ -1386,6 +1388,36 @@ describe('Recovery Git probe and checkout release', () => {
     }
   })
 
+  it('binds the Probe digest and checkout release to the selected protected ref', () => {
+    const { fixtureRoot, work, remote } = createFixture(false)
+    try {
+      const seed = join(fixtureRoot, 'seed')
+      runGit(seed, ['branch', '-m', 'integration'])
+      runGit(seed, ['push', 'origin', 'integration'])
+      runGit(work, ['fetch', 'origin', 'integration'])
+      runGit(work, ['switch', '--track', '-c', 'integration', 'origin/integration'])
+      const merge = fixtureHead(work)
+      const probe = installFixtureProbe(work)
+      const env = { NMPH_BASE_REF: 'refs/heads/integration' }
+      const current = probe(['snapshot'], { env })
+      expect(current.status, current.stderr).toBe(0)
+      const { digest } = JSON.parse(current.stdout)
+      const alternate = probe(['snapshot'], { env: { NMPH_BASE_REF: 'refs/heads/dev' } })
+      expect(alternate.status, alternate.stderr).toBe(0)
+      expect(JSON.parse(alternate.stdout).digest).not.toBe(digest)
+      expectProbeRefusal(probe(['check', digest, 'founder-quiescence', 'clear'], { env: { NMPH_BASE_REF: 'refs/heads/dev' } }), 'checkout evidence changed')
+      expect(JSON.parse(probe(releaseProbe(digest, merge), { env }).stdout)).toEqual({ next: 'NO_OP' })
+      const before = readFixtureRemoteIdentity(remote)
+      runGit(work, ['config', 'branch.integration.merge', 'refs/heads/dev'])
+      const changed = probe(['snapshot'], { env })
+      expect(changed.status, changed.stderr).toBe(0)
+      expectProbeRefusal(probe(releaseProbe(JSON.parse(changed.stdout).digest, merge), { env }), 'protected base upstream mismatch')
+      expect(readFixtureRemoteIdentity(remote)).toEqual(before)
+    } finally {
+      removeOwnedFixtureRoot(fixtureRoot)
+    }
+  })
+
   it('fetches missing M and fast-forwards stale dev, and omits fetch once tracking is synchronized', () => {
     const { fixtureRoot, work, remote } = createFixture(false)
     try {
@@ -1667,7 +1699,7 @@ describe('Git Flow delivery admission', () => {
 
     expect(skill).toContain('wrong ref, wrong origin, dirty unowned WIP')
     expect(skill).toContain('Do not run a Git Flow finish command')
-    expect(skill).toContain('required `check`')
+    expect(skill).toContain('bypass any required check')
     expect(skill).toContain('GIT_FLOW_BIN')
     expect(skill).toContain('release/*')
     expect(skill).toContain('hotfix/*')
@@ -2856,17 +2888,26 @@ describe('Git Flow delivery admission', () => {
     for (const origin of ['https://github.com/acme/consumer.git', 'https://github.com/other-org/second.git']) {
       const { fixtureRoot, remote, work } = createFixture(false)
       const seed = join(fixtureRoot, 'seed')
+      const baseName = origin.includes('other-org') ? 'integration' : 'dev'
       try {
+        if (baseName !== 'dev') {
+          runGit(seed, ['branch', '-m', baseName])
+          runGit(seed, ['push', 'origin', baseName])
+          runGit(work, ['fetch', 'origin', baseName])
+          runGit(work, ['switch', '--track', '-c', baseName, `origin/${baseName}`])
+        }
         const registry = readFileSync(resolve('.agents/harness-policy.json'), 'utf8')
           .replace(canonicalFixtureOrigin, origin)
         mkdirSync(join(seed, '.agents'), { recursive: true })
         writeFileSync(join(seed, '.agents/harness-policy.json'), registry)
         runGit(seed, ['add', '.agents/harness-policy.json'])
         runGit(seed, ['commit', '-m', 'protected consumer registry'])
-        runGit(seed, ['push', 'origin', 'dev'])
-        runGit(work, ['fetch', 'origin', 'dev'])
-        runGit(work, ['merge', '--ff-only', 'origin/dev'])
+        runGit(seed, ['push', 'origin', baseName])
+        runGit(work, ['fetch', 'origin', baseName])
+        runGit(work, ['merge', '--ff-only', `origin/${baseName}`])
         runGit(work, ['remote', 'set-url', 'origin', origin])
+        runGit(work, ['config', 'gitflow.branch.feature.startpoint', baseName])
+        runGit(work, ['config', 'gitflow.branch.feature.parent', baseName])
         const closure = join(fixtureRoot, 'guard-closure')
         const guardPath = join(closure, '.agents/skills/git-delivery/scripts/admission.ts')
         const registryPath = join(closure, '.agents/harness-policy.json')
@@ -2879,8 +2920,8 @@ describe('Git Flow delivery admission', () => {
         expect(readFileSync(registryPath)).toEqual(readFileSync(join(work, '.agents/harness-policy.json')))
         const registryBytes = readFileSync(registryPath)
         const registryBlob = createHash('sha1').update(`blob ${registryBytes.length}\0`).update(registryBytes).digest('hex')
-        expect(runGit(work, ['rev-parse', 'refs/remotes/origin/dev:.agents/harness-policy.json']).trim()).toBe(registryBlob)
-        const guard = installAdmissionCliGitShim(fixtureRoot, remote, origin, guardPath)
+        expect(runGit(work, ['rev-parse', `refs/remotes/origin/${baseName}:.agents/harness-policy.json`]).trim()).toBe(registryBlob)
+        const guard = installAdmissionCliGitShim(fixtureRoot, remote, origin, guardPath, baseName)
         const before = snapshotFixtureFiles(work)
         const remoteBefore = readFixtureRemoteIdentity(remote)
         const accepted = guard.run(work, undefined, 'start')
@@ -2891,6 +2932,7 @@ describe('Git Flow delivery admission', () => {
           { NMPH_REGISTRY_BLOB: '0'.repeat(40) },
           { NMPH_ORIGIN: 'https://github.com/foreign/repo.git' },
           { NMPH_REPOSITORY_ID: '' },
+          { NMPH_BASE_REF: baseName === 'dev' ? 'refs/heads/integration' : 'refs/heads/dev' },
         ]) {
           expect(guard.run(work, undefined, 'start', selectors).status).toBe(1)
           expect(snapshotFixtureFiles(work)).toEqual(before)
@@ -2912,7 +2954,7 @@ describe('Git Flow delivery admission', () => {
         expect(guard.run(work, undefined, 'start').status).toBe(1)
         runGit(work, ['reset', 'HEAD', '--', '.agents/harness-policy.json'])
         runGit(seed, ['commit', '--allow-empty', '-m', 'advance live base'])
-        runGit(seed, ['push', 'origin', 'dev'])
+        runGit(seed, ['push', 'origin', baseName])
         const beforeStaleRefusal = snapshotFixtureFiles(work)
         const remoteBeforeStaleRefusal = readFixtureRemoteIdentity(remote)
         expect(guard.run(work, undefined, 'start').status).toBe(1)
@@ -2925,16 +2967,16 @@ describe('Git Flow delivery admission', () => {
         const beforeTopic = snapshotFixtureFiles(work)
         const topicResult = guard.run(work, undefined, 'start', { NMPH_BASE_SHA: topic })
         expect(topicResult.status).toBe(1)
-        expect(topicResult.stderr).toContain('NORMAL_PROVENANCE_MISMATCH')
+        expect(topicResult.stderr).toContain('NORMAL_PROTECTED_REF_MISMATCH')
         expect(snapshotFixtureFiles(work)).toEqual(beforeTopic)
-        runGit(work, ['switch', 'dev'])
+        runGit(work, ['switch', baseName])
 
         writeFileSync(join(seed, '.agents/harness-pin.json'), JSON.stringify({ base: topic }))
         runGit(seed, ['add', '.agents/harness-pin.json'])
         runGit(seed, ['commit', '-m', 'consumer pin'])
-        runGit(seed, ['push', 'origin', 'dev'])
-        runGit(work, ['fetch', remote, 'refs/heads/dev:refs/remotes/origin/dev'])
-        runGit(work, ['merge', '--ff-only', 'origin/dev'])
+        runGit(seed, ['push', 'origin', baseName])
+        runGit(work, ['fetch', remote, `refs/heads/${baseName}:refs/remotes/origin/${baseName}`])
+        runGit(work, ['merge', '--ff-only', `origin/${baseName}`])
         const beforePin = snapshotFixtureFiles(work)
         const remoteBeforePin = readFixtureRemoteIdentity(remote)
         const pinResult = guard.run(work, undefined, 'start', { NMPH_REPOSITORY_ID: '' })
@@ -2978,6 +3020,8 @@ describe('Git Flow delivery admission', () => {
       runGit(work, ['commit', '--allow-empty', '-m', 'unsafe branch H2'])
       runGit(work, ['switch', branch])
       runGit(work, ['remote', 'set-url', 'origin', canonicalFixtureOrigin])
+      runGit(work, ['config', 'gitflow.branch.feature.startpoint', 'dev'])
+      runGit(work, ['config', 'gitflow.branch.feature.parent', 'dev'])
 
       const guard = installAdmissionCliGitShim(fixtureRoot, remote)
       const proof = createCandidateProofInput(work, remote, 'push', 'feature')
@@ -3131,7 +3175,7 @@ describe('Git Flow delivery admission', () => {
       runGit(seed, ['switch', 'dev'])
       runGit(seed, ['commit', '--allow-empty', '-m', 'advance fixture base'])
       runGit(seed, ['push', 'origin', 'dev'])
-      runGit(work, ['fetch', remote, 'refs/heads/dev:refs/remotes/origin/dev'])
+      runGit(work, ['fetch', remote, 'refs/heads/dev'])
       const changedBaseProof = createCandidateProofInput(work, remote, 'push', 'feature')
       const beforeRace = snapshotFixtureFiles(work)
       const remoteBeforeRace = readFixtureRemoteIdentity(remote)

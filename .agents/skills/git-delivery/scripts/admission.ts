@@ -85,6 +85,7 @@ type GitFlowAdmissionReadOptions = {
   dependencies?: GitFlowAdmissionDependencies
   proof?: GitFlowBinding
   policy: ValidatedPolicy
+  baseRef: string
 }
 
 const expectedPolicyBlob = 'ab3e6af363e33d9aca20ce8369847e76e8956cb7'
@@ -230,14 +231,23 @@ export const loadRecoveryPolicy = (): ValidatedPolicy => {
   return loadTrustedAdapter().parseAndValidatePolicy(registryBytes.toString('utf8'))
 }
 
-const loadNormalPolicy = (cwd: string, kind: GitFlowKind, action: GitFlowAction): { policy: ValidatedPolicy; base: string } => {
+const loadNormalPolicy = (cwd: string, kind: GitFlowKind, action: GitFlowAction): { policy: ValidatedPolicy; base: string; baseRef: string } => {
   const { NMPH_REPOSITORY_ID: repositoryId, NMPH_ORIGIN: origin, NMPH_BASE_SHA: base,
-    NMPH_REGISTRY_BLOB: blob } = process.env
+    NMPH_REGISTRY_BLOB: blob, NMPH_BASE_REF: baseRef } = process.env
   if (!repositoryId || !/^[1-9]\d*$/.test(repositoryId) || !origin ||
-      !base || !/^[0-9a-f]{40}$/.test(base) || !blob || !/^[0-9a-f]{40}$/.test(blob)) {
+      !base || !/^[0-9a-f]{40}$/.test(base) || !blob || !/^[0-9a-f]{40}$/.test(blob) ||
+      !baseRef || !baseRef.startsWith('refs/heads/')) {
     throw new Error('STOP: NORMAL_PROVENANCE_MISSING')
   }
-  const target = action === 'start' && kind === 'release' ? 'dev' : targetBaseBranch(kind)
+  runGit(cwd, ['check-ref-format', baseRef])
+  const target = baseRef.slice('refs/heads/'.length)
+  const flowBase = readGitConfig(cwd, `gitflow.branch.${kind}.${action === 'start' ? 'startpoint' : 'parent'}`)
+  if (flowBase !== target ||
+      JSON.stringify(readGitConfigValues(cwd, `branch.${target}.remote`)) !== JSON.stringify(['origin']) ||
+      JSON.stringify(readGitConfigValues(cwd, `branch.${target}.merge`)) !== JSON.stringify([baseRef]) ||
+      readRef(cwd, `refs/remotes/origin/${target}`) !== base) {
+    throw new Error('STOP: NORMAL_PROTECTED_REF_MISMATCH')
+  }
   const localObject = runGit(cwd, ['cat-file', '-t', base]).trim()
   if (localObject !== 'commit') throw new Error('STOP: NORMAL_BASE_MISMATCH')
   const entry = runGit(cwd, ['ls-tree', base, '--', '.agents/harness-policy.json']).trim()
@@ -258,7 +268,7 @@ const loadNormalPolicy = (cwd: string, kind: GitFlowKind, action: GitFlowAction)
   if (readRemoteRef(cwd, origin, `refs/heads/${target}`) !== base) {
     throw new Error('STOP: NORMAL_PROVENANCE_MISMATCH')
   }
-  return { policy, base }
+  return { policy, base, baseRef }
 }
 
 const policyRule = (policy: ValidatedPolicy, id: string, predicate: string) => {
@@ -572,9 +582,6 @@ const policyGitFailures = (state: GitFlowAdmissionState, policy: ValidatedPolicy
   return []
 }
 
-const targetBaseBranch = (kind: GitFlowKind): 'dev' | 'main' =>
-  kind === 'feature' ? 'dev' : 'main'
-
 const configValues = (value: string) => value.split('\n').map((item) => item.trim()).filter(Boolean)
 
 const readGitBooleanConfig = (cwd: string, key: string) => {
@@ -638,12 +645,13 @@ const gitFlowLocalAdmissionViolations = (
   kind: GitFlowKind,
   state: GitFlowAdmissionState,
   policy: ValidatedPolicy,
+  baseRef: string,
 ): string[] => {
   const violations = effectiveOriginViolations(state, policy)
   violations.push(...state.pushConfigurationViolations)
 
   if (action === 'start') {
-    const requiredBase = kind === 'hotfix' ? 'main' : 'dev'
+    const requiredBase = baseRef.slice('refs/heads/'.length)
     if (state.branch !== requiredBase) {
       violations.push(`${kind} start requires ${requiredBase}`)
     } else {
@@ -775,7 +783,7 @@ export const readGitFlowAdmissionState = (
   const { branch, head } = localState
   const policyViolations = policyGitFailures(localState, policy)
   if (policyViolations.length > 0) throw new Error(policyViolations.join('; '))
-  const localViolations = gitFlowLocalAdmissionViolations(cwd, action, kind, localState, policy)
+  const localViolations = gitFlowLocalAdmissionViolations(cwd, action, kind, localState, policy, options.baseRef)
   if (localViolations.length > 0) throw new Error(localViolations.join('; '))
   const proofLocalViolations = options.proof
     ? gitFlowProofLocalViolations(action, localState, options.proof)
@@ -784,7 +792,7 @@ export const readGitFlowAdmissionState = (
   if (action === 'start') return localState
 
   const remoteReader = options.dependencies?.readRemoteRef ?? ((url, ref) => readRemoteRef(cwd, url, ref))
-  const targetBase = targetBaseBranch(kind)
+  const targetBase = options.baseRef.slice('refs/heads/'.length)
   const liveRemoteBranchHead = remoteReader(expectedOrigin, `refs/heads/${branch}`)
   const liveBaseHead = remoteReader(expectedOrigin, `refs/heads/${targetBase}`)
   let mergeBase: string | null = null
@@ -1303,6 +1311,7 @@ export const gitFlowAdmissionViolations = (
   kind: GitFlowKind,
   state: GitFlowAdmissionState,
   policy: ValidatedPolicy,
+  baseRef: string,
   proof?: GitFlowBinding,
 ): string[] => {
   const violations: string[] = []
@@ -1311,7 +1320,7 @@ export const gitFlowAdmissionViolations = (
   violations.push(...state.pushConfigurationViolations)
 
   if (action === 'start') {
-    const requiredBase = kind === 'hotfix' ? 'main' : 'dev'
+    const requiredBase = baseRef.slice('refs/heads/'.length)
     if (state.branch !== requiredBase) {
       violations.push(`${kind} start requires ${requiredBase}`)
     } else {
@@ -1370,12 +1379,13 @@ export const assertGitFlowAdmission = (
   kind: GitFlowKind,
   cwd: string,
   policy: ValidatedPolicy,
+  baseRef: string,
   proof?: GitFlowBinding,
   dependencies: GitFlowAdmissionDependencies = {},
 ): GitFlowAdmissionState => {
   if (action !== 'start' && !proof) throw new Error('publish/push proof is required')
-  const state = readGitFlowAdmissionState(cwd, action, kind, { dependencies, proof, policy })
-  const violations = gitFlowAdmissionViolations(action, kind, state, policy, proof)
+  const state = readGitFlowAdmissionState(cwd, action, kind, { dependencies, proof, policy, baseRef })
+  const violations = gitFlowAdmissionViolations(action, kind, state, policy, baseRef, proof)
 
   if (violations.length > 0) throw new Error(violations.join('; '))
   return state
@@ -1386,13 +1396,14 @@ export const runGitFlowAdmissionInput = (
   kind: GitFlowKind,
   cwd: string,
   policy: ValidatedPolicy,
+  baseRef: string,
   proofInput?: string,
   dependencies: GitFlowAdmissionDependencies = {},
 ): GitFlowAdmissionState => {
   const proof = action === 'start'
     ? undefined
     : parsePublishProof(proofInput ?? '', action, kind, policy)
-  return assertGitFlowAdmission(action, kind, cwd, policy, proof, dependencies)
+  return assertGitFlowAdmission(action, kind, cwd, policy, baseRef, proof, dependencies)
 }
 
 type RecoveryOperation = 'START_FEATURE' | 'STAGE_COMMIT' | 'PUBLISH_FEATURE' | 'PUSH_FEATURE'
@@ -1562,7 +1573,7 @@ export const readRecoveryCommitment = (
       assertRecoveryFetchConfiguration(cwd)
     }
     const policy = loadRecoveryPolicy()
-    const state = readGitFlowAdmissionState(cwd, action, 'feature', { dependencies, policy })
+    const state = readGitFlowAdmissionState(cwd, action, 'feature', { dependencies, policy, baseRef: 'refs/heads/dev' })
     if (state.branch !== proof.topic || state.head !== proof.parent || !state.tree || !state.liveBaseHead ||
         !state.mergeBase || !state.diffFingerprint) throw new Error('Recovery delivery state is incomplete')
     const binding: GitFlowBinding = {
@@ -1571,7 +1582,7 @@ export const readRecoveryCommitment = (
       current_base: state.liveBaseHead, merge_base: state.mergeBase,
       diff_fingerprint: state.diffFingerprint, remote_ref: state.liveRemoteBranchHead ?? 'ABSENT',
     }
-    const failures = gitFlowAdmissionViolations(action, 'feature', state, policy, binding)
+    const failures = gitFlowAdmissionViolations(action, 'feature', state, policy, 'refs/heads/dev', binding)
     if (failures.length) throw new Error(failures.join('; '))
     const fetch = action === 'publish' ? readRecoveryFetchInventory(cwd) : null
     facts = { state, binding, fetch }
@@ -1643,8 +1654,8 @@ if (isEntrypoint) {
   } else {
     try {
       const proofInput = action === 'start' ? undefined : readProofInputFromStdin()
-      const { policy, base } = loadNormalPolicy(process.cwd(), kind, action)
-      const state = runGitFlowAdmissionInput(action, kind, process.cwd(), policy, proofInput)
+      const { policy, base, baseRef } = loadNormalPolicy(process.cwd(), kind, action)
+      const state = runGitFlowAdmissionInput(action, kind, process.cwd(), policy, baseRef, proofInput)
       if ((action === 'start' ? state.head : state.liveBaseHead) !== base) {
         throw new Error('STOP: NORMAL_BASE_MISMATCH')
       }
