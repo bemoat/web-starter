@@ -351,12 +351,6 @@ describe('project model sheet contract', () => {
       'one exclusive native Child Writer',
       'Idle chats, open applications, and read-only agents are not competing Writers',
       'no Git lock',
-      'tracked, untracked, ignored, generated, and editor-visible WIP',
-      'Authorized local dev tasks may read exact root `.env`, including `dotenv/config`',
-      'never disclose values in prompts, logs, or receipts',
-      'original D1 database and its WAL and SHM files closed and unchanged',
-      'Never read production credentials',
-      'Do not access remote Cloudflare resources, migrations, deployments, production, or settings without separate bounded authority',
       'HOST_CAPABILITY',
       'TASK_AUTHORIZED_WRITES',
       '`workspace-write` and `auto_review` do not grant read-only or Full Access',
@@ -373,6 +367,12 @@ describe('project model sheet contract', () => {
     ]) {
       expect(l1).toContain(requirement)
     }
+
+    const hasSafetyRoute = (source: string) =>
+      /\[Safety kernel\]\(\.\.\/\.\.\/AGENTS\.md#safety-kernel\)/.test(source)
+    expect(hasSafetyRoute(l1)).toBe(true)
+    expect(hasSafetyRoute(l1.replace('../../AGENTS.md#safety-kernel', '../../AGENTS.md#delivery'))).toBe(false)
+    expect(hasSafetyRoute(l1.replace('[Safety kernel](../../AGENTS.md#safety-kernel)', ''))).toBe(false)
 
     for (const detail of [
       '| Command | Effects to account for |',
@@ -482,8 +482,8 @@ describe('project model sheet contract', () => {
     const l1Lines = l1.split(/\r?\n/).map((line) => line.trim())
     const authorityLine = l1Lines.find((line) => line.includes('live task Issue')) ?? ''
     expect(authorityLine).toMatch(/Founder-approved Work Order/)
-    const scopeLine = l1Lines.find((line) => line.includes('current Dispatcher attestation')) ?? ''
-    expect(scopeLine).toMatch(/current Dispatcher attestation/)
+    const scopeLine = l1Lines.find((line) => line.includes('applicable Dispatcher or expressly adopting Native-first Root attestation')) ?? ''
+    expect(scopeLine).toMatch(/Dispatcher or expressly adopting Native-first Root attestation/)
     const authorityExpansionClause =
       scopeLine.match(/\b(?:no|never)\b[^.;]*\bexpand(?:s)? authority/i)?.[0] ?? ''
     expect(authorityExpansionClause).toMatch(/parent/i)
@@ -528,7 +528,6 @@ describe('project model sheet contract', () => {
 
   it('keeps Root safety, role routing, pinned PStack, and Reviewer invariants', () => {
     const agents = read('AGENTS.md')
-    const guide = read('docs/engineering/executor-guide.md')
 
     expect(agents).toContain('## Root Chat is CONTROLLER-ONLY')
     expect(agents).toContain('## Safety kernel')

@@ -7,13 +7,13 @@ The live task Issue and Founder-approved Work Order own authority. `AGENTS.md` o
 
 Root Chat is CONTROLLER-ONLY in NORMAL mode. Root never writes Source, tests, generated output, Git state, commits, or PRs.
 
-Before Source/test/Git/database mutation, reconcile the live Issue, exact Founder Work Order, and current Dispatcher attestation. Verify scope/effects/owner/base/delivery/amendments/supersession; no parent Issue, prior approval, resource, or instruction branch expands authority.
+Before Source/test/Git/database mutation, reconcile the live Issue, exact Founder Work Order, and applicable Dispatcher or expressly adopting Native-first Root attestation. Verify scope/effects/owner/base/delivery/amendments/supersession; no parent Issue, prior approval, resource, or instruction branch expands authority.
 
 For NORMAL `SOURCE`, keep the same Root and one exclusive native Child Writer. Verify repository-local pinned PStack provenance and the Parent's read-only Stage A. Complete Writer Stage B before Source effects. Root verifies Stage B, Guard, and feature ref/base/HEAD before `SOURCE_MUTATION_ALLOWED`. Without it, report `SOURCE_MUTATION_NOT_AUTHORIZED` and zero Source edits.
 
 Verify canonical physical checkout, `origin`, branch, HEAD, live protected ref, and applicable PR head. Require one worktree, no Git lock at the effect boundary, exclusive custody bound to checkout, ref and WIP, and no pending effect. Idle chats, open applications, and read-only agents are not competing Writers.
 
-Preserve tracked, untracked, ignored, generated, and editor-visible WIP and verify owners. Record missing editor state as `EDITOR_UI/UNSAVED_BUFFER_STATE=NOT_OBSERVABLE`. Stop on conflicting unsaved work. Authorized local dev tasks may read exact root `.env`, including `dotenv/config`. Preserve it per `AGENTS.md` and never disclose values in prompts, logs, or receipts. Keep the original D1 database and its WAL and SHM files closed and unchanged. Never read production credentials. Do not access remote Cloudflare resources, migrations, deployments, production, or settings without separate bounded authority.
+Apply the [Safety kernel](../../AGENTS.md#safety-kernel) to WIP and protected data. Preserve editor-visible WIP; record missing editor state as `EDITOR_UI/UNSAVED_BUFFER_STATE=NOT_OBSERVABLE` and stop on conflicts.
 
 Record `HOST_CAPABILITY` separately from `TASK_AUTHORIZED_WRITES`. Verify writable roots and approval mode. `workspace-write` and `auto_review` do not grant read-only or Full Access. Reject unknown roots; never widen permissions.
 

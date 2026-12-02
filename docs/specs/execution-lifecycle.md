@@ -11,7 +11,7 @@ Status: One canonical NORMAL `SOURCE` lifecycle under `MANDATORY_PRE_PUBLISH`. T
 
 ## Authority and compatibility boundary
 
-Newly approved NORMAL Source Work Orders must explicitly select `MANDATORY_PRE_PUBLISH`. Dispatcher prepares the selection and Root verifies exact task authority, `SOURCE` scope and the recorded activation boundary. Missing or conflicting selection means HOLD/STOP. Branch name, receipt text, local configuration, Issue header or same-account authorship cannot select a workflow. PR-first and Pilot are not options for new Source tasks; unavailable capability does not permit fallback.
+Newly approved NORMAL Source Work Orders must explicitly select `MANDATORY_PRE_PUBLISH`. The authorized Dispatcher, or Native Root for an expressly adopting Native-first Work Order, prepares the selection; Root verifies exact task authority, `SOURCE` scope and the recorded activation boundary. Missing or conflicting selection means HOLD/STOP. Branch name, receipt text, local configuration, Issue header or same-account authorship cannot select a workflow. PR-first and Pilot are not options for new Source tasks; unavailable capability does not permit fallback.
 
 Work Orders explicitly approved before activation retain only their already-authorized requirements. Historical PR-first work does not need a candidate verdict retroactively. Historical candidate approvals retain their required proof. Existing PRs, consumed grants, historical STOPs and acceptance evidence are neither migrated nor upgraded. This compatibility is not a second canonical lifecycle for new work.
 

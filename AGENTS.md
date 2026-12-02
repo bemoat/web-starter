@@ -213,18 +213,7 @@ Every newly approved NORMAL `SOURCE` Work Order must explicitly select `MANDATOR
 
 The existing `harness-maintenance` profile is an eligible capability only after the Founder-selected profile and the active Host permissions are independently observed; its name or configuration grants no task or Git authority. NORMAL use must have a fresh Founder-approved NORMAL `SOURCE` Work Order selecting `MANDATORY_PRE_PUBLISH`, with the exact editable and staging manifest, Writer, independent Reviewer, permitted effects, and finite correction budget recorded. Root remains controller-only, and the normal admission, PStack, lifecycle, Guard, GitHub, and Founder-only merge requirements still apply. `HARNESS_RECOVERY` follows its separate approved route and does not convert into NORMAL maintenance.
 
-The [Execution Lifecycle Contract](docs/specs/execution-lifecycle.md) defines the single lifecycle and its immutable evidence:
-
-1. The Writer implements only approved Source changes. TDD applies when selected or required by the Work Order; it is not mandatory for every task.
-2. Required authorized local tests must pass before the Writer commits immutable candidate Hn for independent review.
-3. A distinct native Reviewer checks the complete candidate diff, relevant tests, Host permissions and before/after no-mutation evidence.
-4. On `PRE_PR_REVIEW_FAIL`, the same Writer corrects, retests, commits a new Hn and obtains fresh independent review. Missing, failing or stale candidate evidence blocks Publish/Push.
-5. On `PRE_PR_REVIEW_PASS`, Root verifies Reviewer identity, provenance, immutable Hn and required evidence. The matching existing Git Delivery Guard must then pass before first Publish or any later Push.
-6. Create or update the PR, require exact-head App15368 CI PASS, independent final-head review and positive current-base integration, then hand off for Founder-only protected merge.
-
-Work Orders explicitly approved before the recorded activation retain their exact authorized delivery requirements. This compatibility does not grant new tasks a legacy or Pilot option and does not retroactively require an unavailable candidate verdict. Preserve existing PRs, consumed grants, historical STOPs and acceptance evidence. The Guard's retained legacy protocol support does not select task authority.
-
-Candidate and final-head review remain separate stages. `NATIVE_BEHAVIOR=NOT_VERIFIED` until actual Native evidence exists. `HARNESS_RECOVERY` and Postmerge Maintenance remain separate safety/maintenance processes with their existing authority and semantics.
+Follow the [Execution Lifecycle Contract](docs/specs/execution-lifecycle.md) for candidate and final-head review, corrections, protected delivery, compatibility and immutable evidence. Keep `NATIVE_BEHAVIOR=NOT_VERIFIED` until actual Native evidence exists. `HARNESS_RECOVERY` and Postmerge Maintenance retain their separate authority and semantics.
 
 For maintenance-profile work, each permitted candidate correction stays with the original Writer and within the Work Order's finite budget. Every changed candidate requires fresh applicable checks and independent review. Before a local stage or candidate commit, verify and record the exact authorized path set, Writer identity and provenance, task authority, Host, custody, WIP, locks, and pending-effect state; read back the staged diff and resulting candidate against that manifest. A profile, candidate, receipt, proof field, or non-denial result cannot authorize another operation or bypass the protected Guard.
 

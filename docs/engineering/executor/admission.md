@@ -1,7 +1,7 @@
 <!-- BEGIN:executor-guide:L2:admission -->
 ## Admission
 
-For NORMAL admission, read the shared Loader and L1 at one verified protected SHA. Reconcile the live Issue, exact Work Order, Dispatcher attestation, and amendments. Retrieve task-relevant PR/CI/review evidence and history for named gaps. The Work Order owns paths, effects, checks, base, mode, and owner.
+For NORMAL admission, read the shared Loader and L1 at one verified protected SHA. Reconcile the live Issue, exact Work Order, applicable Dispatcher or expressly adopting Native-first Root attestation, and amendments. Retrieve task-relevant PR/CI/review evidence and history for named gaps. The Work Order owns paths, effects, checks, base, mode, and owner.
 
 ### Host, owner, and checkout
 
