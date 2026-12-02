@@ -370,14 +370,22 @@ describe('project model sheet contract', () => {
 
     const safetyLink = '[Safety kernel](../../AGENTS.md#safety-kernel)'
     const hasSafetyRoute = (source: string) => {
-      const prose = source.replace(/(`+)[^`\n]*\1/g, '')
+      const prose = source
+        .replace(/<!--(?:[\s\S]*?)-->/g, '')
+        .replace(/^ {0,3}(`{3,}|~{3,})[^\n]*\n[\s\S]*?^ {0,3}\1[ \t]*$/gm, '')
+        .replace(/(`+)[^`\n]*\1/g, '')
       return /\[[^\]\n]+\]\(\.\.\/\.\.\/AGENTS\.md#safety-kernel\)/.test(prose)
     }
     expect(hasSafetyRoute(l1)).toBe(true)
     expect(hasSafetyRoute(l1.replace(safetyLink, '[Root safety](../../AGENTS.md#safety-kernel)'))).toBe(true)
-    expect(hasSafetyRoute(l1.replace(safetyLink, '[Safety kernel](../../AGENTS.md#delivery)'))).toBe(false)
-    expect(hasSafetyRoute(l1.replace(safetyLink, ''))).toBe(false)
-    expect(hasSafetyRoute(l1.replace(safetyLink, `\`${safetyLink}\``))).toBe(false)
+    const missingSafetyRoute = l1.replace(safetyLink, '')
+    const wrongSafetyRoute = l1.replace(safetyLink, '[Safety kernel](../../AGENTS.md#delivery)')
+    for (const inactive of [`<!-- ${safetyLink} -->`, `\`\`\`md\n${safetyLink}\n\`\`\``, `\`${safetyLink}\``]) {
+      expect(hasSafetyRoute(`${missingSafetyRoute}\n${inactive}`)).toBe(false)
+      expect(hasSafetyRoute(`${wrongSafetyRoute}\n${inactive}`)).toBe(false)
+    }
+    expect(hasSafetyRoute(missingSafetyRoute)).toBe(false)
+    expect(hasSafetyRoute(wrongSafetyRoute)).toBe(false)
 
     for (const detail of [
       '| Command | Effects to account for |',
@@ -488,16 +496,24 @@ describe('project model sheet contract', () => {
     const authorityLine = l1Lines.find((line) => line.includes('live task Issue')) ?? ''
     expect(authorityLine).toMatch(/Founder-approved Work Order/)
     const scopeLine = l1Lines.find((line) => /Before Source\/test\/Git\/database mutation/i.test(line)) ?? ''
-    const hasAuthorityAlternatives = (line: string) =>
-      /Dispatcher/i.test(line) && /\bor\b/i.test(line) && /Native-first/i.test(line) &&
-      /Root/i.test(line) && /expressly adopt/i.test(line) && /attestation/i.test(line)
+    const hasAuthorityAlternatives = (line: string) => {
+      const declaration = line.split('.')[0]
+      const dispatcher = /Dispatcher(?:\s+attestation)?\s+or\b/i.test(declaration)
+      const rootWithAdoption =
+        /expressly adopting Native-first Root attestation/i.test(declaration) ||
+        /Root attestation for expressly adopting Native-first Work Orders/i.test(declaration)
+      return dispatcher && rootWithAdoption &&
+        !/\b(?:not|without|unless|non-adopting)\b[^.;]*\b(?:expressly adopting|Native-first)/i.test(declaration)
+    }
+    const authorityPhrase = 'applicable Dispatcher or expressly adopting Native-first Root attestation'
     expect(hasAuthorityAlternatives(scopeLine)).toBe(true)
     expect(hasAuthorityAlternatives(scopeLine.replace(
-      'applicable Dispatcher or expressly adopting Native-first Root attestation',
+      authorityPhrase,
       'Dispatcher attestation or Root attestation for expressly adopting Native-first Work Orders',
     ))).toBe(true)
+    expect(hasAuthorityAlternatives(scopeLine.replace(authorityPhrase, 'Dispatcher or Root attestation'))).toBe(false)
+    expect(hasAuthorityAlternatives(scopeLine.replace(authorityPhrase, 'Dispatcher or not expressly adopting Native-first Root attestation'))).toBe(false)
     expect(hasAuthorityAlternatives(scopeLine.replace('Dispatcher or', ''))).toBe(false)
-    expect(hasAuthorityAlternatives(scopeLine.replace('expressly adopting Native-first Root', 'Dispatcher'))).toBe(false)
     const authorityExpansionClause =
       scopeLine.match(/\b(?:no|never)\b[^.;]*\bexpand(?:s)? authority/i)?.[0] ?? ''
     expect(authorityExpansionClause).toMatch(/parent/i)
@@ -555,7 +571,14 @@ describe('project model sheet contract', () => {
     )
     expect(agents).toContain('Do not disclose values in prompts, logs, GitHub, or receipts')
     expect(agents).toContain('Other `.env*` variants remain protected')
-    expect(agents).toContain('Never read production credentials')
+    const safetyKernel = agents.split('## Safety kernel')[1]?.split(/^## /m)[0] ?? ''
+    const prohibitsProductionCredentialReads = (source: string) =>
+      /\b(?:Never|Do not) read production credentials\b/i.test(source) &&
+      !/\b(?:may|can|allowed to) read production credentials\b/i.test(source)
+    expect(prohibitsProductionCredentialReads(safetyKernel)).toBe(true)
+    expect(prohibitsProductionCredentialReads(safetyKernel.replace('Never read production credentials', 'Do not read production credentials'))).toBe(true)
+    expect(prohibitsProductionCredentialReads(safetyKernel.replace('Never read production credentials', ''))).toBe(false)
+    expect(prohibitsProductionCredentialReads(safetyKernel.replace('Never read production credentials', 'Agents may read production credentials'))).toBe(false)
     expect(agents).toContain('remote Cloudflare resources or settings, production, migrations, or deployments without separate authority')
     expect(agents).not.toContain('Never read, hash, log, move, or modify `.env`.')
     expect(read('docs/engineering/executor/admission.md')).toContain(
