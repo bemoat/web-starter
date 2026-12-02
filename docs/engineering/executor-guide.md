@@ -12,14 +12,6 @@ This kernel applies before every governed effect, including checkout-directed ob
 - Do not add instruction files, CI, dependencies, plugins, hooks, loaders, routers, or other files outside the approved Work Order.
 - For NORMAL, non-adopting Recovery and separately authorized checkout release, retain the applicable existing STOP and preservation rules on missing authority, checkout, ownership, Host permissions, provenance, WIP, data identity, scope, CI, or Reviewer independence. For expressly adopting Recovery, block the affected effect and preserve state when a required predicate is not satisfied; classify recoverable deficiencies and terminal outcomes under the activated lifecycle Spec. Missing evidence never grants mutation permission. Invalid or unprovable authority, unsafe state, actual required-operation denial, unresolved consequential dispatch and other governing terminal conditions remain fail-closed terminal STOP. Do not broaden HOLD to historical or consumed grants or separate checkout-release one-shots.
 
-### NORMAL Root and review roles
-
-This section applies to NORMAL mode only. In HARNESS_RECOVERY, the authorized Maintenance Writer follows the [Recovery contract](../specs/execution-lifecycle.md#harness-recovery) without NORMAL Root/Child orchestration.
-
-Root never writes Source, tests, generated files, or Git state, commits, or publishes PRs. Use one physical checkout and one exclusive native Child for authorized effects. Admit a NORMAL Source Writer only after the common safety and Source-specific PStack gates pass. For checkout-only `NON_SOURCE` postmerge maintenance, admit an exclusive Maintenance Child under the [checkout-release procedure](../../docs/engineering/executor/checkout-release.md). Stop if no eligible Child can run.
-
-An Independent Reviewer is a native Child Reviewer instance distinct from the Writer Child. The Writer and Reviewer may share the same Root session, execution Host, and GitHub account. The Reviewer inspects the immutable final PR HEAD and full PR diff and makes no Source, test, generated-output, Git, database, data, or PR mutation. Record both Child identities, the actual Host and permissions, the exact base and head SHAs, findings, verdict, and before-and-after no-mutation evidence. `workspace-write` is not read-only. Admit an optional read-only Solver only when the Work Order permits.
-
 When an observed STOP is evidenced as false, unsupported, or contradictory, or an actual unexpected hazardous event occurred, read `.agents/skills/postmortem/SKILL.md` at the next safe checkpoint for the Issue-scoped receipt and RCA threshold. Contain the STOP and escalate serious risk immediately; do not preload the Skill or invoke it for ordinary expected STOPs.
 
 
@@ -29,7 +21,7 @@ When an observed STOP is evidenced as false, unsupported, or contradictory, or a
 
 The live task Issue and Founder-approved Work Order own authority. The [Shared Safety Kernel](#shared-safety-kernel) owns common safety.
 
-Root Chat is CONTROLLER-ONLY in NORMAL mode. Root never writes Source, tests, generated output, Git state, commits, or PRs.
+Root Chat is CONTROLLER-ONLY in NORMAL mode. Root never writes Source, tests, generated output, Git state, commits, or PRs. Stop if no eligible exclusive Child can run; use the applicable [Admission](executor/admission.md#host-owner-and-checkout) and [Review](executor/review.md#review) procedures.
 
 Before Source/test/Git/database mutation, reconcile the live Issue, exact Founder Work Order, and applicable Dispatcher or expressly adopting Native-first Root attestation. Verify scope/effects/owner/base/delivery/amendments/supersession; no parent Issue, prior approval, resource, or instruction branch expands authority.
 

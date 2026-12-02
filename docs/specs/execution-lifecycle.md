@@ -11,6 +11,8 @@ Status: One canonical NORMAL `SOURCE` lifecycle under `MANDATORY_PRE_PUBLISH`. T
 
 ## Authority and compatibility boundary
 
+Read the [Shared Safety Kernel](../engineering/executor-guide.md#shared-safety-kernel) before governed effects, including authorized Native-first Issue metadata operations before Source approval or admission.
+
 Newly approved NORMAL Source Work Orders must explicitly select `MANDATORY_PRE_PUBLISH`. The authorized Dispatcher, or Native Root for an expressly adopting Native-first Work Order, prepares the selection; Root verifies exact task authority, `SOURCE` scope and the recorded activation boundary. Missing or conflicting selection means HOLD/STOP. Branch name, receipt text, local configuration, Issue header or same-account authorship cannot select a workflow. PR-first and Pilot are not options for new Source tasks; unavailable capability does not permit fallback.
 
 Work Orders explicitly approved before activation retain only their already-authorized requirements. Historical PR-first work does not need a candidate verdict retroactively. Historical candidate approvals retain their required proof. Existing PRs, consumed grants, historical STOPs and acceptance evidence are neither migrated nor upgraded. This compatibility is not a second canonical lifecycle for new work.
@@ -19,7 +21,7 @@ The existing Guard retains three protocol enum values for compatibility. Protoco
 
 ### Native-first NORMAL delivery
 
-After this amendment is lawfully activated at a verified protected merge and the activation boundary is recorded in Issue #108, Native-first is the prospective default for new NORMAL Source objectives. The existing controller-only Native Root may clarify the objective through context-first Grill/Plan using task-relevant protected repository and Issue reads, prepare the exact versioned Work Order, receive the Founder's explicit decision directly, and record the delegated attestation in the owning Issue. Do not require a separate ChatGPT Dispatcher or a mandatory planning ceremony.
+The Native-first amendment was lawfully activated at a verified protected merge and its activation boundary was [recorded in Issue #108](https://github.com/bemoat/web-starter-v2/issues/108#issuecomment-7309228931). Native-first is the prospective default for new NORMAL Source objectives. The existing controller-only Native Root may clarify the objective through context-first Grill/Plan using task-relevant protected repository and Issue reads, prepare the exact versioned Work Order, receive the Founder's explicit decision directly, and record the delegated attestation in the owning Issue. Do not require a separate ChatGPT Dispatcher or a mandatory planning ceremony.
 
 Before Source approval, Root may create or manage only the objective's GitHub Issue metadata (including the proposal and decision record) through an existing authorized Connector when the Founder expressly authorizes those metadata effects. This separate permission grants no Child admission, Source, test, local Git, ref, PR, CI, database, deployment, or merge authority. Read back Issue changes; reconcile existing objectives and avoid duplicates. GitHub Issues are the durable authority record, not an authority grant by themselves.
 
