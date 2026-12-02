@@ -368,11 +368,16 @@ describe('project model sheet contract', () => {
       expect(l1).toContain(requirement)
     }
 
-    const hasSafetyRoute = (source: string) =>
-      /\[Safety kernel\]\(\.\.\/\.\.\/AGENTS\.md#safety-kernel\)/.test(source)
+    const safetyLink = '[Safety kernel](../../AGENTS.md#safety-kernel)'
+    const hasSafetyRoute = (source: string) => {
+      const prose = source.replace(/(`+)[^`\n]*\1/g, '')
+      return /\[[^\]\n]+\]\(\.\.\/\.\.\/AGENTS\.md#safety-kernel\)/.test(prose)
+    }
     expect(hasSafetyRoute(l1)).toBe(true)
-    expect(hasSafetyRoute(l1.replace('../../AGENTS.md#safety-kernel', '../../AGENTS.md#delivery'))).toBe(false)
-    expect(hasSafetyRoute(l1.replace('[Safety kernel](../../AGENTS.md#safety-kernel)', ''))).toBe(false)
+    expect(hasSafetyRoute(l1.replace(safetyLink, '[Root safety](../../AGENTS.md#safety-kernel)'))).toBe(true)
+    expect(hasSafetyRoute(l1.replace(safetyLink, '[Safety kernel](../../AGENTS.md#delivery)'))).toBe(false)
+    expect(hasSafetyRoute(l1.replace(safetyLink, ''))).toBe(false)
+    expect(hasSafetyRoute(l1.replace(safetyLink, `\`${safetyLink}\``))).toBe(false)
 
     for (const detail of [
       '| Command | Effects to account for |',
@@ -482,8 +487,17 @@ describe('project model sheet contract', () => {
     const l1Lines = l1.split(/\r?\n/).map((line) => line.trim())
     const authorityLine = l1Lines.find((line) => line.includes('live task Issue')) ?? ''
     expect(authorityLine).toMatch(/Founder-approved Work Order/)
-    const scopeLine = l1Lines.find((line) => line.includes('applicable Dispatcher or expressly adopting Native-first Root attestation')) ?? ''
-    expect(scopeLine).toMatch(/Dispatcher or expressly adopting Native-first Root attestation/)
+    const scopeLine = l1Lines.find((line) => /Before Source\/test\/Git\/database mutation/i.test(line)) ?? ''
+    const hasAuthorityAlternatives = (line: string) =>
+      /Dispatcher/i.test(line) && /\bor\b/i.test(line) && /Native-first/i.test(line) &&
+      /Root/i.test(line) && /expressly adopt/i.test(line) && /attestation/i.test(line)
+    expect(hasAuthorityAlternatives(scopeLine)).toBe(true)
+    expect(hasAuthorityAlternatives(scopeLine.replace(
+      'applicable Dispatcher or expressly adopting Native-first Root attestation',
+      'Dispatcher attestation or Root attestation for expressly adopting Native-first Work Orders',
+    ))).toBe(true)
+    expect(hasAuthorityAlternatives(scopeLine.replace('Dispatcher or', ''))).toBe(false)
+    expect(hasAuthorityAlternatives(scopeLine.replace('expressly adopting Native-first Root', 'Dispatcher'))).toBe(false)
     const authorityExpansionClause =
       scopeLine.match(/\b(?:no|never)\b[^.;]*\bexpand(?:s)? authority/i)?.[0] ?? ''
     expect(authorityExpansionClause).toMatch(/parent/i)
@@ -540,7 +554,9 @@ describe('project model sheet contract', () => {
       'Authorized local development tasks and tools may read the exact repository-root `.env`',
     )
     expect(agents).toContain('Do not disclose values in prompts, logs, GitHub, or receipts')
-    expect(agents).toContain('Other `.env*` variants and production credentials remain protected')
+    expect(agents).toContain('Other `.env*` variants remain protected')
+    expect(agents).toContain('Never read production credentials')
+    expect(agents).toContain('remote Cloudflare resources or settings, production, migrations, or deployments without separate authority')
     expect(agents).not.toContain('Never read, hash, log, move, or modify `.env`.')
     expect(read('docs/engineering/executor/admission.md')).toContain(
       'Git Delivery Guard inspects exact root `!! .env` metadata only',
