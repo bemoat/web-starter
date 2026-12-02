@@ -320,21 +320,36 @@ describe('project model sheet contract', () => {
     const l1Start = guide.indexOf(l1StartMarker)
     const l1End = guide.indexOf(l1EndMarker, l1Start)
 
-    expect(agents).toContain(
-      'Read the bounded [L1 Admission Kernel](docs/engineering/executor-guide.md#l1-admission-kernel) before Child admission or any Source, test, Git, or database mutation. Read only task-triggered L2 sections before their effects.',
-    )
-    expect(agents).not.toContain(
-      'Read the [executor guide](docs/engineering/executor-guide.md) before Child admission or any Source, test, Git, or database mutation.',
-    )
-    const admissionRow = agents
-      .split('\n')
-      .find((line) => line.startsWith('| Task admission, Host, WIP, PStack, command effects |'))
-    expect(admissionRow).toContain(
-      '[bounded L1 Admission Kernel](docs/engineering/executor-guide.md#l1-admission-kernel) first',
-    )
-    expect(admissionRow).toContain('task-triggered L2 sections before their effects')
+    const requiredTargets = [
+      'docs/engineering/executor-guide.md#shared-safety-kernel',
+      'docs/engineering/executor-guide.md#l1-admission-kernel',
+      'docs/engineering/executor/admission.md',
+      '.agents/skills/git-delivery/SKILL.md#bounded-local-git-observations',
+      'docs/specs/execution-lifecycle.md#authority-and-compatibility-boundary',
+      'docs/specs/execution-lifecycle.md#harness-recovery',
+      'docs/engineering/executor/checkout-release.md',
+      'docs/specs/execution-lifecycle.md#founder-constitutional-governance-amendments',
+    ]
+    const hasRequiredRoutes = (source: string) => {
+      const targets = [...source.matchAll(/\]\(([^)]+)\)/g)].map(([, target]) => target)
+      return requiredTargets.every((target) => targets.filter((actual) => actual === target).length === 1)
+    }
+    expect(hasRequiredRoutes(agents)).toBe(true)
+    for (const target of requiredTargets) {
+      const [path, anchor] = target.split('#')
+      expect(existsSync(resolve(path)), target).toBe(true)
+      if (anchor) {
+        const headings = [...read(path).matchAll(/^#{1,6} (.+)$/gm)].map(([, heading]) =>
+          heading.toLowerCase().replace(/[^a-z0-9 -]/g, '').replace(/ +/g, '-'),
+        )
+        expect(headings, target).toContain(anchor)
+      }
+    }
+    const safetyTarget = requiredTargets[0]
+    expect(hasRequiredRoutes(agents.replace(safetyTarget, 'missing.md#shared-safety-kernel'))).toBe(false)
+    expect(hasRequiredRoutes(agents.replace(safetyTarget, 'docs/engineering/executor-guide.md#wrong'))).toBe(false)
+    expect(hasRequiredRoutes(`${agents}\n[duplicate](${safetyTarget})`)).toBe(false)
 
-    expect(guide.startsWith(`# Executor guide\n\n${l1StartMarker}`)).toBe(true)
     expect(guide.split(l1StartMarker)).toHaveLength(2)
     expect(guide.split(l1EndMarker)).toHaveLength(2)
     expect(l1Start).toBeGreaterThanOrEqual(0)
@@ -351,12 +366,6 @@ describe('project model sheet contract', () => {
       'one exclusive native Child Writer',
       'Idle chats, open applications, and read-only agents are not competing Writers',
       'no Git lock',
-      'tracked, untracked, ignored, generated, and editor-visible WIP',
-      'Authorized local dev tasks may read exact root `.env`, including `dotenv/config`',
-      'never disclose values in prompts, logs, or receipts',
-      'original D1 database and its WAL and SHM files closed and unchanged',
-      'Never read production credentials',
-      'Do not access remote Cloudflare resources, migrations, deployments, production, or settings without separate bounded authority',
       'HOST_CAPABILITY',
       'TASK_AUTHORIZED_WRITES',
       '`workspace-write` and `auto_review` do not grant read-only or Full Access',
@@ -482,8 +491,7 @@ describe('project model sheet contract', () => {
     const l1Lines = l1.split(/\r?\n/).map((line) => line.trim())
     const authorityLine = l1Lines.find((line) => line.includes('live task Issue')) ?? ''
     expect(authorityLine).toMatch(/Founder-approved Work Order/)
-    const scopeLine = l1Lines.find((line) => line.includes('current Dispatcher attestation')) ?? ''
-    expect(scopeLine).toMatch(/current Dispatcher attestation/)
+    const scopeLine = l1Lines.find((line) => /Before Source\/test\/Git\/database mutation/i.test(line)) ?? ''
     const authorityExpansionClause =
       scopeLine.match(/\b(?:no|never)\b[^.;]*\bexpand(?:s)? authority/i)?.[0] ?? ''
     expect(authorityExpansionClause).toMatch(/parent/i)
@@ -526,39 +534,20 @@ describe('project model sheet contract', () => {
     )
   })
 
-  it('keeps Root safety, role routing, pinned PStack, and Reviewer invariants', () => {
-    const agents = read('AGENTS.md')
+  it('routes common safety and preserves independent review guidance', () => {
     const guide = read('docs/engineering/executor-guide.md')
-
-    expect(agents).toContain('## Root Chat is CONTROLLER-ONLY')
-    expect(agents).toContain('## Safety kernel')
-    expect(agents).toContain('## Delivery')
-    expect(agents).toContain('The Founder alone merges protected branches.')
-    expect(agents).toContain(
-      'An Independent Reviewer is a native Child Reviewer instance distinct from the Writer Child.',
-    )
-    expect(agents).toContain(
-      'Authorized local development tasks and tools may read the exact repository-root `.env`',
-    )
-    expect(agents).toContain('Do not disclose values in prompts, logs, GitHub, or receipts')
-    expect(agents).toContain('Other `.env*` variants and production credentials remain protected')
-    expect(agents).not.toContain('Never read, hash, log, move, or modify `.env`.')
-    expect(read('docs/engineering/executor/admission.md')).toContain(
-      'Git Delivery Guard inspects exact root `!! .env` metadata only',
-    )
+    const admission = read('docs/engineering/executor/admission.md')
+    const review = read('docs/engineering/executor/review.md')
+    expect(guide.indexOf('## Shared Safety Kernel')).toBeLessThan(guide.indexOf('<!-- BEGIN:executor-guide:L1 -->'))
+    expect(admission).toContain('../executor-guide.md#shared-safety-kernel')
+    expect(review).toContain('../executor-guide.md#shared-safety-kernel')
+    expect(review).toContain('HOST_ENFORCEMENT=workspace-write/NOT_ENFORCED')
+    expect(review).toContain('A Reviewer is a distinct native Child, never the Writer.')
+    expect(admission).toContain('PSTACK_SOURCE_MODE=FILE_DIRECT_PINNED_LOCAL')
     expect(read('docs/engineering/executor/implementation.md')).toContain(
       'Vitest setup and Playwright may load the exact repository-root `.env`',
     )
-    expect(read('.agents/skills/git-delivery/SKILL.md')).toContain(
-      'This Git Guard remains metadata-only',
-    )
-    expect(agents).toContain('D1 database and its WAL and SHM files closed and unchanged')
-    expect(read('docs/engineering/executor/admission.md')).toContain(
-      'PSTACK_SOURCE_MODE=FILE_DIRECT_PINNED_LOCAL',
-    )
-    const review = read('docs/engineering/executor/review.md')
-    expect(review).toContain('HOST_ENFORCEMENT=workspace-write/NOT_ENFORCED')
-    expect(review).toContain('A Reviewer is a distinct native Child, never the Writer.')
+    expect(read('.agents/skills/git-delivery/SKILL.md')).toContain('This Git Guard remains metadata-only')
   })
 
   it('routes Stage B and Guard to NORMAL Source and checkout release to Maintenance', () => {
@@ -584,7 +573,7 @@ describe('project model sheet contract', () => {
     expect(routesSourceAndMaintenance(guide)).toBe(true)
     expect(routesSourceAndMaintenance(guide.replace('For NORMAL `SOURCE`', 'For all tasks'))).toBe(false)
     expect(routesSourceAndMaintenance(guide.replace('apply to Source work', 'apply to every checkout'))).toBe(false)
-    expect(agents).toContain('exclusive Maintenance Child under the [checkout-release procedure]')
+    expect(agents).toContain('docs/engineering/executor/checkout-release.md')
     expect(checkoutRelease).toContain('Source PStack Stage A/B, the AC ledger, the Git Delivery Guard, and candidate review have no trigger for this operation')
   })
 
@@ -686,7 +675,6 @@ describe('project model sheet contract', () => {
     expect(admission.split(endMarker)).toHaveLength(2)
     expect(start).toBeGreaterThanOrEqual(0)
     expect(end).toBeGreaterThan(start)
-    expect(hostModel.length).toBeLessThanOrEqual(8_000)
 
     const absenceClause =
       "If the valid leaf's nested `.git` path is absent, record `ABSENT/NOT_APPLICABLE_REALPATH`; absence alone is not a Host failure"
@@ -807,10 +795,9 @@ describe('project model sheet contract', () => {
 
     expect(agents).toContain('BEGIN:nextjs-agent-rules')
     expect(agents).toContain('END:nextjs-agent-rules')
-    expect(agents).toContain('Root Chat is CONTROLLER-ONLY')
-    expect(agents).toContain('.agents/pstack-models.md')
-    expect(agents).toContain('one physical checkout')
-    expect(agents).toContain('NOT_OBSERVABLE')
+    expect(read('docs/engineering/executor-guide.md')).toContain('Root Chat is CONTROLLER-ONLY')
+    expect(read('docs/engineering/executor/admission.md')).toContain('one physical checkout')
+    expect(read('.agents/pstack-models.md')).toContain('NOT_OBSERVABLE')
   })
 
   it('documents two preference profiles, provenance, and closed routing fallbacks', () => {

@@ -141,7 +141,7 @@ own delivery.
 
 After protected merge and exact-merge required CI,
 future Founder-personal governance amendments follow
-the protected AGENTS.md constitutional provision.
+the protected [Founder constitutional provision](../specs/execution-lifecycle.md#founder-constitutional-governance-amendments).
 
 No ordinary Agent execution contract is superseded.
 
