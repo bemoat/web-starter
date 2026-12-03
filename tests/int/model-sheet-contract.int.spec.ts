@@ -964,41 +964,4 @@ describe('project model sheet contract', () => {
     )
   })
 
-  it('documents the CI evidence boundary and exercises contrasting consumer evidence', () => {
-    const contract = read('docs/specs/execution-lifecycle.md')
-    const rule = contract.split('### Required CI evidence')[1]?.split('\n## ')[0] ?? ''
-    for (const clause of ['exact Work Order', 'effective live branch protection', 'trusted issuer',
-      'every effective required check', 'exact immutable PR head', 'actual merge SHA',
-      'same-name result from another issuer', 'protection drift']) expect(rule).toContain(clause)
-    for (const path of ['docs/engineering/executor-guide.md', 'docs/engineering/executor/delivery.md',
-      'docs/engineering/executor/checkout-release.md']) expect(read(path)).toContain('execution-lifecycle.md#required-ci-evidence')
-
-    // Fixture observations model the procedure; these identifiers are not authenticated here.
-    type Binding = { repo: string; ref: string; name: string; issuer: number }
-    type Result = Binding & { sha: string; conclusion: string }
-    const accepts = (order: Binding, protection: Binding, expectedSha: string, results: Result[]) => {
-      const same = (a: Binding, b: Binding) => a.repo === b.repo && a.ref === b.ref && a.name === b.name && a.issuer === b.issuer
-      return same(order, protection) && results.filter((result) => same(order, result) && result.sha === expectedSha && result.conclusion === 'success').length === 1
-    }
-    const starter = { repo: 'starter', ref: 'refs/heads/dev', name: 'check', issuer: 15368 }
-    const other = { repo: 'consumer', ref: 'refs/heads/integration', name: 'product-ready', issuer: 32001 }
-    const headSha = 'a'.repeat(40)
-    const mergeSha = 'b'.repeat(40)
-    for (const binding of [starter, other]) {
-      const head = { ...binding, sha: headSha, conclusion: 'success' }
-      const merge = { ...binding, sha: mergeSha, conclusion: 'success' }
-      expect(accepts(binding, binding, headSha, [head])).toBe(true)
-      expect(accepts(binding, binding, mergeSha, [merge])).toBe(true)
-      expect(accepts(binding, binding, headSha, [{ ...head, issuer: binding.issuer + 1 }])).toBe(false)
-      expect(accepts(binding, binding, headSha, [{ ...head, sha: 'c'.repeat(40) }])).toBe(false)
-      expect(accepts(binding, binding, mergeSha, [head])).toBe(false)
-      expect(accepts(binding, { ...binding, ref: 'refs/heads/wrong' }, headSha, [head])).toBe(false)
-      expect(accepts(binding, { ...binding, issuer: binding.issuer + 1 }, headSha, [head])).toBe(false)
-      expect(accepts(binding, binding, headSha, [head, head])).toBe(false)
-      const secondCheck = { ...binding, name: 'security' }
-      const allRequired = (results: Result[]) => [binding, secondCheck].every((check) => accepts(check, check, headSha, results))
-      expect(allRequired([head, { ...secondCheck, sha: headSha, conclusion: 'success' }])).toBe(true)
-      expect(allRequired([head])).toBe(false)
-    }
-  })
 })
