@@ -33,7 +33,7 @@ After the task reaches a useful boundary, use only a GitHub Connector that the t
 
 Post one concise metadata-only comment on the owning Issue. Read the comment back and verify its Issue and Work Order binding and receipt contents. If the POST result is ambiguous, check the owning Issue for a matching receipt before retrying. Match the Issue, Work Order comment URL and ID, trace ID, and attempt. If GitHub is unavailable, mark `GITHUB_SYNC_PENDING` in the task's existing status and continue only the already authorized engineering work. Retry only after checking the Issue for a matching receipt and reconciling live authority again. If the task reaches a materially new boundary, post one final summary comment. Keep the total at two timing comments or fewer for the Work Order. Do not post one comment per event.
 
-Use this shape and omit fields that do not apply:
+Use this example shape and omit fields that do not apply. Bind each actual receipt to its owning repository and Work Order:
 
 ```text
 ISSUE_TIMING_CHECKPOINT

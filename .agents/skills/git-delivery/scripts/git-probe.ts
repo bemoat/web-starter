@@ -6,8 +6,6 @@ import { fileURLToPath } from 'node:url'
 
 const oid = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/
 const digestPattern = /^[a-f0-9]{64}$/
-const dev = 'refs/heads/dev'
-const trackingDev = 'refs/remotes/origin/dev'
 const operationMarkers = new Set([
   'MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD', 'REBASE_HEAD', 'BISECT_START',
   'rebase-apply', 'rebase-merge', 'sequencer',
@@ -283,7 +281,7 @@ function scanLocks(gitDir: string) {
   return { locks: locks.sort(), operations: operations.sort() }
 }
 
-function snapshot(git: GitReader, gitDir: string) {
+function snapshot(git: GitReader, gitDir: string, baseRef: string) {
   const firstRefs = readRefInventory(git, gitDir)
   const branch = git(['symbolic-ref', '--quiet', 'HEAD'], [0, 1]).output.trim()
   const headTarget = git(['symbolic-ref', '--quiet', '--no-recurse', 'HEAD'], [0, 1]).output.trim()
@@ -328,6 +326,7 @@ function snapshot(git: GitReader, gitDir: string) {
     throw new Error('ref inventory changed during the probe')
   }
   const state = {
+    baseRef,
     branch,
     headTarget,
     head,
@@ -339,7 +338,8 @@ function snapshot(git: GitReader, gitDir: string) {
     unobservedIndexEntries,
     ...scanLocks(gitDir),
   }
-  const actionRefs = new Set([dev, trackingDev, branch, upstream.ref].filter(Boolean))
+  const trackingBase = `refs/remotes/origin/${baseRef.slice('refs/heads/'.length)}`
+  const actionRefs = new Set([baseRef, trackingBase, branch, upstream.ref].filter(Boolean))
   const stableState = { ...state, refs: safetyRelevantRefs(firstRefs, actionRefs) }
   return {
     ...state,
@@ -371,9 +371,17 @@ function changedPaths(git: GitReader, before: string, after: string) {
   ]).output)
 }
 
-function releaseStep(git: GitReader, state: Snapshot, merge: string, remoteAncestry: boolean) {
-  if (state.branch !== dev && !state.branch.startsWith('refs/heads/feature/')) {
-    throw new Error('expected dev or the authorized feature checkout')
+function releaseStep(git: GitReader, state: Snapshot, merge: string, remoteAncestry: boolean, baseRef: string) {
+  const trackingBase = `refs/remotes/origin/${baseRef.slice('refs/heads/'.length)}`
+  const baseName = baseRef.slice('refs/heads/'.length)
+  const upstream = git(['for-each-ref', '--format=%(upstream)', '--', baseRef]).output.trim()
+  if (JSON.stringify(configValues(git, `branch.${baseName}.remote`)) !== JSON.stringify(['origin']) ||
+      JSON.stringify(configValues(git, `branch.${baseName}.merge`)) !== JSON.stringify([baseRef]) ||
+      upstream !== trackingBase) {
+    throw new Error('protected base upstream mismatch')
+  }
+  if (state.branch !== baseRef && !state.branch.startsWith('refs/heads/feature/')) {
+    throw new Error('expected protected base or the authorized feature checkout')
   }
   if (state.wip.some((record) => !record.startsWith('?? ') && !record.startsWith('!! '))) {
     throw new Error('tracked or staged WIP blocks checkout release')
@@ -391,8 +399,8 @@ function releaseStep(git: GitReader, state: Snapshot, merge: string, remoteAnces
     }
     return ref.object
   }
-  const local = requiredCommit(dev)
-  const tracking = requiredCommit(trackingDev)
+  const local = requiredCommit(baseRef)
+  const tracking = requiredCommit(trackingBase)
   const active = requiredCommit(state.branch)
   if (active !== state.head) throw new Error('HEAD and branch evidence disagree')
 
@@ -421,7 +429,7 @@ function releaseStep(git: GitReader, state: Snapshot, merge: string, remoteAnces
   }
 
   if (tracking !== merge) return { next: 'FETCH_DEV' }
-  if (state.branch !== dev) return { next: 'SWITCH_DEV' }
+  if (state.branch !== baseRef) return { next: 'SWITCH_DEV' }
   if (local !== merge) return { next: 'FAST_FORWARD_DEV' }
   return { next: 'NO_OP' }
 }
@@ -429,14 +437,17 @@ function releaseStep(git: GitReader, state: Snapshot, merge: string, remoteAnces
 function main(args: string[]) {
   const request = parseArguments(args)
   const { git, gitDir } = checkout()
+  const baseRef = process.env.NMPH_BASE_REF
+  if (!baseRef || !baseRef.startsWith('refs/heads/')) throw new Error('missing protected base ref')
+  git(['check-ref-format', baseRef])
   if (request.verb === 'ancestry') return { ancestor: isAncestor(git, request.before, request.after) }
   if (request.verb === 'changed-paths') return { paths: changedPaths(git, request.before, request.after) }
 
-  const state = snapshot(git, gitDir)
+  const state = snapshot(git, gitDir, baseRef)
   if (request.verb === 'snapshot') return state
   checkSnapshot(state, request)
   if (request.verb === 'check') return { observation: 'STABLE' }
-  return releaseStep(git, state, request.merge, request.ancestry === 'remote-verified')
+  return releaseStep(git, state, request.merge, request.ancestry === 'remote-verified', baseRef)
 }
 
 try {

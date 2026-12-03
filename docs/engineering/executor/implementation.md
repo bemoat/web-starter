@@ -3,20 +3,9 @@
 
 Read before Writer edits or local commands. Keep Source, checks and outputs within the exact Work Order. Only the admitted Writer makes in-scope corrections. Stop before an operation that needs an unapproved path or effect.
 
-Before any command, verify the exact script, configuration, fixtures, outputs and safety of all effects within the Work Order. Confirm output ownership and collision risk before writing. Never run broad suites by default.
+Before any command, verify the exact script, configuration, fixtures, outputs and safety of all effects within the Work Order. Confirm output ownership and collision risk before writing. Never run broad suites by default. The commands and effects below describe Web Starter; other consumers inventory their own exact scripts and Q0 effects.
 
-| Command | Effects to account for |
-| --- | --- |
-| `pnpm run lint` | Runs ESLint across the repository. |
-| `pnpm run typecheck` | Runs TypeScript with `--noEmit`; inspect TypeScript configuration for incremental outputs. |
-| `pnpm run check` | Runs the Cloudflare guard, lint, typecheck, and every integration test. Integration tests use persisted local D1 state. |
-| `pnpm run test:int -- tests/int/<spec>.int.spec.ts` | Configures `.wrangler-test/state/v3`. Determine whether selected tests reach it and verify any applicable fixture. |
-| `pnpm run test:e2e -- tests/e2e/<spec>.spec.ts` | Loads `dotenv/config` through Playwright, starts `pnpm dev`, uses `.wrangler-test/e2e`, can push Payload schema and generated types, changes test data, and writes Playwright reports and results. |
-| `pnpm run test` | Runs integration and E2E suites and combines database, server, secret-file, generated-file, and report effects. |
-| `pnpm run dev` | Starts Next.js. Payload development can generate types and push schema changes to the bound D1 database. |
-| `pnpm run devsafe` | Deletes `.next` and `.open-next`, then starts Next.js. |
-| `pnpm run build` | Runs `next build`, writes build output, and uses `.wrangler-build/state/<pid>`. |
-| `pnpm run generate:types` | Rewrites `cloudflare-env.d.ts` and `src/payload-types.ts`. |
+For Web Starter command examples and effects, see its [README](../../../README.md#local-command-effects). Other consumers inventory their own scripts.
 
 ### Q0 before tests
 

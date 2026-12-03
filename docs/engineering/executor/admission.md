@@ -36,11 +36,7 @@ It must contain one Git worktree. At most one exclusive Source Writer may
 hold custody at a time. Existing exclusive custody rules for Recovery and
 checkout maintenance continue to apply.
 
-The parked Issue #35 checkout remains in place under exclusive Founder
-custody. Its files, refs, Git metadata, dependencies, WIP and data are
-outside active execution scope. Use its recorded Issue custody evidence.
-Any return to execution requires an explicit Founder decision ending the
-park and fresh applicable authority and admission.
+Preserve each parked checkout under its recorded owner and custody. Its files, refs, Git metadata, dependencies, WIP and data remain outside active execution scope. Returning it to execution requires the recorded owner’s explicit decision ending the park and fresh applicable authority and admission.
 
 The Founder designates the canonical execution checkout in the owning Issue
 by exact realpath, repository identity, effective fetch and push destination,
@@ -84,7 +80,9 @@ If Host source selection is observable, confirm the pinned local plugin. A confl
 
 `.agents/harness-policy.json` Registry owns `HP-GIT-001…005`/`HP-PRE-001` meanings/parameters; `.agents/harness-policy.ts` validates/evaluates it. Verify protected blob IDs, import closure, runtime provenance first; versions/copies insufficient. Git Delivery Guard passes observed origin, worktree, WIP, locks, and exact root `.env` metadata to the Adapter, failing closed unless Git rules allow. Check these independently: branch/upstream/ancestry/proof, task authority, Host, Founder, protected data, GitHub. `HP-PRE-001` classifies bounded scratch effects; it never authorizes Git.
 
-Use pre-task checkout acquisition only when the original Work Order explicitly grants it and local `dev` trails live protected `dev`. A separate exclusive Maintenance Child may fetch and fast-forward only after fresh Host, ref, lock, worktree, owner, WIP, and ancestry checks. If already synchronized, verify the authorized no-op and ownership. Terminal PASS or STOP consumes that one-shot. Do not borrow or replay a historical grant.
+For NORMAL, Root and Writer independently bind the approved consumer repository ID and canonical origin, protected ref and live full commit, and fixed-path regular Registry mode and blob at that commit before using the Guard. The Guard verifies the live ref, local protected object and Registry bytes; supplied selectors do not establish authority or provenance by themselves. Recovery retains its explicit Web Starter Registry pin.
+
+Use pre-task checkout acquisition only when the original Work Order explicitly grants it and the selected local base trails its live protected ref. A separate exclusive Maintenance Child may fetch and fast-forward only after fresh Host, ref, lock, worktree, owner, WIP, and ancestry checks. If already synchronized, verify the authorized no-op and ownership. Terminal PASS or STOP consumes that one-shot. Do not borrow or replay a historical grant.
 <!-- END:executor-guide:L2:admission -->
 
 ## Codex compatibility

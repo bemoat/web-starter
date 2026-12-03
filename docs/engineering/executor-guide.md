@@ -39,7 +39,7 @@ For checkout-only `NON_SOURCE` postmerge maintenance, use the Checkout release r
 
 New NORMAL Source Work Orders must select `MANDATORY_PRE_PUBLISH`. Root verifies authority and activation. Missing/conflicting mode means HOLD/STOP. Keep exact pre-activation requirements. Publish/Push requires tested immutable Hn, distinct Reviewer PASS, Root provenance and matching Guard. New Hn requires retest and review. Keep unobserved Native proof NOT_VERIFIED.
 
-Require `App15368` `check=PASS` on the exact immutable PR HEAD. A distinct native Reviewer Child inspects the full diff without changing Source, tests, generated output, Git, database, data, or PR. Record final head, findings, verdict, Host permissions, and before/after no-mutation proof. The Founder alone merges protected branches.
+Require [required CI evidence](../specs/execution-lifecycle.md#required-ci-evidence) on the exact immutable PR HEAD. A distinct native Reviewer Child inspects the full diff without changing Source, tests, generated output, Git, database, data, or PR. Record final head, findings, verdict, Host permissions, and before/after no-mutation proof. The Founder alone merges protected branches.
 
 Reuse unchanged evidence on reentry only within the same authority and applicable Host, owner, ref, WIP, and provenance bounds. Reject stale proof. Adopting tasks may WAIT for pending CI/Reviewer if authority is valid and no dispatch is unresolved. Load Recovery L2 on Resume. STOP on unsafe/unproven effects or absent/conflicting proof outside an authorized HOLD or WAIT. Preserve WIP and never bypass effect gates.
 

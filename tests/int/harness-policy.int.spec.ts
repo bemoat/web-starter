@@ -117,6 +117,22 @@ const evaluateAuthorizedScratch = (
 })
 
 describe('harness policy parser and evaluator', () => {
+  it('accepts distinct canonical GitHub repository identities and rejects malformed origins', () => {
+    const original = 'https://github.com/bemoat/web-starter-v2.git'
+    for (const origin of ['https://github.com/acme/consumer.git', 'https://github.com/example-org/other.repo.git']) {
+      const policy = parseAndValidatePolicy(policyText().replace(original, origin))
+      const facts = defaultFacts()
+      const matching = { ...facts, git: { ...facts.git, origin: { fetchUrls: [origin], pushUrls: [origin] } } }
+      expect(evaluatePolicy(policy, matching).classification.decision).toBe('ALLOW')
+      expect(evaluatePolicy(policy, facts).classification.decision).toBe('STOP')
+    }
+    for (const origin of ['http://github.com/acme/repo.git', 'https://github.com/acme/repo',
+      'https://github.com/acme/../repo.git', 'https://github.com/acme/repo.git?x=1',
+      'https://user@github.com/acme/repo.git', 'https://github.com/acme//repo.git']) {
+      expect(() => parseAndValidatePolicy(policyText().replace(original, origin))).toThrow()
+    }
+  })
+
   it('parses the committed Registry and keeps behavior across whitespace and key-order refactors', () => {
     const source = policyText()
     const importedRegistryWasFrozen = Object.isFrozen(committedRegistry)

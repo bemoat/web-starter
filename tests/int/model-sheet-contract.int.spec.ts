@@ -371,7 +371,7 @@ describe('project model sheet contract', () => {
       '`workspace-write` and `auto_review` do not grant read-only or Full Access',
       'hard model, effort, or budget constraint',
       "repository-local pinned PStack provenance and the Parent's read-only Stage A",
-      '`App15368` `check=PASS` on the exact immutable PR HEAD',
+      '[required CI evidence](../specs/execution-lifecycle.md#required-ci-evidence) on the exact immutable PR HEAD',
       'distinct native Reviewer Child',
       'inspects the full diff without changing Source, tests, generated output, Git, database, data, or PR',
       'Founder alone merges protected branches',
@@ -963,4 +963,5 @@ describe('project model sheet contract', () => {
       'successful spawn or task-card label does not prove model acceptance or runtime identity',
     )
   })
+
 })
