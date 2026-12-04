@@ -44,5 +44,5 @@ L3 Skills and framework guides load only on a real task trigger. Load an existin
 - **Wrangler command or configuration:** read the [Wrangler Skill](../../../.agents/skills/wrangler/SKILL.md) and installed-version source guide before acting.
 - **Next.js code:** read the matching guide under `node_modules/next/dist/docs/` before editing and heed deprecation notices.
 - **Production target:** read the relevant platform Skill and obtain separate bounded authority before any operation.
-- **ChatGPT Dispatcher or Architect role:** use the protected shared Loader, root instructions, and only the selected role Guide at one immutable instruction SHA. That Guide owns the role workflow and user-led Issue discovery. Keep receipts and handoffs in GitHub. The Executor Guide does not replace that bootstrap or grant authority.
+- **Optional architecture consultation:** follow the consumer’s verified, task-triggered read-only consultation route. Advice does not grant authority or replace admission.
 <!-- END:executor-guide:L2:implementation -->

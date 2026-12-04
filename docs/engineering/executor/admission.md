@@ -1,7 +1,7 @@
 <!-- BEGIN:executor-guide:L2:admission -->
 ## Admission
 
-For NORMAL admission, read the [Shared Safety Kernel](../executor-guide.md#shared-safety-kernel), shared Loader and L1 at one verified protected SHA. Bind the command working directory to the Founder-designated canonical realpath before checkout-directed commands and on each new command context. Reconcile the live Issue, exact Work Order, applicable Dispatcher or expressly adopting Native-first Root attestation, and amendments. Retrieve task-relevant PR/CI/review evidence and history for named gaps. The Work Order owns paths, effects, checks, base, mode, and owner.
+For NORMAL admission, read the consumer entrypoint, [Shared Safety Kernel](../executor-guide.md#shared-safety-kernel), L1 and applicable admission instructions at one verified protected SHA. Bind the command working directory to the Founder-designated canonical realpath before checkout-directed commands and on each new command context. Reconcile the live Issue, exact Work Order, applicable Dispatcher or expressly adopting Native-first Root attestation, and amendments. Retrieve task-relevant PR/CI/review evidence and history for named gaps. The Work Order owns paths, effects, checks, base, mode, and owner.
 
 ### Opening observation
 

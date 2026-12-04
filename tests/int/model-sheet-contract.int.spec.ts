@@ -312,6 +312,48 @@ describe('local CI-parity evidence contract', () => {
 })
 
 describe('project model sheet contract', () => {
+  it('keeps portable admission independent while preserving the consumer Architect bootstrap', () => {
+    const root = read('AGENTS.md')
+    const admission = read('docs/engineering/executor/admission.md')
+    const implementation = read('docs/engineering/executor/implementation.md')
+    const architect = read('docs/mission-control/chatgpt-architect-project-instructions.md')
+    const guide = read('docs/mission-control/architect-guide.md')
+    const opening = admission.split('\n\n').find((paragraph) => paragraph.startsWith('For NORMAL admission,')) ?? ''
+    const safetyTarget = '../executor-guide.md#shared-safety-kernel'
+    const portableOpening = (source: string) => {
+      const links = [...source.matchAll(/\]\(([^)]+)\)/g)].map(([, target]) => target)
+      return links.filter((target) => target === safetyTarget).length === 1 &&
+        source.includes('consumer entrypoint') && source.includes('L1 and applicable admission instructions') &&
+        source.includes('one verified protected SHA') && !/shared Loader|mission-control/i.test(source)
+    }
+    expect(portableOpening(opening)).toBe(true)
+    for (const mutant of [
+      opening.replace(safetyTarget, '../executor-guide.md#wrong'),
+      opening.replace('consumer entrypoint', 'unverified entrypoint'),
+      `${opening} [duplicate](${safetyTarget})`,
+      `${opening} Load the shared Loader.`,
+    ]) expect(portableOpening(mutant)).toBe(false)
+    expect(implementation).not.toContain('protected shared Loader')
+    expect(implementation).toContain('task-triggered read-only consultation')
+
+    const roleBullet = root.split(/\r?\n/).find((line) => line.startsWith('- For a ChatGPT Dispatcher or Architect role,')) ?? ''
+    const loader = 'prompts/mission-control/chatgpt-project-loader.md'
+    const hasConsumerBootstrap = (bullet: string) => {
+      const links = [...bullet.matchAll(/\]\(([^)]+)\)/g)].map(([, target]) => target)
+      return links.length === 1 && links[0] === loader && bullet.includes('one immutable protected SHA')
+    }
+    expect(hasConsumerBootstrap(roleBullet)).toBe(true)
+    for (const mutant of [
+      roleBullet.replace(loader, 'prompts/mission-control/missing.md'),
+      roleBullet.replace(`[protected Loader](${loader})`, 'Loader'),
+      `${roleBullet} [duplicate](${loader})`,
+    ]) expect(hasConsumerBootstrap(mutant)).toBe(false)
+    expect(architect).toContain('follow the shared Loader, root `AGENTS.md`, and only `docs/mission-control/architect-guide.md`')
+    expect(guide).toContain('architect-workflows.md')
+    expect(existsSync(resolve(loader))).toBe(true)
+    expect(existsSync(resolve('docs/mission-control/architect-workflows.md'))).toBe(true)
+  })
+
   it('routes admission through bounded L1 and triggered L2 and L3 guidance', () => {
     const agents = read('AGENTS.md')
     const guide = read('docs/engineering/executor-guide.md')

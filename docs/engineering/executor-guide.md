@@ -16,7 +16,7 @@ When an observed STOP is evidenced as false, unsupported, or contradictory, or a
 
 
 
-In active guidance, Orchestrator means Root or Parent; Implementation Agent means Writer; Independent Reviewer means Reviewer; and Maintenance Agent means Maintenance Child. Runtime eligibility and machine identifiers retain their existing meanings.
+In active guidance, Human Owner means the Founder where that authority applies; Orchestrator means Root or Parent; Implementation Agent means Writer; Independent Reviewer means Reviewer; and Maintenance Agent means Maintenance Child. Existing Founder authorities, runtime eligibility and machine identifiers retain their meanings.
 
 <!-- BEGIN:executor-guide:L1 -->
 ## L1 Admission Kernel
