@@ -330,8 +330,9 @@ describe('project model sheet contract', () => {
           return `${resolve(directory, file)}${fragment ? `#${fragment}` : ''}`
         })
     const portableRoutes = (admissionSource: string, implementationSource: string) => {
-      const opening = admissionSource.split('### Opening observation')[0]
-      const openingTargets = linkTargets(opening, 'docs/engineering/executor')
+      const heading = /^ {0,3}#{3}[ \t]+Opening[ \t]+observation[ \t]*#*[ \t]*$/im.exec(admissionSource)
+      if (!heading) return false
+      const openingTargets = linkTargets(admissionSource.slice(0, heading.index), 'docs/engineering/executor')
       const allTargets = [
         ...linkTargets(admissionSource, 'docs/engineering/executor'),
         ...linkTargets(implementationSource, 'docs/engineering/executor'),
@@ -345,10 +346,13 @@ describe('project model sheet contract', () => {
     expect(portableRoutes(admission, implementation)).toBe(true)
     expect(portableRoutes(admission.replace('one verified protected SHA', 'a single verified protected SHA'), implementation)).toBe(true)
     expect(portableRoutes(admission.replace('Shared Safety Kernel', 'Safety rules'), implementation)).toBe(true)
+    expect(portableRoutes(admission.replace('### Opening observation', '###  Opening observation'), implementation)).toBe(true)
+    expect(portableRoutes(admission.replace('### Opening observation', '###\tOpening observation ###'), implementation)).toBe(true)
     for (const [changedAdmission, changedImplementation] of [
       [admission.replace('../executor-guide.md#shared-safety-kernel', '../missing.md#shared-safety-kernel'), implementation],
       [admission.replace('../executor-guide.md#shared-safety-kernel', '../executor-guide.md#wrong'), implementation],
       [admission.replace('### Opening observation', '[duplicate](../executor-guide.md#shared-safety-kernel)\n\n### Opening observation'), implementation],
+      [admission.replace('### Opening observation', '### Other section'), implementation],
       [`${admission}\n[Required instructions](../../../prompts/mission-control/chatgpt-project-loader.md)`, implementation],
       [admission, `${implementation}\n[Required instructions](../../mission-control/architect-guide.md)`],
     ]) expect(portableRoutes(changedAdmission, changedImplementation)).toBe(false)
@@ -356,18 +360,23 @@ describe('project model sheet contract', () => {
     const loader = resolve('prompts/mission-control/chatgpt-project-loader.md')
     const rootTargets = linkTargets(root, '.')
     const hasConsumerBootstrap = (source: string) => {
-      const route = source.split(/\r?\n/).find((line) => /Dispatcher.*Architect/i.test(line)) ?? ''
+      const items = source.match(/^ {0,3}[-*+][ \t]+[^\n]*(?:\n[ \t]+[^\n]*)*/gm) ?? []
+      const route = items.find((item) => /Dispatcher/i.test(item) && /Architect/i.test(item)) ?? ''
       return linkTargets(source, '.').filter((target) => target === loader).length === 1 &&
         linkTargets(route, '.').includes(loader)
     }
     expect(hasConsumerBootstrap(root)).toBe(true)
+    expect(hasConsumerBootstrap(root.replace('Dispatcher or Architect', 'Architect or Dispatcher'))).toBe(true)
+    expect(hasConsumerBootstrap(root.replace('Dispatcher or Architect role,', 'Dispatcher or\n  Architect role,'))).toBe(true)
     expect(rootTargets).toContain(loader)
     for (const mutant of [
       root.replace('prompts/mission-control/chatgpt-project-loader.md', 'prompts/mission-control/missing.md'),
       root.replace('[protected Loader](prompts/mission-control/chatgpt-project-loader.md)', 'Loader'),
       `${root}\n[duplicate](prompts/mission-control/chatgpt-project-loader.md)`,
     ]) expect(hasConsumerBootstrap(mutant)).toBe(false)
-    expect(architect).toMatch(/(?:shared|protected)\s+Loader/i)
+    const mentionsLoader = (source: string) => /\bLoader\b/i.test(source)
+    expect(mentionsLoader(architect)).toBe(true)
+    expect(mentionsLoader(architect.replace('shared Loader', 'verified Loader'))).toBe(true)
     expect(architect).toContain('`AGENTS.md`')
     expect(architect).toContain('`docs/mission-control/architect-guide.md`')
     expect(guide).toContain('architect-workflows.md')
