@@ -13,7 +13,7 @@ Use this section when the Founder asks for a material architecture decision or w
 4. Recommend one direction. State the evidence or decision that would change it.
 5. End with one proposed next action and its owner.
 
-Do not recreate routine Dispatcher, PR, or CI state unless the question depends on it. Advice grants no Source, dispatch, Writer, or merge authority.
+Do not recreate routine Dispatcher, PR, or CI state unless the question depends on it. Advice grants no Source, dispatch, Implementation Agent, or merge authority.
 <!-- END:mission-control:architect:TRADEOFF -->
 
 <!-- BEGIN:mission-control:architect:ADJUDICATION -->

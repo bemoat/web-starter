@@ -58,11 +58,11 @@ limitations=<short factual limitations>
 
 Use full UTC timestamps such as `2026-11-06T02:30:00Z`. If a GitHub comment records a receipt, preserve both `captured_at_utc` and GitHub's separate comment creation time. GitHub timestamps show when the comment was created, not when each checkpoint happened.
 
-Do not include prompts, transcripts, tool inputs, environment values, secrets, file contents, raw session or agent IDs, or tokens. Use a short pseudonymous label only when an ID is needed to distinguish the approved Writer from other observed agents. Never publish a Host event that cannot be bound to the approved Issue and Work Order.
+Do not include prompts, transcripts, tool inputs, environment values, secrets, file contents, raw session or agent IDs, or tokens. Use a short pseudonymous label only when an ID is needed to distinguish the approved Implementation Agent from other observed agents. Never publish a Host event that cannot be bound to the approved Issue and Work Order.
 
 ## Native hook limitation
 
-The [Codex Hooks documentation](https://learn.chatgpt.com/docs/hooks) describes project-local lifecycle hooks and trust review. Repository files and public documentation do not prove that the selected Desktop build supports the needed events, that the project hook layer is trusted, or that a callback belongs to this approved task. A `SessionStart` event may occur before the Work Order is bound. A `SubagentStart` event identifies a parent session and child, but does not prove Writer admission or Stage B.
+The [Codex Hooks documentation](https://learn.chatgpt.com/docs/hooks) describes project-local lifecycle hooks and trust review. Repository files and public documentation do not prove that the selected Desktop build supports the needed events, that the project hook layer is trusted, or that a callback belongs to this approved task. A `SessionStart` event may occur before the Work Order is bound. A `SubagentStart` event identifies a parent session and child, but does not prove Implementation Agent admission or Stage B.
 
 Until the local Desktop build, effective hook policy, exact reviewed hook definition, real callback delivery, task binding, and approved scratch boundary are verified on the actual Host, record `HOOK_DELIVERY_NOT_VERIFIED / CHECKPOINT_ONLY`. Do not install, trust, enable, or run an unreviewed hook. Do not create scratch or change Host settings as part of this fallback.
 

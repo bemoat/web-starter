@@ -5,7 +5,7 @@ description: Record evidenced Unexpected STOP events and run a threshold-qualifi
 
 # Postmortem
 
-Root owns event classification and the read-only RCA. Run this Skill only when its incident conditions are met. Root observes only events and receipts available in the current task. This instruction does not provide continuous monitoring or guarantee cross-session visibility.
+Orchestrator owns event classification and the read-only RCA. Run this Skill only when its incident conditions are met. Orchestrator observes only events and receipts available in the current task. This instruction does not provide continuous monitoring or guarantee cross-session visibility.
 
 ## Contain first
 
@@ -51,9 +51,7 @@ Run an RCA only when either:
 
 Cross-session receipts count only after you verify that they belong to the same active Working Issue and describe distinct events. Do not infer a common class from a hypothesis. Do not count ordinary `EXPECTED` STOPs toward the trigger.
 
-Before running an automatic RCA for a grounded failure class, check the verified Working Issue for an existing advisory for that class. If one exists, do not run another automatic RCA or publish another advisory. A later distinct `UNEXPECTED` event may still receive its own deduplicated factual receipt. Flag material new evidence for Founder-directed follow-up.
-
-For a first RCA, check the same Working Issue again immediately before publication. Publish at most one `POSTMORTEM RCA / ADVISORY — NOT AUTHORIZATION` per failure class per Working Issue.
+Before RCA and immediately before publication, check the verified Working Issue for an existing advisory in that failure class. If one exists, do not run another automatic RCA or publish another advisory. Publish at most one `POSTMORTEM RCA / ADVISORY — NOT AUTHORIZATION` per class per Issue. A later distinct `UNEXPECTED` event may still receive a deduplicated factual receipt; flag material new evidence for Founder-directed follow-up.
 
 Keep the RCA read-only. State the failure class, observed facts, expected gate behavior, exact nonsecret evidence links, `RCA_STATUS=VERIFIED_CAUSE`, `HYPOTHESIS`, or `NOT_VERIFIABLE`, alternative explanations and Host limits, legitimate STOPs, impact only when measured, the matching Issue or `NO_MATCH_FOUND`, the smallest lawful remedy or `NO_ACTION`, falsifiable acceptance and regression criteria, an owner, and any Founder decision needed. Label every hypothesis. Do not invent time, token, or impact figures. State that the advisory grants no implementation authority.
 

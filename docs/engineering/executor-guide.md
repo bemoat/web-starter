@@ -10,24 +10,26 @@ This kernel applies before every governed effect, including checkout-directed ob
 - Keep the preserved D1 database and its WAL and SHM files closed and unchanged unless a distinct Founder-approved operation expressly names them. Do not access remote Cloudflare resources or settings, production, migrations, or deployments without separate authority.
 - Verify actual Host permissions and approval behavior. `auto_review` does not grant Full Access. Do not escalate, add adapters, enable hooks, install PStack, or change Host configuration.
 - Do not add instruction files, CI, dependencies, plugins, hooks, loaders, routers, or other files outside the approved Work Order.
-- For NORMAL, non-adopting Recovery and separately authorized checkout release, retain the applicable existing STOP and preservation rules on missing authority, checkout, ownership, Host permissions, provenance, WIP, data identity, scope, CI, or Reviewer independence. For expressly adopting Recovery, block the affected effect and preserve state when a required predicate is not satisfied; classify recoverable deficiencies and terminal outcomes under the activated lifecycle Spec. Missing evidence never grants mutation permission. Invalid or unprovable authority, unsafe state, actual required-operation denial, unresolved consequential dispatch and other governing terminal conditions remain fail-closed terminal STOP. Do not broaden HOLD to historical or consumed grants or separate checkout-release one-shots.
+- For NORMAL, non-adopting Recovery and separately authorized checkout release, retain the applicable existing STOP and preservation rules on missing authority, checkout, ownership, Host permissions, provenance, WIP, data identity, scope, CI, or reviewer independence. For expressly adopting Recovery, block the affected effect and preserve state when a required predicate is not satisfied; classify recoverable deficiencies and terminal outcomes under the activated lifecycle Spec. Missing evidence never grants mutation permission. Invalid or unprovable authority, unsafe state, actual required-operation denial, unresolved consequential dispatch and other governing terminal conditions remain fail-closed terminal STOP. Do not broaden HOLD to historical or consumed grants or separate checkout-release one-shots.
 
 When an observed STOP is evidenced as false, unsupported, or contradictory, or an actual unexpected hazardous event occurred, read `.agents/skills/postmortem/SKILL.md` at the next safe checkpoint for the Issue-scoped receipt and RCA threshold. Contain the STOP and escalate serious risk immediately; do not preload the Skill or invoke it for ordinary expected STOPs.
 
 
+
+In active guidance, Orchestrator means Root or Parent; Implementation Agent means Writer; Independent Reviewer means Reviewer; and Maintenance Agent means Maintenance Child. Runtime eligibility and machine identifiers retain their existing meanings.
 
 <!-- BEGIN:executor-guide:L1 -->
 ## L1 Admission Kernel
 
 The live task Issue and Founder-approved Work Order own authority. The [Shared Safety Kernel](#shared-safety-kernel) owns common safety.
 
-Root Chat is CONTROLLER-ONLY in NORMAL mode. Root never writes Source, tests, generated output, Git state, commits, or PRs. Stop if no eligible exclusive Child can run; use the applicable [Admission](executor/admission.md#host-owner-and-checkout) and [Review](executor/review.md#review) procedures.
+Orchestrator is CONTROLLER-ONLY in NORMAL mode. Orchestrator never writes Source, tests, generated output, Git state, commits, or PRs. Stop if no eligible exclusive Child can run; follow Admission and Review.
 
 Before Source/test/Git/database mutation, reconcile the live Issue, exact Founder Work Order, and applicable Dispatcher or expressly adopting Native-first Root attestation. Verify scope/effects/owner/base/delivery/amendments/supersession; no parent Issue, prior approval, resource, or instruction branch expands authority.
 
-For NORMAL `SOURCE`, keep the same Root and one exclusive native Child Writer. Verify repository-local pinned PStack provenance and the Parent's read-only Stage A. Complete Writer Stage B before Source effects. Root verifies Stage B, Guard, and feature ref/base/HEAD before `SOURCE_MUTATION_ALLOWED`. Without it, report `SOURCE_MUTATION_NOT_AUTHORIZED` and zero Source edits.
+For NORMAL `SOURCE`, keep the same Orchestrator and one exclusive native Implementation Agent. Verify repository-local pinned PStack provenance and the Orchestrator's read-only Stage A. Complete Implementation Agent Stage B before Source effects. Orchestrator verifies Stage B, Guard, and feature ref/base/HEAD before `SOURCE_MUTATION_ALLOWED`. Without it, report `SOURCE_MUTATION_NOT_AUTHORIZED` and zero Source edits.
 
-Verify canonical physical checkout, `origin`, branch, HEAD, live protected ref, and applicable PR head. Require one worktree, no Git lock at the effect boundary, exclusive custody bound to checkout, ref and WIP, and no pending effect. Idle chats, open applications, and read-only agents are not competing Writers.
+Verify canonical physical checkout, `origin`, branch, HEAD, live protected ref, and applicable PR head. Require one worktree, no Git lock at the effect boundary, exclusive custody bound to checkout, ref and WIP, and no pending effect. Idle chats, open applications, and read-only agents are not competing mutators.
 
 Apply the [Shared Safety Kernel](#shared-safety-kernel) to WIP and protected data. Preserve editor-visible WIP; record missing editor state as `EDITOR_UI/UNSAVED_BUFFER_STATE=NOT_OBSERVABLE` and stop on conflicts.
 
@@ -35,27 +37,27 @@ Record `HOST_CAPABILITY` separately from `TASK_AUTHORIZED_WRITES`. Verify writab
 
 Record requested model and effort, Host selection and acceptance, and runtime separately. Stop on a rejected Child or hard model, effort, or budget constraint violation.
 
-For checkout-only `NON_SOURCE` postmerge maintenance, use the Checkout release route and admit one exclusive Maintenance Child under the unused grant. NORMAL Source PStack Stage A/B, the AC ledger, Git Delivery Guard, and candidate review apply to Source work. The maintenance route requires common safety, exact-merge evidence, and a fresh pre-effect check. `HARNESS_RECOVERY` follows the separate [Recovery contract](../specs/execution-lifecycle.md#harness-recovery).
+For checkout-only `NON_SOURCE` postmerge maintenance, use the Checkout release route and admit one exclusive Maintenance Agent under the unused grant. NORMAL Source PStack Stage A/B, the AC ledger, Git Delivery Guard, and candidate review apply to Source work. The maintenance route requires common safety, exact-merge evidence, and a fresh pre-effect check. `HARNESS_RECOVERY` follows the separate [Recovery contract](../specs/execution-lifecycle.md#harness-recovery).
 
-New NORMAL Source Work Orders must select `MANDATORY_PRE_PUBLISH`. Root verifies authority and activation. Missing/conflicting mode means HOLD/STOP. Keep exact pre-activation requirements. Publish/Push requires tested immutable Hn, distinct Reviewer PASS, Root provenance and matching Guard. New Hn requires retest and review. Keep unobserved Native proof NOT_VERIFIED.
+New NORMAL Source Work Orders must select `MANDATORY_PRE_PUBLISH`. Orchestrator verifies authority and activation. Missing/conflicting mode means HOLD/STOP. Keep exact pre-activation requirements. Publish/Push requires tested immutable Hn, Independent Reviewer PASS, Orchestrator provenance and matching Guard. New Hn requires retest and review. Keep unobserved Native proof NOT_VERIFIED.
 
-Require [required CI evidence](../specs/execution-lifecycle.md#required-ci-evidence) on the exact immutable PR HEAD. A distinct native Reviewer Child inspects the full diff without changing Source, tests, generated output, Git, database, data, or PR. Record final head, findings, verdict, Host permissions, and before/after no-mutation proof. The Founder alone merges protected branches.
+Require [required CI evidence](../specs/execution-lifecycle.md#required-ci-evidence) on the exact immutable PR HEAD. A distinct native Independent Reviewer inspects the full diff without changing Source, tests, generated output, Git, database, data, or PR. Record final head, findings, verdict, Host permissions, and before/after no-mutation proof. The Founder alone merges protected branches.
 
-Reuse unchanged evidence on reentry only within the same authority and applicable Host, owner, ref, WIP, and provenance bounds. Reject stale proof. Adopting tasks may WAIT for pending CI/Reviewer if authority is valid and no dispatch is unresolved. Load Recovery L2 on Resume. STOP on unsafe/unproven effects or absent/conflicting proof outside an authorized HOLD or WAIT. Preserve WIP and never bypass effect gates.
+Reuse unchanged evidence on reentry only within the same authority and applicable Host, owner, ref, WIP, and provenance bounds. Reject stale proof. Adopting tasks may WAIT for pending CI/Independent Reviewer if authority is valid and no dispatch is unresolved. Load Recovery L2 on Resume. STOP on unsafe/unproven effects or absent/conflicting proof outside an authorized HOLD or WAIT. Preserve WIP and never bypass effect gates.
 
 Before the first checkout-directed Git observation, follow the protected opening order in [Admission](executor/admission.md#opening-observation).
 
 ### Read task-triggered guidance only
 
 - Host/model, checkout/WIP, owner, PStack: [Admission](executor/admission.md).
-- Writer, source, commands, platform: [Implementation](executor/implementation.md).
-- Pre-PR/final-HEAD Reviewer: [Review](executor/review.md).
+- Implementation Agent, source, commands, platform: [Implementation](executor/implementation.md).
+- Pre-PR/final-HEAD Independent Reviewer: [Review](executor/review.md).
 - Git Flow, PR/CI, current-base: [Delivery](executor/delivery.md).
 - Authorized checkout-only postmerge maintenance: [Checkout release](executor/checkout-release.md).
 - STOP, reentry, grants: [Recovery](executor/recovery.md).
 - V2 mode/phase: [Spec](../specs/execution-lifecycle.md); design: [ADR](../adr/execution-lifecycle-adr.md).
 
-L2 size is advisory: warn above 8,000 characters; above 12,000, consider trigger-based refactoring after removing duplication. Never block admission or delivery on L2 length alone.
+L2 size is advisory: warn above 8,000 characters; above 12,000, consider trigger-based refactoring after removing duplication. Never block on L2 length alone.
 
-Load an existing L3 Skill or framework guide only when its trigger occurs. Do not read unrelated L2 or L3 material. Before any command, verify its script, configuration, fixture, output paths, and effects against the Work Order. Do not run broad suites by default.
+Load an existing L3 Skill or framework guide only when its trigger occurs; do not read unrelated guidance. Before any command, verify its script, configuration, fixture, output paths, and effects against the Work Order. Do not run broad suites by default.
 <!-- END:executor-guide:L1 -->

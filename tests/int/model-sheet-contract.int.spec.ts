@@ -234,7 +234,7 @@ describe('local CI-parity evidence contract', () => {
     expect(implementation).toContain(`../../../${ciWorkflowPath}`)
     expect(implementation).toContain(`../../../${packageManifestPath}`)
     expect(review).toContain('implementation.md#local-ci-parity-evidence')
-    expect(review).toContain('The Reviewer inspects evidence read-only and does not dispatch effectful tests.')
+    expect(review).toContain('The Independent Reviewer inspects evidence read-only and does not dispatch effectful tests.')
     expect(checks.map(({ invocation }) => invocation)).toEqual([
       'pnpm run guard:cloudflare-env',
       'pnpm run lint',
@@ -360,19 +360,19 @@ describe('project model sheet contract', () => {
 
     for (const requirement of [
       'live task Issue and Founder-approved Work Order',
-      'Root Chat is CONTROLLER-ONLY',
+      'Orchestrator is CONTROLLER-ONLY',
       'canonical physical checkout',
       'live protected ref',
-      'one exclusive native Child Writer',
-      'Idle chats, open applications, and read-only agents are not competing Writers',
+      'one exclusive native Implementation Agent',
+      'Idle chats, open applications, and read-only agents are not competing mutators',
       'no Git lock',
       'HOST_CAPABILITY',
       'TASK_AUTHORIZED_WRITES',
       '`workspace-write` and `auto_review` do not grant read-only or Full Access',
       'hard model, effort, or budget constraint',
-      "repository-local pinned PStack provenance and the Parent's read-only Stage A",
+      "repository-local pinned PStack provenance and the Orchestrator's read-only Stage A",
       '[required CI evidence](../specs/execution-lifecycle.md#required-ci-evidence) on the exact immutable PR HEAD',
-      'distinct native Reviewer Child',
+      'distinct native Independent Reviewer',
       'inspects the full diff without changing Source, tests, generated output, Git, database, data, or PR',
       'Founder alone merges protected branches',
       'Reuse unchanged evidence on reentry only within the same authority',
@@ -446,8 +446,8 @@ describe('project model sheet contract', () => {
 
     const directRoutes = [
       '- Host/model, checkout/WIP, owner, PStack: [Admission](executor/admission.md).',
-      '- Writer, source, commands, platform: [Implementation](executor/implementation.md).',
-      '- Pre-PR/final-HEAD Reviewer: [Review](executor/review.md).',
+      '- Implementation Agent, source, commands, platform: [Implementation](executor/implementation.md).',
+      '- Pre-PR/final-HEAD Independent Reviewer: [Review](executor/review.md).',
       '- Git Flow, PR/CI, current-base: [Delivery](executor/delivery.md).',
       '- Authorized checkout-only postmerge maintenance: [Checkout release](executor/checkout-release.md).',
       '- STOP, reentry, grants: [Recovery](executor/recovery.md).',
@@ -542,7 +542,7 @@ describe('project model sheet contract', () => {
     expect(admission).toContain('../executor-guide.md#shared-safety-kernel')
     expect(review).toContain('../executor-guide.md#shared-safety-kernel')
     expect(review).toContain('HOST_ENFORCEMENT=workspace-write/NOT_ENFORCED')
-    expect(review).toContain('A Reviewer is a distinct native Child, never the Writer.')
+    expect(review).toContain('An Independent Reviewer is a distinct native Child, never the Implementation Agent.')
     expect(admission).toContain('PSTACK_SOURCE_MODE=FILE_DIRECT_PINNED_LOCAL')
     expect(read('docs/engineering/executor/implementation.md')).toContain(
       'Vitest setup and Playwright may load the exact repository-root `.env`',
@@ -559,11 +559,11 @@ describe('project model sheet contract', () => {
       const sourceRoute = paragraphs.find((text) => text.startsWith('For NORMAL `SOURCE`'))
       const maintenanceRoute = paragraphs.find((text) => text.startsWith('For checkout-only `NON_SOURCE`'))
       return Boolean(
-        sourceRoute?.includes('Complete Writer Stage B before Source effects') &&
-          sourceRoute.includes('Root verifies Stage B, Guard') &&
+        sourceRoute?.includes('Complete Implementation Agent Stage B before Source effects') &&
+          sourceRoute.includes('Orchestrator verifies Stage B, Guard') &&
           sourceRoute.includes('SOURCE_MUTATION_ALLOWED') &&
           maintenanceRoute?.includes('Checkout release route') &&
-          maintenanceRoute.includes('exclusive Maintenance Child under the unused grant') &&
+          maintenanceRoute.includes('exclusive Maintenance Agent under the unused grant') &&
           maintenanceRoute.includes('apply to Source work') &&
           maintenanceRoute.includes('common safety, exact-merge evidence, and a fresh pre-effect check') &&
           !source.includes('complete Stage B before any mutation'),
@@ -593,7 +593,7 @@ describe('project model sheet contract', () => {
     const guide = read('docs/engineering/executor-guide.md')
     expect(guide).toContain('Reject stale proof')
     expect(guide).toContain(
-      'WAIT for pending CI/Reviewer if authority is valid and no dispatch is unresolved',
+      'WAIT for pending CI/Independent Reviewer if authority is valid and no dispatch is unresolved',
     )
     expect(guide).toContain(
       'STOP on unsafe/unproven effects or absent/conflicting proof outside an authorized HOLD or WAIT',
@@ -606,8 +606,8 @@ describe('project model sheet contract', () => {
     const legacyTrigger =
       'Load this document only when the L2 Git and review route admits an independent final-head Reviewer for an authorized Source task.'
     const currentTrigger =
-      'Load this document only when `docs/engineering/executor/review.md` admits an independent final-head Reviewer for an authorized Source task.'
-    const acceptanceLink = '[Reviewer acceptance contract](../reviewer-acceptance.md)'
+      'Load this document only when `docs/engineering/executor/review.md` admits an independent final-head Independent Reviewer for an authorized Source task.'
+    const acceptanceLink = '[Independent Reviewer acceptance contract](../reviewer-acceptance.md)'
     const candidateStart = review.indexOf('<!-- review:candidate -->')
     const finalHeadStart = review.indexOf('### Independent immutable final-HEAD route')
     const candidateRoute = review.slice(candidateStart, finalHeadStart)
@@ -645,7 +645,7 @@ describe('project model sheet contract', () => {
         acceptance,
         review.replace(
           acceptanceLink,
-          '[Reviewer acceptance contract](../../reviewer-acceptance.md)',
+          '[Independent Reviewer acceptance contract](../../reviewer-acceptance.md)',
         ),
       ],
       [acceptance, review.replace(acceptanceLink, '')],
@@ -795,7 +795,7 @@ describe('project model sheet contract', () => {
 
     expect(agents).toContain('BEGIN:nextjs-agent-rules')
     expect(agents).toContain('END:nextjs-agent-rules')
-    expect(read('docs/engineering/executor-guide.md')).toContain('Root Chat is CONTROLLER-ONLY')
+    expect(read('docs/engineering/executor-guide.md')).toContain('Orchestrator is CONTROLLER-ONLY')
     expect(read('docs/engineering/executor/admission.md')).toContain('one physical checkout')
     expect(read('.agents/pstack-models.md')).toContain('NOT_OBSERVABLE')
   })
@@ -945,7 +945,7 @@ describe('project model sheet contract', () => {
     const reviewer = read('.cursor/agents/bemoat-reviewer.md')
     const solver = read('.cursor/agents/bemoat-solver.md')
 
-    expect(writer).toContain('Do not create a nested Writer')
+    expect(writer).toContain('Do not create a nested Implementation Agent')
     expect(writer).toContain('existing checkout')
     expect(reviewer).toContain('exact final PR HEAD')
     expect(reviewer).toContain('NOT_VERIFIABLE')
