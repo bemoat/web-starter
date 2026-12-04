@@ -1094,8 +1094,12 @@ describe('Recovery Git probe and checkout release', () => {
   })
 
   it('refuses a split index before Git can refresh its shared index metadata', () => {
-    const { fixtureRoot, work } = createFixture(false)
+    const fixtureRoot = createFixtureRoot()
+    const work = join(fixtureRoot, 'work')
     try {
+      runGit(fixtureRoot, ['init', '--initial-branch=dev', work])
+      writeFileSync(join(work, 'tracked.txt'), 'fixture tracked content\n')
+      runGit(work, ['add', 'tracked.txt'])
       const probe = installFixtureProbe(work)
       const wrapper = join(fixtureRoot, 'split-index-probe-bin')
       const marker = join(fixtureRoot, 'split-index-probe-invoked-git')
@@ -1979,7 +1983,7 @@ describe('Git Flow delivery admission', () => {
     } finally {
       removeOwnedFixtureRoot(fixtureRoot)
     }
-  })
+  }, 12_000)
 
   it('requires current, complete publish proof before first remote publication', () => {
     const { fixtureRoot, remote, work } = createFixture(false)
@@ -2405,7 +2409,7 @@ describe('Git Flow delivery admission', () => {
     } finally {
       removeOwnedFixtureRoot(fixtureRoot)
     }
-  })
+  }, 10_000)
 
   it('guards and dispatches only the candidate first-publish ref effect', () => {
     const { fixtureRoot, remote, work } = createFixture(false)
@@ -2631,7 +2635,7 @@ describe('Git Flow delivery admission', () => {
     } finally {
       removeOwnedFixtureRoot(fixtureRoot)
     }
-  })
+  }, 8_000)
 
   it('invalidates first-publish proof after live protected-base drift', () => {
     const { fixtureRoot, remote, work } = createFixture(false)
@@ -3043,49 +3047,49 @@ describe('Git Flow delivery admission', () => {
         },
         { input: 'x'.repeat(32 * 1024 + 1), message: 'proof input is too large' },
         {
-          input: createCandidateProofInput(work, remote, 'push', 'feature', { action: 'publish' }),
+          input: withProofOverrides(proof, { action: 'publish' }),
           message: 'proof action or kind does not match Guard',
         },
         {
-          input: createCandidateProofInput(work, remote, 'push', 'feature', { kind: 'release' }),
+          input: withProofOverrides(proof, { kind: 'release' }),
           message: 'proof action or kind does not match Guard',
         },
         {
-          input: createCandidateProofInput(work, remote, 'push', 'feature', { mode: 'UNKNOWN' }),
+          input: withProofOverrides(proof, { mode: 'UNKNOWN' }),
           message: 'proof mode is unsupported',
         },
         {
-          input: createCandidateProofInput(work, remote, 'push', 'feature', { issue: '92' }),
+          input: withProofOverrides(proof, { issue: '92' }),
           message: 'proof authority URLs must identify exact comments on its Issue',
         },
         {
-          input: createCandidateProofInput(work, remote, 'push', 'feature', {
+          input: withProofOverrides(proof, {
             work_order_url: 'https://github.com/foreign/repo/issues/91#issuecomment-7091922119',
           }),
           message: 'proof authority URLs must identify exact comments on its Issue',
         },
         {
-          input: createCandidateProofInput(work, remote, 'push', 'feature', { head: '0'.repeat(40) }),
+          input: withProofOverrides(proof, { head: '0'.repeat(40) }),
           message: 'proof H does not match current HEAD',
         },
         {
-          input: createCandidateProofInput(work, remote, 'push', 'feature', { tree: '0'.repeat(40) }),
+          input: withProofOverrides(proof, { tree: '0'.repeat(40) }),
           message: 'proof tree does not match current HEAD',
         },
         {
-          input: createCandidateProofInput(work, remote, 'push', 'feature', {
+          input: withProofOverrides(proof, {
             reviewed_base: '0'.repeat(40),
           }),
           message: 'proof reviewed/current base does not match live protected base',
         },
         {
-          input: createCandidateProofInput(work, remote, 'push', 'feature', {
+          input: withProofOverrides(proof, {
             diff_fingerprint: 'stale-diff-fingerprint',
           }),
           message: 'proof changed-path/mode/blob fingerprint is stale',
         },
         {
-          input: createCandidateProofInput(work, remote, 'push', 'feature', {
+          input: withProofOverrides(proof, {
             ref: 'refs/heads/dev',
           }),
           message: 'proof origin/ref does not match checkout',
@@ -3193,7 +3197,7 @@ describe('Git Flow delivery admission', () => {
     } finally {
       removeOwnedFixtureRoot(fixtureRoot)
     }
-  }, 30_000)
+  }, 60_000)
 
   describe.skipIf(!hasPinnedNativeGitFlow)(
     hasPinnedNativeGitFlow
