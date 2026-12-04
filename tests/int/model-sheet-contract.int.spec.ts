@@ -234,7 +234,7 @@ describe('local CI-parity evidence contract', () => {
     expect(implementation).toContain(`../../../${ciWorkflowPath}`)
     expect(implementation).toContain(`../../../${packageManifestPath}`)
     expect(review).toContain('implementation.md#local-ci-parity-evidence')
-    expect(review).toContain('The Reviewer inspects evidence read-only and does not dispatch effectful tests.')
+    expect(review).toContain('The Independent Reviewer inspects evidence read-only and does not dispatch effectful tests.')
     expect(checks.map(({ invocation }) => invocation)).toEqual([
       'pnpm run guard:cloudflare-env',
       'pnpm run lint',
@@ -312,6 +312,78 @@ describe('local CI-parity evidence contract', () => {
 })
 
 describe('project model sheet contract', () => {
+  it('keeps portable admission independent while preserving the consumer Architect bootstrap', () => {
+    const root = read('AGENTS.md')
+    const admission = read('docs/engineering/executor/admission.md')
+    const implementation = read('docs/engineering/executor/implementation.md')
+    const executorGuide = read('docs/engineering/executor-guide.md')
+    const architect = read('docs/mission-control/chatgpt-architect-project-instructions.md')
+    const guide = read('docs/mission-control/architect-guide.md')
+    const safety = `${resolve('docs/engineering/executor-guide.md')}#shared-safety-kernel`
+    const missionControlRoots = [resolve('docs/mission-control'), resolve('prompts/mission-control')]
+    const linkTargets = (source: string, directory: string) =>
+      [...source.matchAll(/\]\(([^)]+)\)/g)]
+        .map(([, target]) => target)
+        .filter((target) => target && !/^[a-z][a-z0-9+.-]*:/i.test(target))
+        .map((target) => {
+          const [file, fragment] = target.split('#')
+          return `${resolve(directory, file)}${fragment ? `#${fragment}` : ''}`
+        })
+    const portableRoutes = (admissionSource: string, implementationSource: string) => {
+      const heading = /^ {0,3}#{3}[ \t]+Opening[ \t]+observation[ \t]*#*[ \t]*$/im.exec(admissionSource)
+      if (!heading) return false
+      const openingTargets = linkTargets(admissionSource.slice(0, heading.index), 'docs/engineering/executor')
+      const allTargets = [
+        ...linkTargets(admissionSource, 'docs/engineering/executor'),
+        ...linkTargets(implementationSource, 'docs/engineering/executor'),
+        ...linkTargets(executorGuide, 'docs/engineering'),
+      ]
+      return openingTargets.filter((target) => target === safety).length === 1 &&
+        allTargets.every((target) => missionControlRoots.every((rootPath) =>
+          target.split('#')[0] !== rootPath && !target.startsWith(`${rootPath}/`),
+        ))
+    }
+    expect(portableRoutes(admission, implementation)).toBe(true)
+    expect(portableRoutes(admission.replace('one verified protected SHA', 'a single verified protected SHA'), implementation)).toBe(true)
+    expect(portableRoutes(admission.replace('Shared Safety Kernel', 'Safety rules'), implementation)).toBe(true)
+    expect(portableRoutes(admission.replace('### Opening observation', '###  Opening observation'), implementation)).toBe(true)
+    expect(portableRoutes(admission.replace('### Opening observation', '###\tOpening observation ###'), implementation)).toBe(true)
+    for (const [changedAdmission, changedImplementation] of [
+      [admission.replace('../executor-guide.md#shared-safety-kernel', '../missing.md#shared-safety-kernel'), implementation],
+      [admission.replace('../executor-guide.md#shared-safety-kernel', '../executor-guide.md#wrong'), implementation],
+      [admission.replace('### Opening observation', '[duplicate](../executor-guide.md#shared-safety-kernel)\n\n### Opening observation'), implementation],
+      [admission.replace('### Opening observation', '### Other section'), implementation],
+      [`${admission}\n[Required instructions](../../../prompts/mission-control/chatgpt-project-loader.md)`, implementation],
+      [admission, `${implementation}\n[Required instructions](../../mission-control/architect-guide.md)`],
+    ]) expect(portableRoutes(changedAdmission, changedImplementation)).toBe(false)
+
+    const loader = resolve('prompts/mission-control/chatgpt-project-loader.md')
+    const rootTargets = linkTargets(root, '.')
+    const hasConsumerBootstrap = (source: string) => {
+      const items = source.match(/^ {0,3}[-*+][ \t]+[^\n]*(?:\n[ \t]+[^\n]*)*/gm) ?? []
+      const route = items.find((item) => /Dispatcher/i.test(item) && /Architect/i.test(item)) ?? ''
+      return linkTargets(source, '.').filter((target) => target === loader).length === 1 &&
+        linkTargets(route, '.').includes(loader)
+    }
+    expect(hasConsumerBootstrap(root)).toBe(true)
+    expect(hasConsumerBootstrap(root.replace('Dispatcher or Architect', 'Architect or Dispatcher'))).toBe(true)
+    expect(hasConsumerBootstrap(root.replace('Dispatcher or Architect role,', 'Dispatcher or\n  Architect role,'))).toBe(true)
+    expect(rootTargets).toContain(loader)
+    for (const mutant of [
+      root.replace('prompts/mission-control/chatgpt-project-loader.md', 'prompts/mission-control/missing.md'),
+      root.replace('[protected Loader](prompts/mission-control/chatgpt-project-loader.md)', 'Loader'),
+      `${root}\n[duplicate](prompts/mission-control/chatgpt-project-loader.md)`,
+    ]) expect(hasConsumerBootstrap(mutant)).toBe(false)
+    const mentionsLoader = (source: string) => /\bLoader\b/i.test(source)
+    expect(mentionsLoader(architect)).toBe(true)
+    expect(mentionsLoader(architect.replace('shared Loader', 'verified Loader'))).toBe(true)
+    expect(architect).toContain('`AGENTS.md`')
+    expect(architect).toContain('`docs/mission-control/architect-guide.md`')
+    expect(guide).toContain('architect-workflows.md')
+    expect(existsSync(loader)).toBe(true)
+    expect(existsSync(resolve('docs/mission-control/architect-workflows.md'))).toBe(true)
+  })
+
   it('routes admission through bounded L1 and triggered L2 and L3 guidance', () => {
     const agents = read('AGENTS.md')
     const guide = read('docs/engineering/executor-guide.md')
@@ -360,19 +432,19 @@ describe('project model sheet contract', () => {
 
     for (const requirement of [
       'live task Issue and Founder-approved Work Order',
-      'Root Chat is CONTROLLER-ONLY',
+      'Orchestrator is CONTROLLER-ONLY',
       'canonical physical checkout',
       'live protected ref',
-      'one exclusive native Child Writer',
-      'Idle chats, open applications, and read-only agents are not competing Writers',
+      'one exclusive native Implementation Agent',
+      'Idle chats, open applications, and read-only agents are not competing mutators',
       'no Git lock',
       'HOST_CAPABILITY',
       'TASK_AUTHORIZED_WRITES',
       '`workspace-write` and `auto_review` do not grant read-only or Full Access',
       'hard model, effort, or budget constraint',
-      "repository-local pinned PStack provenance and the Parent's read-only Stage A",
+      "repository-local pinned PStack provenance and the Orchestrator's read-only Stage A",
       '[required CI evidence](../specs/execution-lifecycle.md#required-ci-evidence) on the exact immutable PR HEAD',
-      'distinct native Reviewer Child',
+      'distinct native Independent Reviewer',
       'inspects the full diff without changing Source, tests, generated output, Git, database, data, or PR',
       'Founder alone merges protected branches',
       'Reuse unchanged evidence on reentry only within the same authority',
@@ -446,8 +518,8 @@ describe('project model sheet contract', () => {
 
     const directRoutes = [
       '- Host/model, checkout/WIP, owner, PStack: [Admission](executor/admission.md).',
-      '- Writer, source, commands, platform: [Implementation](executor/implementation.md).',
-      '- Pre-PR/final-HEAD Reviewer: [Review](executor/review.md).',
+      '- Implementation Agent, source, commands, platform: [Implementation](executor/implementation.md).',
+      '- Pre-PR/final-HEAD Independent Reviewer: [Review](executor/review.md).',
       '- Git Flow, PR/CI, current-base: [Delivery](executor/delivery.md).',
       '- Authorized checkout-only postmerge maintenance: [Checkout release](executor/checkout-release.md).',
       '- STOP, reentry, grants: [Recovery](executor/recovery.md).',
@@ -542,7 +614,7 @@ describe('project model sheet contract', () => {
     expect(admission).toContain('../executor-guide.md#shared-safety-kernel')
     expect(review).toContain('../executor-guide.md#shared-safety-kernel')
     expect(review).toContain('HOST_ENFORCEMENT=workspace-write/NOT_ENFORCED')
-    expect(review).toContain('A Reviewer is a distinct native Child, never the Writer.')
+    expect(review).toContain('An Independent Reviewer is a distinct native Child, never the Implementation Agent.')
     expect(admission).toContain('PSTACK_SOURCE_MODE=FILE_DIRECT_PINNED_LOCAL')
     expect(read('docs/engineering/executor/implementation.md')).toContain(
       'Vitest setup and Playwright may load the exact repository-root `.env`',
@@ -559,11 +631,11 @@ describe('project model sheet contract', () => {
       const sourceRoute = paragraphs.find((text) => text.startsWith('For NORMAL `SOURCE`'))
       const maintenanceRoute = paragraphs.find((text) => text.startsWith('For checkout-only `NON_SOURCE`'))
       return Boolean(
-        sourceRoute?.includes('Complete Writer Stage B before Source effects') &&
-          sourceRoute.includes('Root verifies Stage B, Guard') &&
+        sourceRoute?.includes('Complete Implementation Agent Stage B before Source effects') &&
+          sourceRoute.includes('Orchestrator verifies Stage B, Guard') &&
           sourceRoute.includes('SOURCE_MUTATION_ALLOWED') &&
           maintenanceRoute?.includes('Checkout release route') &&
-          maintenanceRoute.includes('exclusive Maintenance Child under the unused grant') &&
+          maintenanceRoute.includes('exclusive Maintenance Agent under the unused grant') &&
           maintenanceRoute.includes('apply to Source work') &&
           maintenanceRoute.includes('common safety, exact-merge evidence, and a fresh pre-effect check') &&
           !source.includes('complete Stage B before any mutation'),
@@ -593,7 +665,7 @@ describe('project model sheet contract', () => {
     const guide = read('docs/engineering/executor-guide.md')
     expect(guide).toContain('Reject stale proof')
     expect(guide).toContain(
-      'WAIT for pending CI/Reviewer if authority is valid and no dispatch is unresolved',
+      'WAIT for pending CI/Independent Reviewer if authority is valid and no dispatch is unresolved',
     )
     expect(guide).toContain(
       'STOP on unsafe/unproven effects or absent/conflicting proof outside an authorized HOLD or WAIT',
@@ -606,8 +678,8 @@ describe('project model sheet contract', () => {
     const legacyTrigger =
       'Load this document only when the L2 Git and review route admits an independent final-head Reviewer for an authorized Source task.'
     const currentTrigger =
-      'Load this document only when `docs/engineering/executor/review.md` admits an independent final-head Reviewer for an authorized Source task.'
-    const acceptanceLink = '[Reviewer acceptance contract](../reviewer-acceptance.md)'
+      'Load this document only when `docs/engineering/executor/review.md` admits an independent final-head Independent Reviewer for an authorized Source task.'
+    const acceptanceLink = '[Independent Reviewer acceptance contract](../reviewer-acceptance.md)'
     const candidateStart = review.indexOf('<!-- review:candidate -->')
     const finalHeadStart = review.indexOf('### Independent immutable final-HEAD route')
     const candidateRoute = review.slice(candidateStart, finalHeadStart)
@@ -645,7 +717,7 @@ describe('project model sheet contract', () => {
         acceptance,
         review.replace(
           acceptanceLink,
-          '[Reviewer acceptance contract](../../reviewer-acceptance.md)',
+          '[Independent Reviewer acceptance contract](../../reviewer-acceptance.md)',
         ),
       ],
       [acceptance, review.replace(acceptanceLink, '')],
@@ -795,7 +867,7 @@ describe('project model sheet contract', () => {
 
     expect(agents).toContain('BEGIN:nextjs-agent-rules')
     expect(agents).toContain('END:nextjs-agent-rules')
-    expect(read('docs/engineering/executor-guide.md')).toContain('Root Chat is CONTROLLER-ONLY')
+    expect(read('docs/engineering/executor-guide.md')).toContain('Orchestrator is CONTROLLER-ONLY')
     expect(read('docs/engineering/executor/admission.md')).toContain('one physical checkout')
     expect(read('.agents/pstack-models.md')).toContain('NOT_OBSERVABLE')
   })
@@ -945,7 +1017,7 @@ describe('project model sheet contract', () => {
     const reviewer = read('.cursor/agents/bemoat-reviewer.md')
     const solver = read('.cursor/agents/bemoat-solver.md')
 
-    expect(writer).toContain('Do not create a nested Writer')
+    expect(writer).toContain('Do not create a nested Implementation Agent')
     expect(writer).toContain('existing checkout')
     expect(reviewer).toContain('exact final PR HEAD')
     expect(reviewer).toContain('NOT_VERIFIABLE')

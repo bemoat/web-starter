@@ -1,7 +1,7 @@
 <!-- BEGIN:executor-guide:L2:admission -->
 ## Admission
 
-For NORMAL admission, read the [Shared Safety Kernel](../executor-guide.md#shared-safety-kernel), shared Loader and L1 at one verified protected SHA. Bind the command working directory to the Founder-designated canonical realpath before checkout-directed commands and on each new command context. Reconcile the live Issue, exact Work Order, applicable Dispatcher or expressly adopting Native-first Root attestation, and amendments. Retrieve task-relevant PR/CI/review evidence and history for named gaps. The Work Order owns paths, effects, checks, base, mode, and owner.
+For NORMAL admission, read the consumer entrypoint, [Shared Safety Kernel](../executor-guide.md#shared-safety-kernel), L1 and applicable admission instructions at one verified protected SHA. Bind the command working directory to the Founder-designated canonical realpath before checkout-directed commands and on each new command context. Reconcile the live Issue, exact Work Order, applicable Dispatcher or expressly adopting Native-first Root attestation, and amendments. Retrieve task-relevant PR/CI/review evidence and history for named gaps. The Work Order owns paths, effects, checks, base, mode, and owner.
 
 ### Opening observation
 
@@ -15,24 +15,24 @@ Record requested, UI, spawn, acceptance and runtime evidence per the model sheet
 
 For a Codex-managed auxiliary visualization workspace, classify its write root only when the Host identifies its purpose and effective roots, and its canonical realpath is a single session-specific `$CODEX_HOME/visualizations/YYYY/MM/DD/<thread-id>` leaf under the user's Home and Codex Home. Reject symlinks, traversal, or a realpath outside that leaf. The Host may list the leaf's own `.git` as an ambient root. If the valid leaf's nested `.git` path is absent, record `ABSENT/NOT_APPLICABLE_REALPATH`; absence alone is not a Host failure. Never create or read that optional path. Thread-ID binding may be `THREAD_ID_BINDING_NOT_OBSERVABLE` only when the Host category and safe path are supported and no evidence conflicts. Do not read or write task Source, Git state, or data in that visualization root. Classify temporary roots independently. No other `~/.codex` path, parent, sibling, or unidentified root is accepted.
 
-Verify the physical checkout, effective origin and push destination, branch/HEAD, live protected base, applicable upstream and one worktree. Root assigns exclusive custody bound to checkout, ref and WIP. Admit an optional read-only Solver only when the Work Order permits. Account for Writers and effects in attributable records. Idle chats, clean status and absent locks cannot prove custody. Follow the applicable handoff procedure.
+Verify the physical checkout, effective origin and push destination, branch/HEAD, live protected base, applicable upstream and one worktree. Orchestrator assigns exclusive custody bound to checkout, ref and WIP. Admit an optional read-only Solver only when the Work Order permits. Account for Implementation Agents and effects in attributable records. Idle chats, clean status and absent locks cannot prove custody. Follow the applicable handoff procedure.
 
 Preserve tracked, untracked, ignored, generated and editor-visible WIP. Identify owners and expected path effects. Serialize observations and lock checks through the Git Delivery Skill. Compare refs, index, status, operation markers, locks and command records. Directory mtime alone cannot prove mutation or interference.
 
 Bind evidence to the Work Order, actor, checkout, observed state and effect. Reuse immutable proof at matching identities and share current checkout, unchanged Host policy or pinned PStack evidence within one verified custody window. Each actor verifies the binding and independently checks its identity, actual permissions, custody or independence and applicable tool integrity. Reuse transfers neither permission nor executable trust.
 
-Before effects, verify applicable custody, refs, WIP, locks and dispatch. Reuse current observations while dependencies match. Refresh affected facts after intervening work, handoff, stale observations, or changes to authority, actor, Host, permission, risk, configuration, tools, checkout, refs, WIP or locks. A competing Writer, unexpected drift, unresolved dispatch, lock or operation blocks the effect. Preserve locks and avoid polling. A transient lock invalidates admission. Allow one fresh admission only within the Work Order and after pending work is resolved.
+Before effects, verify applicable custody, refs, WIP, locks and dispatch. Reuse current observations while dependencies match. Refresh affected facts after intervening work, handoff, stale observations, or changes to authority, actor, Host, permission, risk, configuration, tools, checkout, refs, WIP or locks. A competing mutator, unexpected drift, unresolved dispatch, lock or operation blocks the effect. Preserve locks and avoid polling. A transient lock invalidates admission. Allow one fresh admission only within the Work Order and after pending work is resolved.
 
-Use the [lifecycle dispositions](../../specs/execution-lifecycle.md#fail-closed-invariants). HOLD requires a named recoverable pre-effect gap, exact permission, remaining budget, unchanged safe state and positive proof of no Guard or Git dispatch or pending actor or effect. WAIT requires a named dependency and valid transition. CORRECT stays with the same Writer within its authorized bound. Actual denial, invalid authority, unsafe state, uncertain dispatch and exhausted authority remain terminal. Apply the separate Recovery or historical procedure where it governs.
+Apply the [lifecycle dispositions](../../specs/execution-lifecycle.md#fail-closed-invariants) before the affected effect. Name a recoverable pre-effect gap for HOLD; use [WAIT](../../specs/execution-lifecycle.md#wait-resume-and-retry) only for its task-triggered dependency. Apply the separate Recovery or historical procedure where it governs.
 
-The Git Delivery Guard inspects exact root `!! .env` metadata only. Authorized local development Agents/tools may read the actual root `.env` for task-relevant use (including `dotenv/config`). Never disclose contents or hash, copy, move, modify, stage, commit, or delete it. Other `.env*` files and production credentials remain protected. Keep D1 and WAL/SHM closed and unchanged.
+Apply the [Shared Safety Kernel](../executor-guide.md#shared-safety-kernel) to protected data. The Git Delivery Guard inspects exact root `!! .env` metadata only; loaders must also satisfy [Q0](implementation.md#q0-before-tests).
 
 ### Canonical execution checkout and custody
 
 At most one physical checkout may be designated and active as the canonical
 execution checkout for this repository at any time. The one physical checkout
 rule, including the model sheet cap, applies to that execution checkout.
-It must contain one Git worktree. At most one exclusive Source Writer may
+It must contain one Git worktree. At most one exclusive Implementation Agent may
 hold custody at a time. Existing exclusive custody rules for Recovery and
 checkout maintenance continue to apply.
 
@@ -47,7 +47,7 @@ worktree or share mutable state with a parked checkout.
 
 Before a change of designation, record the outgoing checkout, its last
 verified refs and WIP, and the custody handoff. Positively verify that its
-Writer and any other mutation custodian have stopped and released execution
+Implementation Agent and any other mutation custodian have stopped and released execution
 custody and that no competing actor, lock, operation or unresolved dispatch
 remains. Preserve the outgoing checkout in place. Link the previous
 designation and custody record from the new designation. Resolve conflicting
@@ -68,11 +68,11 @@ CI, current-base integration or Founder-only protected merge.
 
 ### NORMAL Source PStack and Stage B
 
-The [notice](../../../plugins/pstack/NOTICE.md#upstream-release) owns the pin and path/blob inventory. Root Stage A verifies protected instructions, configuration, model sheet, notice and Skill identity; it does not admit a Writer or prove activation. Verify every applicable Skill as a regular tracked file with its expected HEAD blob; reject symlinks, outside realpaths, untracked and cached/global copies. Read the selected Skill. For Codex read the unmodified `plugins/pstack/skills/poteto-mode/references/codex-tools.md` translation rows and applicable `architect`, `how`, `why` or `reflect` entry only.
+The [notice](../../../plugins/pstack/NOTICE.md#upstream-release) owns the pin and path/blob inventory. Orchestrator Stage A verifies protected instructions, configuration, model sheet, notice and Skill identity; it does not admit an Implementation Agent or prove activation. Verify every applicable Skill as a regular tracked file with its expected HEAD blob; reject symlinks, outside realpaths, untracked and cached/global copies. Read the selected Skill. For Codex read the unmodified `plugins/pstack/skills/poteto-mode/references/codex-tools.md` translation rows and applicable `architect`, `how`, `why` or `reflect` entry only.
 
 See [Codex compatibility](#codex-compatibility) for the enabled path.
 
-The Source Writer completes independent Stage B before Source effects. Record the Writer's authority, permission, custody and scope in the shared checkout and PStack evidence. Apply the [Source gate](delivery.md#start-and-source-gate) before editing and [test-only Q0](implementation.md#q0-before-tests) before tests. Admit only ACs adopted by the exact versioned Work Order. Verify stable IDs, semantics, provenance and complete nonduplicate coverage. Preserve approved prospective/deferred and historical results. Other required PR ACs block merge. No fixed count or separate Stage B per-AC ledger applies without an explicit grant requirement. The final-head Reviewer supplies per-AC evidence. Implementation clauses and DoD do not add ACs. Record unproved results as `NOT_VERIFIED`. Missing, altered, stale or unauthorized AC/scope evidence is STOP.
+The Implementation Agent completes independent Stage B before Source effects. Record the Implementation Agent's authority, permission, custody and scope in the shared checkout and PStack evidence. Apply the [Source gate](delivery.md#start-and-source-gate) before editing and [test-only Q0](implementation.md#q0-before-tests) before tests. Admit only ACs adopted by the exact versioned Work Order. Verify stable IDs, semantics, provenance and complete nonduplicate coverage. Preserve approved prospective/deferred and historical results. Other required PR ACs block merge. No fixed count or separate Stage B per-AC ledger applies without an explicit grant requirement. The final-head Independent Reviewer supplies per-AC evidence. Implementation clauses and DoD do not add ACs. Record unproved results as `NOT_VERIFIED`. Missing, altered, stale or unauthorized AC/scope evidence is STOP.
 
 If Host source selection is observable, confirm the pinned local plugin. A conflict is STOP. If activation is not observable and no evidence conflicts, use `PSTACK_SOURCE_MODE=FILE_DIRECT_PINNED_LOCAL` and record `NATIVE_PLUGIN_ACTIVATION=NOT_OBSERVABLE`; this is HOW provenance only, not authority or permission. The local PStack package is hook-free. Do not install, update, configure, or enable hooks.
 
@@ -80,9 +80,9 @@ If Host source selection is observable, confirm the pinned local plugin. A confl
 
 `.agents/harness-policy.json` Registry owns `HP-GIT-001…005`/`HP-PRE-001` meanings/parameters; `.agents/harness-policy.ts` validates/evaluates it. Verify protected blob IDs, import closure, runtime provenance first; versions/copies insufficient. Git Delivery Guard passes observed origin, worktree, WIP, locks, and exact root `.env` metadata to the Adapter, failing closed unless Git rules allow. Check these independently: branch/upstream/ancestry/proof, task authority, Host, Founder, protected data, GitHub. `HP-PRE-001` classifies bounded scratch effects; it never authorizes Git.
 
-For NORMAL, Root and Writer independently bind the approved consumer repository ID and canonical origin, protected ref and live full commit, and fixed-path regular Registry mode and blob at that commit before using the Guard. The Guard verifies the live ref, local protected object and Registry bytes; supplied selectors do not establish authority or provenance by themselves. Recovery retains its explicit Web Starter Registry pin.
+For NORMAL, Orchestrator and Implementation Agent independently bind the approved consumer repository ID and canonical origin, protected ref and live full commit, and fixed-path regular Registry mode and blob at that commit before using the Guard. The Guard verifies the live ref, local protected object and Registry bytes; supplied selectors do not establish authority or provenance by themselves. Recovery retains its explicit Web Starter Registry pin.
 
-Use pre-task checkout acquisition only when the original Work Order explicitly grants it and the selected local base trails its live protected ref. A separate exclusive Maintenance Child may fetch and fast-forward only after fresh Host, ref, lock, worktree, owner, WIP, and ancestry checks. If already synchronized, verify the authorized no-op and ownership. Terminal PASS or STOP consumes that one-shot. Do not borrow or replay a historical grant.
+Use pre-task checkout acquisition only when the original Work Order explicitly grants it and the selected local base trails its live protected ref. A separate exclusive Maintenance Agent may fetch and fast-forward only after fresh Host, ref, lock, worktree, owner, WIP, and ancestry checks. If already synchronized, verify the authorized no-op and ownership. Terminal PASS or STOP consumes that one-shot. Do not borrow or replay a historical grant.
 <!-- END:executor-guide:L2:admission -->
 
 ## Codex compatibility

@@ -1510,19 +1510,16 @@ describe('Recovery Git probe and checkout release', () => {
 })
 
 const rootCliProvenanceRequirements = [
-  'Root selects a known/approved absolute Git Flow candidate without broad traversal',
-  'canonical realpath, regular non-symlink identity, executable access',
-  'exact `<absolute path> version` output `2.1.0 (git-flow-next)`',
-  'The Root admission receipt records `CLI_PATH_VERIFIED`, the literal path, and exact version output',
+  'selects only a known or approved absolute `git-flow-next` candidate, without broad filesystem traversal',
+  'canonical realpath, regular non-symlink file identity, executable access',
+  'literal `<absolute path> version` output exactly `2.1.0 (git-flow-next)`',
+  'admission receipt records `CLI_PATH_VERIFIED`, the actual literal path, and the exact version output',
   'on failure, record `CLI_PATH_NOT_VERIFIED`',
-  'Root passes the literal path to the Writer',
-  'Writer independently verifies the same path/version before Stage B PASS',
-  'binds it as `GIT_FLOW_BIN` in its scoped shell',
-  'Wrong/missing version, alias, or PATH-only lookup blocks mutation',
+  'Pass the literal verified path to the Implementation Agent',
 ]
 
 const writerCliHandoffRequirements = [
-  'The Writer independently rechecks the same path and literal version output exactly `2.1.0 (git-flow-next)` before Stage B PASS',
+  'The Implementation Agent independently rechecks the same path and literal version output exactly `2.1.0 (git-flow-next)` before Stage B PASS',
   'records its path and version readback in the Stage B receipt before PASS',
   'An unset or unverified path, wrong version, legacy `git-flow` alias, or PATH-only lookup blocks Stage B and mutation',
   "Set `GIT_FLOW_BIN` to the verified absolute path in the current Child's shell and explicitly include it in each guarded command environment",
@@ -1722,18 +1719,19 @@ describe('Git Flow delivery admission', () => {
     const without = (source: string, required: string, replacement: string) =>
       source.replaceAll(required, replacement)
 
-    expect(missingRequirements(delivery, rootCliProvenanceRequirements)).toEqual([])
+    expect(delivery).toContain('SKILL.md#pinned-cli-handoff')
+    expect(missingRequirements(skill, rootCliProvenanceRequirements)).toEqual([])
     expect(missingRequirements(skill, writerCliHandoffRequirements)).toEqual([])
 
     const negativeFixtures: Array<[string, string[]]> = [
       [
-        without(delivery, 'without broad traversal', 'with broad traversal'),
+        without(skill, 'without broad filesystem traversal', 'with broad traversal'),
         rootCliProvenanceRequirements,
       ],
       [
         without(
-          delivery,
-          'exact `<absolute path> version` output `2.1.0 (git-flow-next)`',
+          skill,
+          'literal `<absolute path> version` output exactly `2.1.0 (git-flow-next)`',
           'a compatible version',
         ),
         rootCliProvenanceRequirements,
@@ -1765,10 +1763,10 @@ describe('Git Flow delivery admission', () => {
       'Never invoke Git Flow publish again on this already-published branch.',
     ]
     const laterPushRequirements = [
-      'For later same-Writer in-scope corrections',
+      'For later in-scope corrections by the same Implementation Agent',
       'run the distinct `push` admission guard with fresh per-H proof, then use the explicit ordinary command `GIT_OPTIONAL_LOCKS=0 git push --no-follow-tags --recurse-submodules=no origin HEAD:refs/heads/<current branch>`',
       'Then read back the existing PR, current H/base, required check, and review.',
-      'Any new H invalidates old-H CI, Reviewer, receipt, and current-base evidence',
+      'Any new H invalidates old-H CI, Independent Reviewer, receipt, and current-base evidence',
     ]
     expect(missingRequirements(delivery, initialPublishRequirements)).toEqual([])
     expect(missingRequirements(delivery, laterPushRequirements)).toEqual([])

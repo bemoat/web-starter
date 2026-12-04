@@ -1,11 +1,9 @@
 <!-- BEGIN:executor-guide:L2:implementation -->
 ## Implementation
 
-Read before Writer edits or local commands. Keep Source, checks and outputs within the exact Work Order. Only the admitted Writer makes in-scope corrections. Stop before an operation that needs an unapproved path or effect.
+Read before Implementation Agent edits or local commands. Keep Source, checks and outputs within the exact Work Order. Only the admitted Implementation Agent makes in-scope corrections. Stop before an operation that needs an unapproved path or effect.
 
-Before any command, verify the exact script, configuration, fixtures, outputs and safety of all effects within the Work Order. Confirm output ownership and collision risk before writing. Never run broad suites by default. The commands and effects below describe Web Starter; other consumers inventory their own exact scripts and Q0 effects.
-
-For Web Starter command examples and effects, see its [README](../../../README.md#local-command-effects). Other consumers inventory their own scripts.
+Before any command, verify the exact script, configuration, fixtures, outputs and safety of all effects within the Work Order. Confirm output ownership and collision risk before writing. Never run broad suites by default. For Web Starter command examples and effects, see its [README](../../../README.md#local-command-effects). Other consumers inventory their own scripts and Q0 effects.
 
 ### Q0 before tests
 
@@ -27,11 +25,11 @@ Apply to added, changed, rewritten, consolidated, or retired tests. GT-01–05 d
 - **GT-04 Refactor Safety:** Contract-preserving changes to prose, formatting, helpers, or internals stay green. Assert exact bytes only for consumed external machine interfaces.
 - **GT-05 No Redundancy:** Each test adds fault detection, safety, or independent coverage. Consolidation maps old to new oracles and preserves verified safety cases.
 
-Before test edits, read this contract and verified pinned local [Test Behavior, Not Implementation](../../../plugins/pstack/skills/principle-test-behavior-not-implementation/SKILL.md). Record Writer Child, skill path/blob, Host, and load time. Follow [Prove It Works](../../../plugins/pstack/skills/principle-prove-it-works/SKILL.md) before reporting checks; follow [Subtract Before You Add](../../../plugins/pstack/skills/principle-subtract-before-you-add/SKILL.md) for consolidation. Load other leaves on trigger. TDD requires Work Order selection or a safe genuine bug regression. PStack defines HOW under existing activation.
+Before test edits, read this contract and verified pinned local [Test Behavior, Not Implementation](../../../plugins/pstack/skills/principle-test-behavior-not-implementation/SKILL.md). Record Implementation Agent, skill path/blob, Host, and load time. Follow [Prove It Works](../../../plugins/pstack/skills/principle-prove-it-works/SKILL.md) before reporting checks; follow [Subtract Before You Add](../../../plugins/pstack/skills/principle-subtract-before-you-add/SKILL.md) for consolidation. Load other leaves on trigger. TDD requires Work Order selection or a safe genuine bug regression. PStack defines HOW under existing activation.
 
 ### Local CI-parity evidence
 
-For code, test, or harness-script changes under new NORMAL and adopting or non-adopting Recovery Work Orders, the Writer must run project lint, project typecheck, applicable safety guard, and relevant tests successfully before candidate commit and review or Recovery frozen review and stage. Derive the commands and inputs from [CI](../../../.github/workflows/ci.yml), [project scripts](../../../package.json), and the exact Work Order. Select affected tests from actual dependencies, including tests that consume changed documentation or policy. An omission requires a recorded, justified genuinely non-applicable case; missing authority or unsafe effects block the affected operation. Apply Q0 and preserve approved scope and data isolation.
+For code, test, or harness-script changes under new NORMAL and adopting or non-adopting Recovery Work Orders, the Implementation Agent must run project lint, project typecheck, applicable safety guard, and relevant tests successfully before candidate commit and review or Recovery frozen review and stage. Derive the commands and inputs from [CI](../../../.github/workflows/ci.yml), [project scripts](../../../package.json), and the exact Work Order. Select affected tests from actual dependencies, including tests that consume changed documentation or policy. An omission requires a recorded, justified genuinely non-applicable case; missing authority or unsafe effects block the affected operation. Apply Q0 and preserve approved scope and data isolation.
 
 Before review, independently derive the required check inventory from CI and project scripts, including CI setup, pinned toolchain, frozen dependencies, each check's effective configuration, inputs and fixture effects, and separate workflow commands and artifact assertions. Account for the Next.js declarations and generated types included by the project configuration. Record actual commands, Host, coverage, exits, material outputs and any claimed equivalence. Bind the inventory and runs to the exact HEAD and reviewed tree or patch fingerprint, including material inputs. Changed content or inputs invalidate affected evidence. The inventory grants no additional authority. STOP before dispatch on any unsafe or unauthorized effect.
 
@@ -46,5 +44,5 @@ L3 Skills and framework guides load only on a real task trigger. Load an existin
 - **Wrangler command or configuration:** read the [Wrangler Skill](../../../.agents/skills/wrangler/SKILL.md) and installed-version source guide before acting.
 - **Next.js code:** read the matching guide under `node_modules/next/dist/docs/` before editing and heed deprecation notices.
 - **Production target:** read the relevant platform Skill and obtain separate bounded authority before any operation.
-- **ChatGPT Dispatcher or Architect role:** use the protected shared Loader, root instructions, and only the selected role Guide at one immutable instruction SHA. That Guide owns the role workflow and user-led Issue discovery. Keep receipts and handoffs in GitHub. The Executor Guide does not replace that bootstrap or grant authority.
+- **Optional architecture consultation:** follow the consumer’s verified, task-triggered read-only consultation route. Advice does not grant authority or replace admission.
 <!-- END:executor-guide:L2:implementation -->

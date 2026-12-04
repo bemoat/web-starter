@@ -1,6 +1,6 @@
 # Bemoat project model sheet
 
-This file records model and effort preferences for work in this repository. The Parent must read it explicitly before an admitted task or reentry. It is declarative guidance, not a router, auto-loader, permission control, spending cap, or guarantee of runtime model selection.
+This file records model and effort preferences for work in this repository. The Orchestrator must read it explicitly before an admitted task or reentry. It is declarative guidance, not a router, auto-loader, permission control, spending cap, or guarantee of runtime model selection.
 
 ## Authority and evidence
 
@@ -20,7 +20,7 @@ The current Cursor documentation describes project agents in `.cursor/agents/` a
 
 ## Codex preferences
 
-These are preferences for native Codex requests. Request a model or effort only when the current Host advertises it, then record acceptance from Host-returned evidence. The Parent chooses its own model; the `controller` row does not spawn an agent.
+These are preferences for native Codex requests. Request a model or effort only when the current Host advertises it, then record acceptance from Host-returned evidence. The Orchestrator chooses its own model; the `controller` row does not spawn an agent.
 
 | PStack role | Preferred model | Preferred effort | Use |
 | --- | --- | --- | --- |
@@ -37,7 +37,7 @@ For Issue #91 V2.3 only, request `gpt-6.1-sol` at `high` for the independent Rev
 
 ## Cursor preferences
 
-These model IDs are candidates from the design spec, not evidence of availability, entitlement, or actual routing in a Cursor account. Cursor role files use `model: inherit` to avoid a second source of model truth. At invocation, the Parent may request a preferred model or effort only when the active Cursor Host advertises that override, then records whether the Host accepts it.
+These model IDs are candidates from the design spec, not evidence of availability, entitlement, or actual routing in a Cursor account. Cursor role files use `model: inherit` to avoid a second source of model truth. At invocation, the Orchestrator may request a preferred model or effort only when the active Cursor Host advertises that override, then records whether the Host accepts it.
 
 | PStack role | Preferred model candidate | Preferred effort | Use |
 | --- | --- | --- | --- |
