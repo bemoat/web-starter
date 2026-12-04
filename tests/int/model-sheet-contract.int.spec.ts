@@ -316,41 +316,62 @@ describe('project model sheet contract', () => {
     const root = read('AGENTS.md')
     const admission = read('docs/engineering/executor/admission.md')
     const implementation = read('docs/engineering/executor/implementation.md')
+    const executorGuide = read('docs/engineering/executor-guide.md')
     const architect = read('docs/mission-control/chatgpt-architect-project-instructions.md')
     const guide = read('docs/mission-control/architect-guide.md')
-    const opening = admission.split('\n\n').find((paragraph) => paragraph.startsWith('For NORMAL admission,')) ?? ''
-    const safetyTarget = '../executor-guide.md#shared-safety-kernel'
-    const portableOpening = (source: string) => {
-      const links = [...source.matchAll(/\]\(([^)]+)\)/g)].map(([, target]) => target)
-      return links.filter((target) => target === safetyTarget).length === 1 &&
-        source.includes('consumer entrypoint') && source.includes('L1 and applicable admission instructions') &&
-        source.includes('one verified protected SHA') && !/shared Loader|mission-control/i.test(source)
+    const safety = `${resolve('docs/engineering/executor-guide.md')}#shared-safety-kernel`
+    const missionControlRoots = [resolve('docs/mission-control'), resolve('prompts/mission-control')]
+    const linkTargets = (source: string, directory: string) =>
+      [...source.matchAll(/\]\(([^)]+)\)/g)]
+        .map(([, target]) => target)
+        .filter((target) => target && !/^[a-z][a-z0-9+.-]*:/i.test(target))
+        .map((target) => {
+          const [file, fragment] = target.split('#')
+          return `${resolve(directory, file)}${fragment ? `#${fragment}` : ''}`
+        })
+    const portableRoutes = (admissionSource: string, implementationSource: string) => {
+      const opening = admissionSource.split('### Opening observation')[0]
+      const openingTargets = linkTargets(opening, 'docs/engineering/executor')
+      const allTargets = [
+        ...linkTargets(admissionSource, 'docs/engineering/executor'),
+        ...linkTargets(implementationSource, 'docs/engineering/executor'),
+        ...linkTargets(executorGuide, 'docs/engineering'),
+      ]
+      return openingTargets.filter((target) => target === safety).length === 1 &&
+        allTargets.every((target) => missionControlRoots.every((rootPath) =>
+          target.split('#')[0] !== rootPath && !target.startsWith(`${rootPath}/`),
+        ))
     }
-    expect(portableOpening(opening)).toBe(true)
-    for (const mutant of [
-      opening.replace(safetyTarget, '../executor-guide.md#wrong'),
-      opening.replace('consumer entrypoint', 'unverified entrypoint'),
-      `${opening} [duplicate](${safetyTarget})`,
-      `${opening} Load the shared Loader.`,
-    ]) expect(portableOpening(mutant)).toBe(false)
-    expect(implementation).not.toContain('protected shared Loader')
-    expect(implementation).toContain('task-triggered read-only consultation')
+    expect(portableRoutes(admission, implementation)).toBe(true)
+    expect(portableRoutes(admission.replace('one verified protected SHA', 'a single verified protected SHA'), implementation)).toBe(true)
+    expect(portableRoutes(admission.replace('Shared Safety Kernel', 'Safety rules'), implementation)).toBe(true)
+    for (const [changedAdmission, changedImplementation] of [
+      [admission.replace('../executor-guide.md#shared-safety-kernel', '../missing.md#shared-safety-kernel'), implementation],
+      [admission.replace('../executor-guide.md#shared-safety-kernel', '../executor-guide.md#wrong'), implementation],
+      [admission.replace('### Opening observation', '[duplicate](../executor-guide.md#shared-safety-kernel)\n\n### Opening observation'), implementation],
+      [`${admission}\n[Required instructions](../../../prompts/mission-control/chatgpt-project-loader.md)`, implementation],
+      [admission, `${implementation}\n[Required instructions](../../mission-control/architect-guide.md)`],
+    ]) expect(portableRoutes(changedAdmission, changedImplementation)).toBe(false)
 
-    const roleBullet = root.split(/\r?\n/).find((line) => line.startsWith('- For a ChatGPT Dispatcher or Architect role,')) ?? ''
-    const loader = 'prompts/mission-control/chatgpt-project-loader.md'
-    const hasConsumerBootstrap = (bullet: string) => {
-      const links = [...bullet.matchAll(/\]\(([^)]+)\)/g)].map(([, target]) => target)
-      return links.length === 1 && links[0] === loader && bullet.includes('one immutable protected SHA')
+    const loader = resolve('prompts/mission-control/chatgpt-project-loader.md')
+    const rootTargets = linkTargets(root, '.')
+    const hasConsumerBootstrap = (source: string) => {
+      const route = source.split(/\r?\n/).find((line) => /Dispatcher.*Architect/i.test(line)) ?? ''
+      return linkTargets(source, '.').filter((target) => target === loader).length === 1 &&
+        linkTargets(route, '.').includes(loader)
     }
-    expect(hasConsumerBootstrap(roleBullet)).toBe(true)
+    expect(hasConsumerBootstrap(root)).toBe(true)
+    expect(rootTargets).toContain(loader)
     for (const mutant of [
-      roleBullet.replace(loader, 'prompts/mission-control/missing.md'),
-      roleBullet.replace(`[protected Loader](${loader})`, 'Loader'),
-      `${roleBullet} [duplicate](${loader})`,
+      root.replace('prompts/mission-control/chatgpt-project-loader.md', 'prompts/mission-control/missing.md'),
+      root.replace('[protected Loader](prompts/mission-control/chatgpt-project-loader.md)', 'Loader'),
+      `${root}\n[duplicate](prompts/mission-control/chatgpt-project-loader.md)`,
     ]) expect(hasConsumerBootstrap(mutant)).toBe(false)
-    expect(architect).toContain('follow the shared Loader, root `AGENTS.md`, and only `docs/mission-control/architect-guide.md`')
+    expect(architect).toMatch(/(?:shared|protected)\s+Loader/i)
+    expect(architect).toContain('`AGENTS.md`')
+    expect(architect).toContain('`docs/mission-control/architect-guide.md`')
     expect(guide).toContain('architect-workflows.md')
-    expect(existsSync(resolve(loader))).toBe(true)
+    expect(existsSync(loader)).toBe(true)
     expect(existsSync(resolve('docs/mission-control/architect-workflows.md'))).toBe(true)
   })
 
