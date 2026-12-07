@@ -1,13 +1,35 @@
 # Execution Lifecycle Contract — V1.5
 
-Status: One canonical NORMAL `SOURCE` lifecycle under `MANDATORY_PRE_PUBLISH`. The recorded Founder activation boundary determines which Work Orders are new. The [ADR](../adr/execution-lifecycle-adr.md) records decision history; the owning Issue records exact authority. This Spec grants no Source, Git, Host, Reviewer metadata, PR, checkout or protected-merge rights. `NATIVE_BEHAVIOR=NOT_VERIFIED` until actual Native evidence exists.
+Status: The protected NORMAL `SOURCE` lifecycle under `MANDATORY_PRE_PUBLISH` governs delivery of the PStack-first cutover. After the recorded Founder activation boundary, the routine route below governs newly approved routine work. The [ADR](../adr/execution-lifecycle-adr.md) records decision history; the owning Issue records exact authority. This Spec grants no Source, Git, Host, Reviewer metadata, PR, checkout or protected-merge rights. `NATIVE_BEHAVIOR=NOT_VERIFIED` until actual Native evidence exists.
 
 ## Ownership, precedence and progressive disclosure
 
-- The live Issue, exact Founder-approved Work Order and verified current decision own scope, effects, AC baseline and timing. The [Shared Safety Kernel](../engineering/executor-guide.md#shared-safety-kernel) owns common safety.
+- The applicable Founder approval and existing task record own scope and effects. Exact Work Orders retain their recorded acceptance and timing requirements where they still govern. The [Shared Safety Kernel](../engineering/executor-guide.md#shared-safety-kernel) owns common safety.
 - This Spec owns lifecycle states, immutable identities, invariants and failure semantics. The ADR owns rationale. Executor L1 owns admission and progressive disclosure. Triggered Executor Review and Delivery L2 own procedures; the Git Delivery Skill owns Git Flow, Guard and proof transport HOW.
 - The canonical [Reviewer acceptance contract](../engineering/reviewer-acceptance.md) owns per-AC proof, refusal and separately authorized Reviewer receipts. Load it only at its independent final-head review trigger.
 - Read only task-triggered guidance. These states are logical transitions, not an engine, hook, router, daemon, CI job or duplicate evidence registry.
+
+## PStack-first routine delivery
+
+### Activation
+
+Use this route for new routine work only after the cutover PR has been Founder-merged into protected `dev`, its actual merge tree and required exact-merge CI have been verified, and activation is recorded in [the cutover Issue](https://github.com/bemoat/web-starter-v2/issues/106). Before recording activation, verify access to the immutable standard from a fresh Native Codex chat and verify the actual selected PStack package and enabled dependency closure against [the upstream release](https://github.com/michael-denyer/pstack-claude/tree/abedb40100a6fab56f991bfcd76834a4d9191418). Package labels alone do not establish provenance. Upstream hooks stay inactive. For cutover delivery use the pre-existing protected policy, exact Issue approval, and unchanged protected tools.
+
+After activation, this section takes precedence for newly approved routine work. Existing Work Orders and their history remain bound to the policy and authorization under which they were approved. Keep exact protected Recovery, separately authorized checkout-only maintenance, and Founder-personal governance routes for their applicable effects. Routine work cannot activate those routes or use a candidate policy to authorize its own delivery.
+
+### Authority and execution
+
+One explicit Founder approval of the objective and scope authorizes ordinary in-scope engineering, tests, corrections, and permitted PR automation until completion, cancellation, or material scope change. Keep the approval and its scope attributable in the existing task record. Use PStack and Native Codex for execution, handoff, and resumption. Routine work needs no separate versioned Work Order, approval or consumption record per operation, active-minute ledger, clock deadline, or correction quota. Seek fresh approval for changed scope or materially different effects.
+
+Apply [shared safety](../engineering/executor-guide.md#shared-safety-kernel) and the pinned standards in [the repository entrypoint](../../AGENTS.md). Verify actual Host permission and executable provenance, canonical repository and effective origin, and the current worktree, branch, HEAD, WIP, locks, and previous operation before consequential effects. Give each writable worktree one accountable writer and serialize shared Git effects. Preserve unrelated WIP and reconcile custody on handoff. Before checks, verify fixtures, environment loaders, commands, generated outputs and local data isolation using the [implementation safety rules](../engineering/executor/implementation.md#q0-before-tests). Apply the [Good Test Authoring Contract](../engineering/executor/implementation.md#good-test-authoring-contract) when tests change.
+
+### Review and delivery
+
+Obtain independent prepublication review of the exact tested candidate. Keep independent final-head review at the complete immutable PR head, [required CI from the trusted issuer](#required-ci-evidence), and positive current-base integration evidence. Refresh affected evidence on changed head, base, or inputs. Use authorized native topic publication, draft PR creation, and Babysit where the Host and repository allow them. Keep the protected Git controls for routes that require them. The Founder alone merges protected branches. Where Agent write controls cannot exclude protected merge, the Founder retains the affected write. Verify the actual merger, merge revision, reviewed content, and required checks on that revision. Shipping and Autopilot are outside the initial pilot.
+
+### Resume and stop
+
+On pickup, reconcile the task, worktree, branch, HEAD, custody and last consequential operation. Use native session context and the existing task record. Verify actual results before repeating an operation that may have taken effect. Stop the affected operation when authority, safety, or its result is uncertain. Escalate genuine safety concerns, stalled progress, and material scope changes. Completion, cancellation and material scope change end the original routine authorization.
 
 ## Authority and compatibility boundary
 

@@ -1,8 +1,8 @@
 # Payload Cloudflare Template
 
-## Harness — ChatGPT Onboarding
+## Development workflow
 
-Set up the Architect and Dispatcher ChatGPT Projects with the [Harness — ChatGPT Onboarding manual](docs/mission-control/chatgpt-onboarding.md).
+Web Starter uses the [shared standards and repository routes](AGENTS.md). After verified activation, PStack and Native Codex run [routine engineering](docs/specs/execution-lifecycle.md#pstack-first-routine-delivery) within one Founder-approved objective and scope. ChatGPT Architect remains available for consultation through [ChatGPT onboarding](docs/mission-control/chatgpt-onboarding.md).
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/bemoat/web-starter-v2)
 
@@ -30,9 +30,9 @@ The frontend stays `noindex, nofollow` unless you set `SEO_INDEXING_ENABLED=true
 
 Add metadata for a route with `createRouteMetadata` in that route's `generateMetadata` function. Pass its canonical path and mark it public only after the route contains public content. The current Payload homepage is blank and depends on authentication, so it remains noindex and the sitemap stays empty. Robots rules help crawlers discover public routes; they do not protect private content. Add real page content and route-specific metadata before enabling indexing for a customer site. Dynamic CMS and AI-specific integrations are deferred until customer content and route visibility are defined.
 
-### Native Git Flow delivery
+### Protected dev delivery
 
-Web Starter feature work targets protected `dev`. Its effective protection currently requires the `check` result from GitHub App 15368. Reconcile the exact Work Order and live protection under the [CI evidence contract](docs/specs/execution-lifecycle.md#required-ci-evidence), then use the [Git Delivery Skill](.agents/skills/git-delivery/SKILL.md) and its verified protected-ref selectors. Do not run Git Flow finish against protected branches.
+Web Starter feature work targets protected `dev`. Reconcile its live required checks and trusted issuers under the [CI evidence contract](docs/specs/execution-lifecycle.md#required-ci-evidence). The current protection requires `check` from GitHub App 15368. The Founder alone merges protected branches. For the cutover and exact legacy work that uses Git Flow, apply the [protected Git Delivery Skill](.agents/skills/git-delivery/SKILL.md).
 
 ### Local command effects
 

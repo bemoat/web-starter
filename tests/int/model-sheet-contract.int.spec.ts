@@ -622,7 +622,38 @@ describe('project model sheet contract', () => {
     expect(read('.agents/skills/git-delivery/SKILL.md')).toContain('This Git Guard remains metadata-only')
   })
 
-  it('routes Stage B and Guard to NORMAL Source and checkout release to Maintenance', () => {
+  it('routes routine work to the immutable standards and prospective lifecycle', () => {
+    const agents = read('AGENTS.md')
+    const spec = read('docs/specs/execution-lifecycle.md')
+    const standards =
+      'https://github.com/bemoat/agent-harness/blob/7b8cd86c84127e215a03f9735d21bf8eea78c6bf/STANDARDS.md'
+    const lifecycle = 'docs/specs/execution-lifecycle.md#pstack-first-routine-delivery'
+    const routineLinks = (source: string) => {
+      const section = source.split(/^## PStack-first routine work\s*$/m)[1]?.split(/^## /m)[0] ?? ''
+      return [...section.matchAll(/\]\(([^)]+)\)/g)].map(([, target]) => target)
+    }
+    const hasRoutineRoutes = (source: string) => {
+      const links = routineLinks(source)
+      return links.filter((target) => target === standards).length === 1 &&
+        links.filter((target) => target === lifecycle).length === 1
+    }
+
+    expect(hasRoutineRoutes(agents)).toBe(true)
+    expect(hasRoutineRoutes(agents.replace('Shared development standards', 'Standards'))).toBe(true)
+    expect(hasRoutineRoutes(agents.replace(standards, standards.replace(
+      '7b8cd86c84127e215a03f9735d21bf8eea78c6bf', 'main',
+    )))).toBe(false)
+    expect(hasRoutineRoutes(agents.replace(lifecycle, lifecycle.replace('routine-delivery', 'wrong')))).toBe(false)
+    const section = spec.split(/^## PStack-first routine delivery\s*$/m)[1]?.split(/^## /m)[0]
+    expect(section?.match(/^### .+$/gm)).toEqual([
+      '### Activation',
+      '### Authority and execution',
+      '### Review and delivery',
+      '### Resume and stop',
+    ])
+  })
+
+  it('routes Stage B and Guard to protected and legacy NORMAL Source and checkout release to Maintenance', () => {
     const guide = read('docs/engineering/executor-guide.md')
     const agents = read('AGENTS.md')
     const checkoutRelease = read('docs/engineering/executor/checkout-release.md')
