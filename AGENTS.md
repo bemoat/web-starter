@@ -10,11 +10,17 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 # Repository instructions
 
-The live owning Issue and exact Founder-approved Work Order define task scope and permitted effects, subject to protected repository policy and actual Host permissions. Before admission or the first checkout-directed Git observation, read the [Shared Safety Kernel](docs/engineering/executor-guide.md#shared-safety-kernel).
+Before admission or the first checkout-directed Git observation, read the [Shared Safety Kernel](docs/engineering/executor-guide.md#shared-safety-kernel). Task authority comes from the Founder and is subject to protected repository policy and actual Host permissions.
 
-## Select the applicable route
+## PStack-first routine work
 
-- **NORMAL (default).** Read the [bounded L1 Admission Kernel](docs/engineering/executor-guide.md#l1-admission-kernel). Before the first checkout-directed Git observation, also read [Admission](docs/engineering/executor/admission.md) and the [bounded Git observations](.agents/skills/git-delivery/SKILL.md#bounded-local-git-observations). Use the [lifecycle authority and compatibility rules](docs/specs/execution-lifecycle.md#authority-and-compatibility-boundary) when reconciling the Work Order.
+Read the pinned [Shared development standards](https://github.com/bemoat/agent-harness/blob/7b8cd86c84127e215a03f9735d21bf8eea78c6bf/STANDARDS.md) through the authorized GitHub connection. Follow the [routine execution and activation rules](docs/specs/execution-lifecycle.md#pstack-first-routine-delivery) for new routine work after verified activation.
+
+## Protected and legacy routes
+
+Before activation, use the exact Founder-approved Work Order and the applicable protected route below. After activation, use these routes for work already authorized under them and when separately required for Recovery, checkout-only maintenance, or governance amendments.
+
+- **Protected NORMAL.** Read the [bounded L1 Admission Kernel](docs/engineering/executor-guide.md#l1-admission-kernel). Before the first checkout-directed Git observation, also read [Admission](docs/engineering/executor/admission.md) and the [bounded Git observations](.agents/skills/git-delivery/SKILL.md#bounded-local-git-observations). Use the [lifecycle authority and compatibility rules](docs/specs/execution-lifecycle.md#authority-and-compatibility-boundary) when reconciling the Work Order.
 - **HARNESS_RECOVERY.** Select only when a fresh, exact Founder-approved Work Order expressly selects it. Use the [Recovery contract](docs/specs/execution-lifecycle.md#harness-recovery) and the applicable [Recovery procedures](docs/engineering/executor/recovery.md). Use the [Git Delivery Skill](.agents/skills/git-delivery/SKILL.md) for Git observations and effects under that route.
 - **Checkout-only maintenance.** For a separate, unused checkout-release grant, follow the [checkout-release procedure](docs/engineering/executor/checkout-release.md).
 - **Founder governance amendment.** Use the [Founder-personal amendment provision](docs/specs/execution-lifecycle.md#founder-constitutional-governance-amendments) only when its trigger applies.

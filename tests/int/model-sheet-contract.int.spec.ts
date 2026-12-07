@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 
 import { describe, expect, it } from 'vitest'
 
@@ -622,7 +624,117 @@ describe('project model sheet contract', () => {
     expect(read('.agents/skills/git-delivery/SKILL.md')).toContain('This Git Guard remains metadata-only')
   })
 
-  it('routes Stage B and Guard to NORMAL Source and checkout release to Maintenance', () => {
+  it('routes routine work to the immutable standards and prospective lifecycle', async () => {
+    const agents = read('AGENTS.md')
+    const spec = read('docs/specs/execution-lifecycle.md')
+    const standards =
+      'https://github.com/bemoat/agent-harness/blob/7b8cd86c84127e215a03f9735d21bf8eea78c6bf/STANDARDS.md'
+    const lifecycle = 'docs/specs/execution-lifecycle.md#pstack-first-routine-delivery'
+
+    type MarkdownNode = {
+      type: string
+      children?: MarkdownNode[]
+      depth?: number
+      value?: string
+      identifier?: string
+      url?: string
+    }
+
+    const projectRequire = createRequire(import.meta.url)
+    const lexicalRequire = createRequire(projectRequire.resolve('@payloadcms/richtext-lexical'))
+    const parserUrl = pathToFileURL(lexicalRequire.resolve('mdast-util-from-markdown')).href
+    const { fromMarkdown }: { fromMarkdown: (source: string) => MarkdownNode } =
+      await import(/* @vite-ignore */ parserUrl)
+
+    function* walk(nodes: readonly MarkdownNode[]): Generator<MarkdownNode> {
+      for (const node of nodes) {
+        yield node
+        yield* walk(node.children ?? [])
+      }
+    }
+
+    const linkTargets = (source: string, heading: string) => {
+      const blocks = fromMarkdown(source).children ?? []
+      const start = blocks.findIndex((node) => node.type === 'heading' && node.depth === 2 &&
+        [...walk(node.children ?? [])].map((child) => child.value ?? '').join('') === heading)
+      const targets = new Set<string>()
+      if (start < 0) return targets
+
+      const definitions = new Map<string, string>()
+      for (const node of walk(blocks)) {
+        if (node.type === 'definition' && node.identifier && node.url !== undefined && !definitions.has(node.identifier)) {
+          definitions.set(node.identifier, node.url)
+        }
+      }
+
+      for (const block of blocks.slice(start + 1)) {
+        if (block.type === 'heading' && block.depth !== undefined && block.depth <= 2) break
+        for (const node of walk([block])) {
+          if (node.type === 'link' && node.url) targets.add(node.url)
+          if (node.type === 'linkReference' && node.identifier) {
+            const target = definitions.get(node.identifier)
+            if (target) targets.add(target)
+          }
+        }
+      }
+      return targets
+    }
+
+    const hasRoutineRoutes = (source: string) => {
+      const links = linkTargets(source, 'PStack-first routine work')
+      return links.has(standards) && links.has(lifecycle)
+    }
+    const hasLifecycleRoute = (source: string) => {
+      const links = linkTargets(source, 'PStack-first routine delivery')
+      return links.has('../engineering/executor-guide.md#shared-safety-kernel') &&
+        links.has('#required-ci-evidence')
+    }
+
+    expect(hasRoutineRoutes(agents)).toBe(true)
+    expect(hasRoutineRoutes(agents.replace('Shared development standards', 'Standards'))).toBe(true)
+    expect(hasRoutineRoutes(agents.replace(standards, standards.replace(
+      '7b8cd86c84127e215a03f9735d21bf8eea78c6bf', 'main',
+    )))).toBe(false)
+    expect(hasRoutineRoutes(agents.replace(lifecycle, lifecycle.replace('routine-delivery', 'wrong')))).toBe(false)
+
+    const routeHeading = '## PStack-first routine work'
+    expect(hasRoutineRoutes([
+      routeHeading,
+      '',
+      `Read the [standards](${standards}) and [lifecycle](${lifecycle}).`,
+    ].join('\n'))).toBe(true)
+    const referenceRoutes = [
+      routeHeading,
+      '',
+      '> Read the [standards][shared] and [lifecycle][rules].',
+      '',
+      '## Related material',
+      '',
+      `[shared]: ${standards}`,
+      `[rules]: ${lifecycle}`,
+    ]
+    expect(hasRoutineRoutes(referenceRoutes.join('\n'))).toBe(true)
+    expect(hasRoutineRoutes(referenceRoutes.slice(0, -1).join('\n'))).toBe(false)
+
+    for (const target of [standards, lifecycle]) {
+      const other = target === standards ? lifecycle : standards
+      const navigation = [routeHeading, '', `Read the [other route](${other}).`, '']
+      const example = `[Example](${target})`
+      const inlineCode = 'Example: `' + example + '`'
+      expect(hasRoutineRoutes([...navigation, inlineCode].join('\n')), target).toBe(false)
+      for (const fence of ['```', '~~~']) {
+        const nestedCode = [`> > ${fence}md`, `> > ${example}`, `> > ${fence}`]
+        expect(hasRoutineRoutes([...navigation, ...nestedCode].join('\n')), target).toBe(false)
+      }
+    }
+
+    expect(hasLifecycleRoute(spec)).toBe(true)
+    expect(hasLifecycleRoute(spec.replace('### Activation', '### When the route starts'))).toBe(true)
+    expect(hasLifecycleRoute(spec.replace('## PStack-first routine delivery', '## Other delivery'))).toBe(false)
+    expect(hasLifecycleRoute(spec.replace('](#required-ci-evidence)', '](#other-evidence)'))).toBe(false)
+  })
+
+  it('routes Stage B and Guard to protected and legacy NORMAL Source and checkout release to Maintenance', () => {
     const guide = read('docs/engineering/executor-guide.md')
     const agents = read('AGENTS.md')
     const checkoutRelease = read('docs/engineering/executor/checkout-release.md')
