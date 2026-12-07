@@ -628,14 +628,40 @@ describe('project model sheet contract', () => {
     const standards =
       'https://github.com/bemoat/agent-harness/blob/7b8cd86c84127e215a03f9735d21bf8eea78c6bf/STANDARDS.md'
     const lifecycle = 'docs/specs/execution-lifecycle.md#pstack-first-routine-delivery'
-    const routineLinks = (source: string) => {
-      const section = source.split(/^## PStack-first routine work\s*$/m)[1]?.split(/^## /m)[0] ?? ''
-      return [...section.matchAll(/\]\(([^)]+)\)/g)].map(([, target]) => target)
+    const markdownProse = (source: string) => {
+      let openFence: string | undefined
+      return source.split(/\r?\n/).map((line) => {
+        const [, marker, tail] = line.match(/^ {0,3}(`{3,}|~{3,})(.*)$/) ?? []
+        if (openFence) {
+          if (marker?.[0] === openFence[0] && marker.length >= openFence.length && !tail.trim()) {
+            openFence = undefined
+          }
+          return ''
+        }
+        if (marker && (marker[0] === '~' || !tail.includes('`'))) {
+          openFence = marker
+          return ''
+        }
+        return /^(?: {4}|\t)/.test(line) ? '' : line
+      }).join('\n')
+        .replace(/<!--[\s\S]*?(?:-->|$)/g, '')
+        .replace(/(?<![\\`])(`+)(?!`)(?:(?!\n[ \t]*\n)[\s\S])*?(?<!`)\1(?!`)/g, ' ')
     }
+    const section = (source: string, heading: string) =>
+      markdownProse(source).split(/^ {0,3}#{1,2}[ \t]+/m).slice(1).find((block) =>
+        block.split('\n', 1)[0].trim().replace(/[ \t]+#+$/, '') === heading,
+      )
+    const linkTargets = (source: string) =>
+      [...source.matchAll(/(?<![!\\])\[[^\]\n]+\]\(([^\s)]+)\)/g)].map(([, target]) => target)
     const hasRoutineRoutes = (source: string) => {
-      const links = routineLinks(source)
-      return links.filter((target) => target === standards).length === 1 &&
-        links.filter((target) => target === lifecycle).length === 1
+      const links = linkTargets(section(source, 'PStack-first routine work') ?? '')
+      return links.includes(standards) && links.includes(lifecycle)
+    }
+    const hasLifecycleRoute = (source: string) => {
+      const route = section(source, 'PStack-first routine delivery')
+      const links = linkTargets(route ?? '')
+      return links.includes('../engineering/executor-guide.md#shared-safety-kernel') &&
+        links.includes('#required-ci-evidence')
     }
 
     expect(hasRoutineRoutes(agents)).toBe(true)
@@ -644,13 +670,23 @@ describe('project model sheet contract', () => {
       '7b8cd86c84127e215a03f9735d21bf8eea78c6bf', 'main',
     )))).toBe(false)
     expect(hasRoutineRoutes(agents.replace(lifecycle, lifecycle.replace('routine-delivery', 'wrong')))).toBe(false)
-    const section = spec.split(/^## PStack-first routine delivery\s*$/m)[1]?.split(/^## /m)[0]
-    expect(section?.match(/^### .+$/gm)).toEqual([
-      '### Activation',
-      '### Authority and execution',
-      '### Review and delivery',
-      '### Resume and stop',
-    ])
+
+    for (const target of [standards, lifecycle]) {
+      const link = `[Example](${target})`
+      const withoutLink = agents.replace(target, './README.md')
+      expect(hasRoutineRoutes(withoutLink.replace('Read the pinned ', "Read `" + link + "` and the pinned ")), target)
+        .toBe(false)
+      for (const fence of ['```', '~~~']) {
+        const example = `\n${fence}md\n${link}\n${fence}\n\n## Protected and legacy routes`
+        expect(hasRoutineRoutes(withoutLink.replace('\n## Protected and legacy routes', example)), target)
+          .toBe(false)
+      }
+    }
+
+    expect(hasLifecycleRoute(spec)).toBe(true)
+    expect(hasLifecycleRoute(spec.replace('### Activation', '### When the route starts'))).toBe(true)
+    expect(hasLifecycleRoute(spec.replace('## PStack-first routine delivery', '## Other delivery'))).toBe(false)
+    expect(hasLifecycleRoute(spec.replace('](#required-ci-evidence)', '](#other-evidence)'))).toBe(false)
   })
 
   it('routes Stage B and Guard to protected and legacy NORMAL Source and checkout release to Maintenance', () => {
