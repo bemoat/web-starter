@@ -2,7 +2,7 @@
 
 ## Development workflow
 
-Web Starter uses the [shared standards and repository routes](AGENTS.md). After verified activation, PStack and Native Codex run [routine engineering](docs/specs/execution-lifecycle.md#pstack-first-routine-delivery) within one Founder-approved objective and scope. ChatGPT Architect remains available for consultation through [ChatGPT onboarding](docs/mission-control/chatgpt-onboarding.md).
+Use native PStack and Codex within the Founder-approved scope. See [repository instructions](AGENTS.md).
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/bemoat/web-starter-v2)
 
@@ -32,7 +32,7 @@ Add metadata for a route with `createRouteMetadata` in that route's `generateMet
 
 ### Protected dev delivery
 
-Web Starter feature work targets protected `dev`. Reconcile its live required checks and trusted issuers under the [CI evidence contract](docs/specs/execution-lifecycle.md#required-ci-evidence). The current protection requires `check` from GitHub App 15368. The Founder alone merges protected branches. For the cutover and exact legacy work that uses Git Flow, apply the [protected Git Delivery Skill](.agents/skills/git-delivery/SKILL.md).
+Web Starter feature work targets protected `dev`. Verify its live ruleset. It currently requires `check` from GitHub App 15368. Follow the [repository review and delivery instructions](AGENTS.md#review-and-delivery). The Founder alone merges protected branches.
 
 ### Local command effects
 
@@ -151,34 +151,3 @@ This also applies to your own code, in the case of importing a lot of libraries 
 ## Questions
 
 If you have any issues or questions, reach out to us on [Discord](https://discord.com/invite/payload) or start a [GitHub discussion](https://github.com/payloadcms/payload/discussions).
-
-### Web Starter checkout release preauthorization
-
-The following is the existing Web Starter `feature/* -> dev` preauthorization wording. It is retained for compatibility with exact legacy grants; it does not create a new grant.
-
-A GitHub PR readback confirming the Founder merge marks `PR_MERGED`; it does **not** imply that the local checkout was released. For a merged `feature/* -> dev` PR, complete the local release as part of the normal after-finish handoff when an authorized operator is available, or at the beginning of the next task's acquisition **before** starting any new feature. Do not delay acknowledgement of the successful PR merge or create another approval checkpoint merely to report the local state.
-
-**Owner and preauthorization:** Founder/local operator owns postmerge checkout
-mutation by default. For a new `feature/* -> dev` Source task, include the
-following bounded clause in its original Founder Source-approval work order
-and verify that the Founder explicitly approved it at task admission:
-"For this authorized objective and its resulting feature PR to protected
-`dev`, I additionally preauthorize exactly one safe post-Founder-merge
-local checkout release by one separately admitted exclusive native Child
-in the same physical checkout. This permission becomes usable only after
-the Founder merge and required exact-merge-SHA checks are verified and
-origin/ref/ownership/locks, all tracked/untracked/ignored/generated WIP,
-and a safe switch plus fast-forward-only `dev` transition are freshly
-verified. Root stays read-only; the prior Writer does not silently retain
-ownership. STOP without mutation on missing evidence or unsafe state.
-The grant ends on one recorded PASS or STOP and cannot authorize Source
-changes, protected merge, deployment, additional checkout or cleanup."
-A valid Founder approval containing this clause covers the conditional
-postmerge maintenance; do not request a second Founder approval solely
-to repeat it after the merge. Verify the clause at original task admission,
-not first during postmerge release. Its absence is **not** implicit
-permission: retain Founder/local operator ownership, or obtain specific
-Founder authority; never treat an Issue link, Skill, prior Child or
-successful PR merge as Child mutation authorization. Root may only inspect
-and hand off; a new/reused Child must independently prove exclusive
-maintenance ownership before acting.

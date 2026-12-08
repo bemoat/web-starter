@@ -10,25 +10,48 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 # Repository instructions
 
-Before admission or the first checkout-directed Git observation, read the [Shared Safety Kernel](docs/engineering/executor-guide.md#shared-safety-kernel). Task authority comes from the Founder and is subject to protected repository policy and actual Host permissions.
+Read the [shared development standards](https://github.com/bemoat/agent-harness/blob/7b8cd86c84127e215a03f9735d21bf8eea78c6bf/STANDARDS.md)
+at the pinned revision. Use native PStack and Codex within the Founder-approved
+scope recorded on the owning Issue. Use native PStack for on-demand architecture
+consultation.
 
-## PStack-first routine work
+## Checkout and data
 
-Read the pinned [Shared development standards](https://github.com/bemoat/agent-harness/blob/7b8cd86c84127e215a03f9735d21bf8eea78c6bf/STANDARDS.md) through the authorized GitHub connection. Follow the [routine execution and activation rules](docs/specs/execution-lifecycle.md#pstack-first-routine-delivery) for new routine work after verified activation.
+Use one accountable writer per worktree. Verify the repository, effective fetch and
+push origin, worktree, branch, HEAD, custody, and locks before consequential
+effects. Serialize shared Git effects and preserve unrelated tracked, untracked,
+ignored, and generated work. Reconcile the last consequential operation before
+any retry. Follow the [Git delivery skill](.agents/skills/git-delivery/SKILL.md)
+for operations that require the retained Probe, Guard, Runner, or Git Flow route.
+Reconcile any proposed resumption of parked work with the Founder first.
 
-## Protected and legacy routes
+Before checks, verify effective loaders, local bindings, disposable fixtures,
+and owned output paths. Authorized local loaders may read only the regular,
+non-symlink repository-root `.env`. Verify the effective dotenv path, disable
+vault and Vite env-file loading, and keep credentials out of outputs. Preserve
+the original D1 database and its WAL and SHM files. Follow the
+[Cloudflare safety skill](.agents/skills/cloudflare-safety/SKILL.md) and
+[local command effects](README.md#local-command-effects). Remote Cloudflare,
+migrations, deployment, and production access require separate Founder approval.
+Use the [Payload skill](.agents/skills/payload/SKILL.md) and
+[Wrangler skill](.agents/skills/wrangler/SKILL.md) when working on those platforms.
 
-Before activation, use the exact Founder-approved Work Order and the applicable protected route below. After activation, use these routes for work already authorized under them and when separately required for Recovery, checkout-only maintenance, or governance amendments.
+## Review and delivery
 
-- **Protected NORMAL.** Read the [bounded L1 Admission Kernel](docs/engineering/executor-guide.md#l1-admission-kernel). Before the first checkout-directed Git observation, also read [Admission](docs/engineering/executor/admission.md) and the [bounded Git observations](.agents/skills/git-delivery/SKILL.md#bounded-local-git-observations). Use the [lifecycle authority and compatibility rules](docs/specs/execution-lifecycle.md#authority-and-compatibility-boundary) when reconciling the Work Order.
-- **HARNESS_RECOVERY.** Select only when a fresh, exact Founder-approved Work Order expressly selects it. Use the [Recovery contract](docs/specs/execution-lifecycle.md#harness-recovery) and the applicable [Recovery procedures](docs/engineering/executor/recovery.md). Use the [Git Delivery Skill](.agents/skills/git-delivery/SKILL.md) for Git observations and effects under that route.
-- **Checkout-only maintenance.** For a separate, unused checkout-release grant, follow the [checkout-release procedure](docs/engineering/executor/checkout-release.md).
-- **Founder governance amendment.** Use the [Founder-personal amendment provision](docs/specs/execution-lifecycle.md#founder-constitutional-governance-amendments) only when its trigger applies.
+Use native PStack's Test Behavior, Not Implementation skill for test changes.
+Before independent candidate review, pass project lint and typecheck for code
+and test changes, the applicable Cloudflare guard, and relevant isolated checks.
+Derive the check inventory from [CI](.github/workflows/ci.yml) and
+[package scripts](package.json). Bind the results to the reviewed content and
+material inputs. A focused test pass alone does not establish CI parity.
 
-## Read guidance at its trigger
+Publish only an independently reviewed candidate through the authorized topic
+and draft PR route. Feature work targets `dev`. Before merge, require a distinct,
+read-only reviewer to inspect the complete exact PR head. Verify required CI from
+the trusted issuer on that head and integration with the current protected base.
+Refresh affected evidence when the head, base, or material inputs change.
 
-- On starting a separately approved native engineering task, capture UTC T0 and read the [Native Timing Checkpoint Guide](docs/engineering/native-timing.md) before Preflight, Stage A, or Child spawn.
-- Before edits or local checks, read [Implementation](docs/engineering/executor/implementation.md), including its [test authoring](docs/engineering/executor/implementation.md#good-test-authoring-contract) and [platform skill triggers](docs/engineering/executor/implementation.md#platform-triggers) when applicable.
-- Use [Review](docs/engineering/executor/review.md) for candidate and final-head review. Use [Delivery](docs/engineering/executor/delivery.md) with the applicable [Git Delivery Skill](.agents/skills/git-delivery/SKILL.md) sections for Git and PR delivery.
-- For expressly adopting Work Orders, follow the [event-driven contract](docs/specs/execution-lifecycle.md#event-driven-execution-v1) for WAIT and Resume. Use [Recovery procedures](docs/engineering/executor/recovery.md) for STOP and reentry. Load [Postmortem](.agents/skills/postmortem/SKILL.md) at the safe checkpoint defined in Shared Safety.
-- For a ChatGPT Dispatcher or Architect role, use the [protected Loader](prompts/mission-control/chatgpt-project-loader.md), this root, and only the selected role Guide at one immutable protected SHA.
+The Founder alone merges protected branches. Verify the recorded merger, landed
+content, actual merge revision, and applicable CI on that revision. Preserve
+historical approvals and STOP records. Use the
+[postmortem skill](.agents/skills/postmortem/SKILL.md) at its trigger after containment.
