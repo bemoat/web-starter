@@ -10,6 +10,7 @@ import { r2Storage } from '@payloadcms/storage-r2'
 
 import { Users } from './collections/Users'
 import { Media } from './collections/Media'
+import { SeoSettings } from './globals/SeoSettings'
 import { isPayloadBuildContext, isRemoteBindingsAuthorized } from './lib/payloadBuildContext'
 
 const filename = fileURLToPath(import.meta.url)
@@ -58,12 +59,16 @@ const cloudflareLogger = {
   silent: () => {},
 } as any // Use PayloadLogger type when it's exported
 
-const cloudflare =
-  isCLI || isBuild || !isProduction
-    ? await getCloudflareContextFromWrangler()
-    : await getCloudflareContext({ async: true })
+const usesWrangler = isCLI || isBuild || !isProduction
+const isLocalDev =
+  usesWrangler && process.env.CLOUDFLARE_ENV === 'dev' && !isRemoteBindingsAllowed
+
+const cloudflare = usesWrangler
+  ? await getCloudflareContextFromWrangler()
+  : await getCloudflareContext({ async: true })
 
 export default buildConfig({
+  ...(isLocalDev ? { telemetry: false } : {}),
   admin: {
     user: Users.slug,
     importMap: {
@@ -71,6 +76,7 @@ export default buildConfig({
     },
   },
   collections: [Users, Media],
+  globals: [SeoSettings],
   editor: lexicalEditor(),
   secret: process.env.PAYLOAD_SECRET || '',
   typescript: {
@@ -88,9 +94,9 @@ export default buildConfig({
 
 // Adapted from https://github.com/opennextjs/opennextjs-cloudflare/blob/d00b3a13e42e65aad76fba41774815726422cc39/packages/cloudflare/src/api/cloudflare-context.ts#L328C36-L328C46
 function getCloudflareContextFromWrangler(): Promise<CloudflareContext> {
-  const persistPath =
-    process.env.BEMOAT_TEST_WRANGLER_PERSIST ??
-    (isBuild ? `.wrangler-build/state/${process.pid}` : undefined)
+  const persistPath = isBuild
+    ? `.wrangler-build/state/${process.pid}`
+    : process.env.BEMOAT_TEST_WRANGLER_PERSIST
 
   return import(/* webpackIgnore: true */ `${'__wrangler'.replaceAll('_', '')}`).then(
     ({ getPlatformProxy }) =>
