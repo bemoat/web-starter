@@ -33,7 +33,7 @@
   "r2_buckets": [
     {
       "binding": "R2",
-      "bucket_name": "bemoat-web-starter-v2","preview_bucket_name": "web-starter-v2-preview",
+      "bucket_name": "bemoat-web-starter-v2",
     },
     // Create a R2 binding with the binding name "NEXT_INC_CACHE_R2_BUCKET"
     // {
@@ -41,29 +41,4 @@
     //   "bucket_name": "<BUCKET_NAME>",
     // },
   ],
-
-  // Local dev and tests use this named environment with remoteBindings disabled
-  // in src/payload.config.ts. Remote dev deploys remain blocked until the D1
-  // placeholder is replaced by a separately provisioned resource.
-  "env": {
-    "dev": {
-      "name": "web-starter-v2-dev",
-      "services": [],
-      "d1_databases": [
-        {
-          "binding": "D1",
-          "database_id": "DEV_DATABASE_ID",
-          "database_name": "web-starter-v2-dev",
-          "remote": true,
-        },
-      ],
-      "r2_buckets": [
-        {
-          "binding": "R2",
-          "bucket_name": "web-starter-v2-dev",
-          "preview_bucket_name": "web-starter-v2-dev-preview",
-        },
-      ],
-    },
-  },
 }

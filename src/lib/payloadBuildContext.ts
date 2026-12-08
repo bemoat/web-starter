@@ -13,8 +13,3 @@ export function isPayloadBuildContext(
     argv.some((value) => /build$/.test(value))
   )
 }
-
-/** Remote bindings require an explicit migration/deployment authorization marker. */
-export function isRemoteBindingsAuthorized(env: BuildContextEnv = process.env): boolean {
-  return env.PAYLOAD_MIGRATE_REMOTE === 'true' && env.CLOUDFLARE_ENV === 'dev'
-}

@@ -6,6 +6,6 @@ This short local overlay records the starter's current integration points. The u
 - `src/collections/Media.ts` defines the local Media collection. The starter currently configures collections, not Payload Globals.
 - For server-side Local API access, `src/app/(frontend)/page.tsx` awaits the config and calls `getPayload({ config })`; `src/app/my-route/route.ts` shows the same API in a route handler. Admin and Payload API route integration lives under `src/app/(payload)/`.
 - The frontend layout and homepage use `src/lib/seo.ts` for metadata and structured-data helpers. See `tests/int/seo-foundation.int.spec.ts` and `tests/e2e/seo-foundation.spec.ts` for existing SEO behavior coverage.
-- Follow [Cloudflare safety](../../cloudflare-safety/SKILL.md) for local binding and environment checks. It prohibits remote Cloudflare access, migrations, deployments, and production operations in this workflow.
+- Follow the [local command effects](../../../../README.md#local-command-effects) and use disposable local state for verification. Remote Cloudflare access, migrations, and deployments require separate Founder approval.
 
 These are observations of the current starter, not a claim that remote resources are provisioned or safe to operate.

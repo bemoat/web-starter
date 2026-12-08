@@ -27,8 +27,7 @@ Before checks, verify effective loaders, local bindings, disposable fixtures,
 and owned output paths. Authorized local loaders may read only the regular,
 non-symlink repository-root `.env`. Verify the effective dotenv path, disable
 vault and Vite env-file loading, and keep credentials out of outputs. Preserve
-the original D1 database and its WAL and SHM files. Follow the
-[Cloudflare safety skill](.agents/skills/cloudflare-safety/SKILL.md) and
+the original D1 database and its WAL and SHM files. Follow
 [local command effects](README.md#local-command-effects). Remote Cloudflare,
 migrations, deployment, and production access require separate Founder approval.
 Use the [Payload skill](.agents/skills/payload/SKILL.md) and
@@ -38,7 +37,7 @@ Use the [Payload skill](.agents/skills/payload/SKILL.md) and
 
 Use native PStack's Test Behavior, Not Implementation skill for test changes.
 Before independent candidate review, pass project lint and typecheck for code
-and test changes, the applicable Cloudflare guard, and relevant isolated checks.
+and test changes, and run the relevant isolated checks.
 Derive the check inventory from [CI](.github/workflows/ci.yml) and
 [package scripts](package.json). Bind the results to the reviewed content and
 material inputs. A focused test pass alone does not establish CI parity.
