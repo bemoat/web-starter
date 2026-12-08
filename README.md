@@ -4,7 +4,7 @@ A minimal, full-stack web starter for building content-driven websites with Next
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/bemoat/web-starter)
 
-> **Deployment readiness:** The deploy-first workflow is the intended entry point. The current deployment guard and inherited resource configuration must be made compatible with the initial deployment before the button can be advertised as verified. Do not bypass safety checks or deploy against another project’s resources.
+> **Before you deploy:** Confirm that the Worker, D1 database, and R2 bucket belong to your project. The checked-in resource identifiers belong to Web Starter. The first deployment through the button has not been verified end to end.
 
 ## Tech stack
 
@@ -26,7 +26,7 @@ Exact dependency versions are pinned in [package.json](package.json) and [pnpm-l
 - SEO Settings global for editing the homepage title and meta description without changing application code.
 - SEO helpers for route metadata, canonical URLs, indexing controls, robots.txt, sitemap.xml, social metadata, and structured data.
 - Local development, isolated integration and browser tests, and GitHub Actions CI with an OpenNext Worker build.
-- Cloudflare environment isolation checks and [repository instructions](AGENTS.md) for AI-assisted development with native Codex and PStack.
+- Wrangler local bindings for D1 and R2, and [repository instructions](AGENTS.md) for AI-assisted development with native Codex and PStack.
 
 This is a starter, not a finished website. Product collections, public content, localization, and route-specific SEO can be added as needed.
 
@@ -34,11 +34,11 @@ This is a starter, not a finished website. Product collections, public content, 
 
 1. Click **Deploy to Cloudflare** and connect your GitHub and Cloudflare accounts.
 2. Choose a new product repository and Worker name. Configure dedicated D1 and R2 resources for the new project; confirm that the bindings point to those resources, not the starter's existing resources.
-3. Set `PAYLOAD_SECRET` to a securely generated random value and configure the build and deploy commands for the verified bootstrap workflow.
+3. Set `PAYLOAD_SECRET` and configure Workers Builds as described in [Cloudflare deployment](#cloudflare-deployment).
 4. Deploy the starter through Workers Builds. Verify the first deployment, database migrations, and frontend and Admin access before proceeding.
 5. Clone the newly created product repository, not the original Web Starter repository.
 
-Cloudflare's [Deploy to Cloudflare buttons](https://developers.cloudflare.com/workers/platform/deploy-buttons/) support repository creation, resource provisioning, and Workers Builds configuration. The starter's specific deployment path must pass an end-to-end bootstrap check before use. A Cloudflare plan that supports the resulting Worker bundle may be required.
+Cloudflare's [Deploy to Cloudflare buttons](https://developers.cloudflare.com/workers/platform/deploy-buttons/) support repository creation, resource provisioning, and Workers Builds configuration. A Cloudflare plan that supports the resulting Worker bundle may be required.
 
 ## Local development after deployment
 
@@ -56,9 +56,9 @@ pnpm dev
 
 Open [http://localhost:3000](http://localhost:3000) for the frontend and [http://localhost:3000/admin](http://localhost:3000/admin) for Payload Admin. Create the first local admin account when prompted.
 
-Local development uses the `dev` environment with remote bindings disabled. Payload can update the local D1 schema during development; use disposable local state when testing changes. Cloudflare account authentication is not needed for the intended local-only workflow.
+Wrangler simulates D1 and R2 locally for `pnpm dev` and `pnpm preview`. Neither command requires Cloudflare credentials. Payload can update the local D1 schema during development. Use disposable local state when testing changes. Upgrading from the old named `dev` configuration selects a new local database and bucket. The old state stays on disk.
 
-Before working on the new project, reconcile repository-specific Git controls and project instructions with its actual repository identity. Keep local credentials, databases, and generated build artifacts out of version control.
+Keep local credentials, databases, and generated build artifacts out of version control.
 
 ## SEO and public indexing
 
@@ -77,7 +77,7 @@ The starter's sitemap is empty until public routes are deliberately added. Robot
 | `pnpm dev` | Run the local Next.js development server. |
 | `pnpm run lint` | Check ESLint rules. |
 | `pnpm run typecheck` | Check TypeScript types. |
-| `pnpm run check` | Run the Cloudflare guard, lint, typecheck, and integration tests. |
+| `pnpm run check` | Run lint, typecheck, and integration tests. |
 | `pnpm run test:int` | Run Vitest integration tests. |
 | `pnpm run test:e2e` | Run Playwright browser tests. Install Chromium first with `pnpm exec playwright install chromium`. |
 | `pnpm run test` | Run integration and browser tests. |
@@ -95,7 +95,7 @@ Use task-owned local fixtures and output paths. Verify environment loaders and e
 | --- | --- |
 | `pnpm run lint` | Runs ESLint across the repository. |
 | `pnpm run typecheck` | Runs TypeScript with `--noEmit`; inspect incremental output configuration. |
-| `pnpm run check` | Runs the Cloudflare guard, lint, typecheck, and integration tests using persisted local D1 state. |
+| `pnpm run check` | Runs lint, typecheck, and integration tests using persisted local D1 state. |
 | `pnpm run test:int -- tests/int/<spec>.int.spec.ts` | Configures `.wrangler-test/state/v3`; verify the selected fixture. |
 | `pnpm run test:e2e -- tests/e2e/<spec>.spec.ts` | Loads `dotenv/config`, starts a local server, uses `.wrangler-test/e2e`, can update local schema and generated types, and writes test data and reports. |
 | `pnpm run test` | Combines integration and browser test effects. |
@@ -107,17 +107,20 @@ Use task-owned local fixtures and output paths. Verify environment loaders and e
 
 ## Cloudflare deployment
 
-The checked-in configuration includes project-specific resource targets. Do not deploy an unmodified clone. Provision your own Worker, D1 databases, and R2 buckets, configure the runtime `PAYLOAD_SECRET` securely, and verify the intended account, environment, and resource ownership.
+1. In a derived project, set the Worker name, D1 database name and ID, and R2 bucket name in `wrangler.jsonc` to resources you own. Keep `remote: true` on the D1 binding so Payload can apply migrations to that database during deployment.
+2. Set `PAYLOAD_SECRET` as a Worker runtime secret. It is separate from the Workers Builds environment.
+3. Connect the repository in [Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/configuration/). Select your production branch, leave the Build command blank, and set the Deploy command to `pnpm run deploy`. Disable preview builds unless you configure them separately with isolated resources.
+4. For a schema change, run `pnpm payload migrate:create` and commit the generated migration before deploying.
 
-The current deployment scripts are guarded for explicitly configured nonproduction operations. The default top-level initial deployment is not yet supported by those scripts. Before using the deploy button, establish an explicitly authorized bootstrap path that targets only newly provisioned resources and applies the Payload migrations before the first release. Remote development deployment remains blocked until a separate `dev` D1 database is provisioned. Production uses top-level configuration, not `CLOUDFLARE_ENV=production`. Keep production, nonproduction, and preview resources separate; do not bypass the guard to deploy. Review automatic deployment settings before connecting existing product branches.
+`pnpm run deploy` builds the Worker with OpenNext before it changes D1. It then runs Payload's pending migrations against the top-level D1 binding and publishes with OpenNext only if migration succeeds. The build credentials must have access to that D1 database and permission to deploy the Worker.
 
-Review the [Cloudflare safety skill](.agents/skills/cloudflare-safety/SKILL.md), [Payload documentation](https://payloadcms.com/docs), [OpenNext Cloudflare documentation](https://opennext.js.org/cloudflare), and [Cloudflare Workers documentation](https://developers.cloudflare.com/workers/) before configuring remote resources. Check current Worker bundle limits and plan requirements for your application.
+D1 migrations and Worker deployment are separate operations. Every migration must leave the previously deployed Worker able to read and write D1, even if publishing the new Worker fails. For a breaking schema change, add the new schema first and deploy code that no longer uses the old schema. Remove the old schema in a later release, after you no longer need to roll back to a Worker that uses it. Rolling back a Worker does not roll back D1.
 
 Image cropping and focal-point editing are disabled in the starter's Media collection because the current Worker setup does not support Sharp-based image processing.
 
 ## Contributing
 
-Read [AGENTS.md](AGENTS.md) before making changes. This repository uses native Codex and PStack for AI-assisted engineering, with project-owned checks and independent review. Feature PRs target `dev`; protected merges are reserved for the repository owner. Keep unrelated changes out of your PR and include behavior-based verification.
+Read [AGENTS.md](AGENTS.md) before making changes. This repository uses native Codex and PStack for AI-assisted engineering, with project-owned checks and independent review. Use a standard feature branch and open a draft PR to `dev`. Require independent review and the GitHub Actions `check` from App 15368 before the Founder merges. Keep unrelated changes out of your PR and include behavior-based verification.
 
 ## Credits
 
