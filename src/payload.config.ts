@@ -75,6 +75,9 @@ export default buildConfig({
       baseDir: path.resolve(dirname),
     },
   },
+  auth: {
+    passwordHashIterations: 100_000,
+  },
   collections: [Users, Media],
   globals: [SeoSettings],
   editor: lexicalEditor(),
