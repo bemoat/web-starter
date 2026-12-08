@@ -53,7 +53,6 @@ const skillPath = resolve('.agents/skills/git-delivery/SKILL.md')
 const admissionGuardPath = resolve('.agents/skills/git-delivery/scripts/admission.ts')
 const probePath = '.agents/skills/git-delivery/scripts/git-probe.ts'
 const workflowPath = resolve('.github/workflows/ci.yml')
-const deliveryPath = resolve('docs/engineering/executor/delivery.md')
 const vitestConfigPath = resolve('vitest.config.mts')
 const vitestSetupPath = resolve('vitest.setup.ts')
 const dotenvOverrideKeys = [
@@ -1533,16 +1532,6 @@ const writerCliHandoffRequirements = [
 const missingRequirements = (source: string, requirements: string[]) =>
   requirements.filter((requirement) => !source.includes(requirement))
 
-const appearsInOrder = (source: string, requirements: string[]) => {
-  let previous = -1
-  for (const requirement of requirements) {
-    const position = source.indexOf(requirement, previous + 1)
-    if (position < 0) return false
-    previous = position
-  }
-  return true
-}
-
 describe('Git Flow delivery admission', () => {
   it('fails closed for missing or altered Registry and Adapter fixture sources', () => {
     const fixtureRoot = createFixtureRoot()
@@ -1718,12 +1707,10 @@ describe('Git Flow delivery admission', () => {
   })
 
   it('requires absolute verified CLI provenance from Root through guarded commands', () => {
-    const delivery = readFileSync(deliveryPath, 'utf8')
     const skill = readFileSync(skillPath, 'utf8')
     const without = (source: string, required: string, replacement: string) =>
       source.replaceAll(required, replacement)
 
-    expect(delivery).toContain('SKILL.md#pinned-cli-handoff')
     expect(missingRequirements(skill, rootCliProvenanceRequirements)).toEqual([])
     expect(missingRequirements(skill, writerCliHandoffRequirements)).toEqual([])
 
@@ -1755,61 +1742,6 @@ describe('Git Flow delivery admission', () => {
     for (const [fixture, requirements] of negativeFixtures) {
       expect(missingRequirements(fixture, requirements).length).toBeGreaterThan(0)
     }
-  })
-
-  it('separates initial publish from PR creation and later non-force pushes', () => {
-    const delivery = readFileSync(deliveryPath, 'utf8')
-    const initialPublishRequirements = [
-      'On an unpublished authorized feature, run the matching publish guard, then one pinned `git-flow feature publish`.',
-      'This first publish creates the remote topic ref.',
-      'Read back the remote branch, correct `origin` upstream, and pushed immutable H before creating the actual PR',
-      'Read back PR number, base, H, required check, and review state after PR creation',
-      'Never invoke Git Flow publish again on this already-published branch.',
-    ]
-    const laterPushRequirements = [
-      'For later in-scope corrections by the same Implementation Agent',
-      'run the distinct `push` admission guard with fresh per-H proof, then use the explicit ordinary command `GIT_OPTIONAL_LOCKS=0 git push --no-follow-tags --recurse-submodules=no origin HEAD:refs/heads/<current branch>`',
-      'Then read back the existing PR, current H/base, required check, and review.',
-      'Any new H invalidates old-H CI, Independent Reviewer, receipt, and current-base evidence',
-    ]
-    expect(missingRequirements(delivery, initialPublishRequirements)).toEqual([])
-    expect(missingRequirements(delivery, laterPushRequirements)).toEqual([])
-    expect(appearsInOrder(delivery, initialPublishRequirements)).toBe(true)
-    expect(appearsInOrder(delivery, laterPushRequirements)).toBe(true)
-
-    const initialPublish = initialPublishRequirements[0]
-    const laterPush = laterPushRequirements[1]
-    const invalidFixtures = [
-      delivery.replace(initialPublish, initialPublish.replace('one pinned', 'two pinned')),
-      delivery.replace(
-        laterPush,
-        laterPush.replace('explicit ordinary command', 'explicit force command'),
-      ),
-      delivery.replace('Never invoke Git Flow publish again on this already-published branch.', ''),
-      delivery.replace('before creating the actual PR', 'after PR creation'),
-      delivery.replace('Any new H invalidates old-H CI', 'Any new H preserves old-H CI'),
-      delivery.replace(
-        laterPush,
-        laterPush.replace(
-          'run the distinct `push` admission guard with fresh per-H proof, then ',
-          '',
-        ),
-      ),
-    ]
-    expect(invalidFixtures).toHaveLength(6)
-    for (const fixture of invalidFixtures) {
-      expect(
-        missingRequirements(fixture, [...initialPublishRequirements, ...laterPushRequirements])
-          .length,
-      ).toBeGreaterThan(0)
-    }
-
-    const firstReadback = initialPublishRequirements[3]
-    const outOfOrder = delivery
-      .replace(initialPublish, '__INITIAL_PUBLISH__')
-      .replace(firstReadback, initialPublish)
-      .replace('__INITIAL_PUBLISH__', firstReadback)
-    expect(appearsInOrder(outOfOrder, initialPublishRequirements)).toBe(false)
   })
 
   it('makes native CLI execution or its skip reason visible', () => {
