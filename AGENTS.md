@@ -53,5 +53,9 @@ Refresh affected evidence when the head, base, or material inputs change.
 
 The Founder alone merges protected branches. Verify the recorded merger, landed
 content, actual merge revision, and applicable CI on that revision. Preserve
-historical approvals and STOP records. Use the
-[postmortem skill](.agents/skills/postmortem/SKILL.md) at its trigger after containment.
+historical approvals and STOP records.
+
+Stop unsafe work and contain active risk. Escalate serious incidents to the
+Founder immediately. Keep observed facts separate from suspected causes.
+Record nonsecret evidence on the owning Issue only with authority, and read
+back any published receipt.
