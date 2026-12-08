@@ -18,7 +18,7 @@ consultation.
 ## Checkout and data
 
 Use one accountable writer per worktree. Verify the repository, effective fetch and
-push origin, worktree, branch, HEAD, custody, and locks before consequential
+push origin, worktree, branch, HEAD, and locks before consequential
 effects. Serialize shared Git effects and preserve unrelated tracked, untracked,
 ignored, and generated work. Reconcile the last consequential operation before
 any retry. Reconcile any proposed resumption of parked work with the Founder first.
@@ -33,31 +33,6 @@ the original D1 database and its WAL and SHM files. Follow the
 migrations, deployment, and production access require separate Founder approval.
 Use the [Payload skill](.agents/skills/payload/SKILL.md) and
 [Wrangler skill](.agents/skills/wrangler/SKILL.md) when working on those platforms.
-
-## Native Git transition
-
-This amendment takes effect on `dev` after the Founder merges it through a
-protected PR and records the actual merge SHA and successful required CI on
-that SHA in the owning Issue. Until then, the existing delivery policy applies.
-The Founder personally delivers this documentation-only amendment through the
-[constitutional amendment route](https://github.com/bemoat/web-starter/blob/6b60d8e26236d4adde5038759b26a0c676a65c94/docs/specs/execution-lifecycle.md#founder-constitutional-governance-amendments)
-using an existing permitted human operator route. This provision grants no
-agent permission to deliver the amendment.
-
-After activation, this document supersedes the legacy Git delivery skill,
-canonical URL Registry, Probe, admission Guard, Runner, pinned Git Flow, formal
-custody handoffs, and Work Orders for new work based on the activated policy.
-The owning Issue still records the Founder's approved scope. Historical grants
-and STOP records retain their original meaning and confer no new authority.
-
-The separate cleanup PR may remove the retired implementation and repository
-hook through the native workflow after activation. The installed hook and all
-Host restrictions remain binding while producing and publishing that PR. If the
-hook blocks a required agent operation, the Founder may personally deliver the
-independently reviewed cleanup through the same permitted human operator route
-and normal protected PR process. An agent must stop at a denied operation.
-Removing the hook in the cleanup candidate does not lift the active restriction.
-No rule or check is disabled to deliver either PR.
 
 ## Review and delivery
 
