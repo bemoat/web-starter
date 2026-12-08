@@ -8,8 +8,6 @@ export const testUser = {
 async function getIsolatedPayload() {
   Object.assign(process.env, {
     NODE_ENV: 'test',
-    CLOUDFLARE_ENV: 'dev',
-    PAYLOAD_MIGRATE_REMOTE: 'false',
     PAYLOAD_SECRET: 'local-test-placeholder',
     BEMOAT_TEST_WRANGLER_PERSIST: '.wrangler-test/e2e',
   })

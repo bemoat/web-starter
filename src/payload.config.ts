@@ -11,7 +11,7 @@ import { r2Storage } from '@payloadcms/storage-r2'
 import { Users } from './collections/Users'
 import { Media } from './collections/Media'
 import { SeoSettings } from './globals/SeoSettings'
-import { isPayloadBuildContext, isRemoteBindingsAuthorized } from './lib/payloadBuildContext'
+import { isPayloadBuildContext } from './lib/payloadBuildContext'
 
 const filename = fileURLToPath(import.meta.url)
 const dirname = path.dirname(filename)
@@ -33,11 +33,12 @@ const isCLI = process.argv.some((value) => {
 })
 const isBuild = isPayloadBuildContext()
 const isProduction = process.env.NODE_ENV === 'production'
-const isRemoteBindingsAllowed = isRemoteBindingsAuthorized()
-
-if (process.env.CLOUDFLARE_ENV === 'production') {
-  throw new Error('CLOUDFLARE_ENV=production is not allowed; production uses the top-level configuration.')
-}
+const isRemoteMigration =
+  isCLI &&
+  isProduction &&
+  !isBuild &&
+  process.argv[2] === 'migrate' &&
+  process.env.PAYLOAD_MIGRATE_REMOTE === 'true'
 
 const createLog =
   (level: string, fn: typeof console.log) => (objOrMsg: object | string, msg?: string) => {
@@ -60,8 +61,7 @@ const cloudflareLogger = {
 } as any // Use PayloadLogger type when it's exported
 
 const usesWrangler = isCLI || isBuild || !isProduction
-const isLocalDev =
-  usesWrangler && process.env.CLOUDFLARE_ENV === 'dev' && !isRemoteBindingsAllowed
+const isLocalDev = usesWrangler && !isRemoteMigration
 
 const cloudflare = usesWrangler
   ? await getCloudflareContextFromWrangler()
@@ -101,9 +101,10 @@ function getCloudflareContextFromWrangler(): Promise<CloudflareContext> {
   return import(/* webpackIgnore: true */ `${'__wrangler'.replaceAll('_', '')}`).then(
     ({ getPlatformProxy }) =>
       getPlatformProxy({
-        environment: process.env.CLOUDFLARE_ENV,
+        environment: '',
+        envFiles: [],
         persist: persistPath ? { path: persistPath } : undefined,
-        remoteBindings: isRemoteBindingsAllowed,
+        remoteBindings: isRemoteMigration,
       } satisfies GetPlatformProxyOptions),
   )
 }

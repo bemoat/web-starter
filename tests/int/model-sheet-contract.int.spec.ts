@@ -102,11 +102,10 @@ describe('local CI-parity evidence contract', () => {
 
   it('derives required commands from the CI workflow and project scripts', () => {
     expect(checks.map(({ invocation }) => invocation)).toEqual([
-      'pnpm run guard:cloudflare-env',
       'pnpm run lint',
       'pnpm run typecheck',
       'pnpm run test:int',
-      'pnpm exec opennextjs-cloudflare build --env=dev',
+      'pnpm exec opennextjs-cloudflare build',
       'test -s .open-next/worker.js',
     ])
     expect(checks.find(({ invocation }) => invocation === 'pnpm run typecheck')?.command).toContain('tsc --noEmit')

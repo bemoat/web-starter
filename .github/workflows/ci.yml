@@ -14,8 +14,6 @@ permissions:
   contents: read
 
 env:
-  CLOUDFLARE_ENV: dev
-  PAYLOAD_MIGRATE_REMOTE: 'false'
   PAYLOAD_SECRET: ci-placeholder
   BEMOAT_TEST_WRANGLER_PERSIST: .wrangler-test/state/v3
 
@@ -41,10 +39,10 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Check safety, lint, types and isolated integration tests
+      - name: Check lint, types and isolated integration tests
         run: pnpm run check
 
       - name: Build native OpenNext Worker with local bindings
         run: |
-          pnpm exec opennextjs-cloudflare build --env=dev
+          pnpm exec opennextjs-cloudflare build
           test -s .open-next/worker.js

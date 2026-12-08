@@ -4,7 +4,7 @@
 
 Use native PStack and Codex within the Founder-approved scope. See [repository instructions](AGENTS.md).
 
-[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/bemoat/web-starter-v2)
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/bemoat/web-starter)
 
 **This can only be deployed on Paid Workers right now due to size limits.** This template comes configured with the bare minimum to get started on anything you need.
 
@@ -40,7 +40,7 @@ Web Starter feature work targets protected `dev`. Verify its live ruleset. It cu
 | --- | --- |
 | `pnpm run lint` | Runs ESLint across the repository. |
 | `pnpm run typecheck` | Runs TypeScript with `--noEmit`; inspect TypeScript configuration for incremental outputs. |
-| `pnpm run check` | Runs the Cloudflare guard, lint, typecheck, and every integration test. Integration tests use persisted local D1 state. |
+| `pnpm run check` | Runs lint, typecheck, and every integration test. Integration tests use persisted local D1 state. |
 | `pnpm run test:int -- tests/int/<spec>.int.spec.ts` | Configures `.wrangler-test/state/v3`. Determine whether selected tests reach it and verify any applicable fixture. |
 | `pnpm run test:e2e -- tests/e2e/<spec>.spec.ts` | Loads `dotenv/config` through Playwright, starts `pnpm dev`, uses `.wrangler-test/e2e`, can push Payload schema and generated types, changes test data, and writes Playwright reports and results. |
 | `pnpm run test` | Runs integration and E2E suites and combines database, server, secret-file, generated-file, and report effects. |
@@ -52,7 +52,7 @@ Web Starter feature work targets protected `dev`. Verify its live ruleset. It cu
 
 ## How it works
 
-Out of the box, using [`Wrangler`](https://developers.cloudflare.com/workers/wrangler/) will automatically create local bindings for you to connect to the remote services and it can even create a local mock of the services you're using with Cloudflare.
+Wrangler simulates D1 and R2 locally for development. Deployed Workers use the resources in the top-level `wrangler.jsonc`.
 
 We've pre-configured Payload for you with the following:
 
@@ -82,33 +82,18 @@ You can enable read replicas by adding `readReplicas: 'first-primary'` in the DB
 
 ## Working with Cloudflare
 
-Firstly, after installing dependencies locally you need to authenticate with Wrangler by running:
-
-```bash
-pnpm wrangler login
-```
-
-This will take you to Cloudflare to login and then you can use the Wrangler CLI locally for anything, use `pnpm wrangler help` to see all available options.
-
-Wrangler is pretty smart so it will automatically bind your services for local development just by running `pnpm dev`.
+Run `pnpm dev` for local development or `pnpm preview` to build and run the Worker locally. Neither command requires Cloudflare credentials. The preview script uses Wrangler's `--local` option because the D1 binding also supports remote migrations. Upgrading from the old `dev` binding configuration selects a new local database and bucket. Wrangler keeps the old local state on disk.
 
 ## Deployments
 
-When you're ready to deploy, first make sure you have created your migrations:
+1. In a derived project, set the Worker name, D1 database name and ID, and R2 bucket name in `wrangler.jsonc` to resources you own. Keep `remote: true` on the D1 binding so Payload can apply migrations to that database during deployment.
+2. Set `PAYLOAD_SECRET` as a Worker runtime secret. It is separate from the Workers Builds environment.
+3. Connect the repository in [Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/configuration/). Select your production branch, leave the Build command blank, and set the Deploy command to `pnpm run deploy`. Disable preview builds unless you configure them separately with isolated resources.
+4. For a schema change, run `pnpm payload migrate:create` and commit the generated migration before deploying.
 
-```bash
-pnpm payload migrate:create
-```
+`pnpm run deploy` builds the Worker with OpenNext before it changes D1. It then runs Payload's pending migrations against the top-level D1 binding and publishes with OpenNext only if migration succeeds. The build credentials must have access to that D1 database and permission to deploy the Worker.
 
-Then run the following command:
-
-```bash
-pnpm run deploy
-```
-
-This will spin up Wrangler in `production` mode, run any created migrations, build the app and then deploy the bundle up to Cloudflare.
-
-That's it! You can if you wish move these steps into your CI pipeline as well.
+D1 migrations and Worker deployment are separate operations. Every migration must leave the previously deployed Worker able to read and write D1, even if publishing the new Worker fails. For a breaking schema change, add the new schema first and deploy code that no longer uses the old schema. Remove the old schema in a later release, after you no longer need to roll back to a Worker that uses it. Rolling back a Worker does not roll back D1.
 
 ## Enabling logs
 
