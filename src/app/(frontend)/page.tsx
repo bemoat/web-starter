@@ -13,8 +13,23 @@ import {
 } from '@/lib/seo'
 import './styles.css'
 
-export function generateMetadata() {
-  return createRouteMetadata({ path: '/', publicReady: false }, getSeoConfig())
+export async function generateMetadata() {
+  const metadata = createRouteMetadata({ path: '/', publicReady: false }, getSeoConfig())
+
+  try {
+    const payload = await getPayload({ config })
+    const settings = await payload.findGlobal({ slug: 'seo-settings', overrideAccess: true })
+    const title = settings.siteTitle?.trim()
+    const description = settings.metaDescription?.trim()
+
+    return {
+      ...metadata,
+      ...(title ? { title: { absolute: title } } : {}),
+      ...(description ? { description } : {}),
+    }
+  } catch {
+    return metadata
+  }
 }
 
 export default async function HomePage() {
