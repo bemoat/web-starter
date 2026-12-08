@@ -1,90 +1,111 @@
-# Payload Cloudflare Template
+# Web Starter
 
-## Development workflow
-
-Use native PStack and Codex within the Founder-approved scope. See [repository instructions](AGENTS.md).
+A minimal, full-stack web starter for building content-driven websites with Next.js, Payload CMS, and Cloudflare Workers. Deploy a starter to your own Cloudflare account, then develop your product locally with authentication, media storage, and editable homepage metadata.
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/bemoat/web-starter)
 
-**This can only be deployed on Paid Workers right now due to size limits.** This template comes configured with the bare minimum to get started on anything you need.
+> **Before you deploy:** Confirm that the Worker, D1 database, and R2 bucket belong to your project. The checked-in resource identifiers belong to Web Starter. The first deployment through the button has not been verified end to end.
 
-## Quick start
+## Tech stack
 
-This template can be deployed directly to Cloudflare Workers by clicking the button to take you to the setup screen.
+| Layer | Technology |
+| --- | --- |
+| Application | Next.js 16 (App Router), React 19, TypeScript |
+| CMS | Payload 3 |
+| Runtime | Cloudflare Workers, OpenNext |
+| Database | Cloudflare D1 (SQLite) |
+| Media | Cloudflare R2 |
+| Tooling | pnpm, Wrangler, ESLint, Vitest, Playwright |
 
-From there you can connect your code to a git provider such Github or Gitlab, name your Workers, D1 Database and R2 Bucket as well as attach any additional environment variables or services you need.
+Exact dependency versions are pinned in [package.json](package.json) and [pnpm-lock.yaml](pnpm-lock.yaml).
 
-## Quick Start - local setup
+## What's included
 
-To spin up this template locally, follow these steps:
+- Payload Admin with user authentication and media uploads.
+- D1 database migrations and R2-backed media storage.
+- SEO Settings global for editing the homepage title and meta description without changing application code.
+- SEO helpers for route metadata, canonical URLs, indexing controls, robots.txt, sitemap.xml, social metadata, and structured data.
+- Local development, isolated integration and browser tests, and GitHub Actions CI with an OpenNext Worker build.
+- Wrangler local bindings for D1 and R2, and [repository instructions](AGENTS.md) for AI-assisted development with native Codex and PStack.
 
-### Clone
+This is a starter, not a finished website. Product collections, public content, localization, and route-specific SEO can be added as needed.
 
-After you click the `Deploy` button above, you'll want to have standalone copy of this repo on your machine. Cloudflare will connect your app to a git provider such as Github and you can access your code from there.
+## Quick start: deploy first
 
-### Local Development
+1. Click **Deploy to Cloudflare** and connect your GitHub and Cloudflare accounts.
+2. Choose a new product repository and Worker name. Configure dedicated D1 and R2 resources for the new project; confirm that the bindings point to those resources, not the starter's existing resources.
+3. Set `PAYLOAD_SECRET` and configure Workers Builds as described in [Cloudflare deployment](#cloudflare-deployment).
+4. Deploy the starter through Workers Builds. Verify the first deployment, database migrations, and frontend and Admin access before proceeding.
+5. Clone the newly created product repository, not the original Web Starter repository.
 
-### SEO and public indexing
+Cloudflare's [Deploy to Cloudflare buttons](https://developers.cloudflare.com/workers/platform/deploy-buttons/) support repository creation, resource provisioning, and Workers Builds configuration. A Cloudflare plan that supports the resulting Worker bundle may be required.
 
-The frontend stays `noindex, nofollow` unless you set `SEO_INDEXING_ENABLED=true` and provide a valid HTTPS origin in `SITE_URL`. Set `SITE_NAME`, `SITE_DESCRIPTION`, and optionally `SITE_LOCALE` and `SITE_LANGUAGE` for the site's real identity. `SITE_SOCIAL_IMAGE_URL` is optional and must point to a real image.
+## Local development after deployment
 
-Add metadata for a route with `createRouteMetadata` in that route's `generateMetadata` function. Pass its canonical path and mark it public only after the route contains public content. The current Payload homepage is blank and depends on authentication, so it remains noindex and the sitemap stays empty. Robots rules help crawlers discover public routes; they do not protect private content. Add real page content and route-specific metadata before enabling indexing for a customer site. Dynamic CMS and AI-specific integrations are deferred until customer content and route visibility are defined.
+Use Node.js 24.22.1 (see [.node-version](.node-version)) and pnpm 10.34.5. In a fresh checkout of your new product repository, run:
 
-### Protected dev delivery
+```sh
+pnpm install --frozen-lockfile
+```
 
-Web Starter feature work targets protected `dev`. Verify its live ruleset. It currently requires `check` from GitHub App 15368. Follow the [repository review and delivery instructions](AGENTS.md#review-and-delivery). The Founder alone merges protected branches.
+Create a regular, untracked `.env` file from [.env.example](.env.example) and set `PAYLOAD_SECRET` to a securely generated local value. Keep it private and do not overwrite an existing environment file.
+
+```sh
+pnpm dev
+```
+
+Open [http://localhost:3000](http://localhost:3000) for the frontend and [http://localhost:3000/admin](http://localhost:3000/admin) for Payload Admin. Create the first local admin account when prompted.
+
+Wrangler simulates D1 and R2 locally for `pnpm dev` and `pnpm preview`. Neither command requires Cloudflare credentials. Payload can update the local D1 schema during development. Use disposable local state when testing changes. Upgrading from the old named `dev` configuration selects a new local database and bucket. The old state stays on disk.
+
+Keep local credentials, databases, and generated build artifacts out of version control.
+
+## SEO and public indexing
+
+In Payload Admin, open **SEO Settings** to edit the homepage's **Site title** and **Meta description**. Each nonblank value overrides its corresponding document metadata field. Blank values or an unavailable settings read fall back to the existing defaults.
+
+The starter intentionally keeps the homepage non-indexable. Public indexing requires all of the following: `SEO_INDEXING_ENABLED=true`, a valid HTTPS origin in `SITE_URL`, and a route explicitly marked `publicReady` in its metadata configuration.
+
+Configure site identity with `SITE_NAME`, `SITE_DESCRIPTION`, and optionally `SITE_LANGUAGE`, `SITE_LOCALE`, and `SITE_SOCIAL_IMAGE_URL`. Use the helpers in [src/lib/seo.ts](src/lib/seo.ts) when adding public routes. The CMS fields do not change indexing policy, canonical URLs, social metadata, or structured data.
+
+The starter's sitemap is empty until public routes are deliberately added. Robots directives are crawler guidance, not access control.
+
+## Development commands
+
+| Command | Purpose |
+| --- | --- |
+| `pnpm dev` | Run the local Next.js development server. |
+| `pnpm run lint` | Check ESLint rules. |
+| `pnpm run typecheck` | Check TypeScript types. |
+| `pnpm run check` | Run lint, typecheck, and integration tests. |
+| `pnpm run test:int` | Run Vitest integration tests. |
+| `pnpm run test:e2e` | Run Playwright browser tests. Install Chromium first with `pnpm exec playwright install chromium`. |
+| `pnpm run test` | Run integration and browser tests. |
+| `pnpm run build` | Build Next.js with local bindings. |
+| `pnpm run preview` | Build and preview the OpenNext Worker locally. |
+| `pnpm run generate:types` | Regenerate Cloudflare and Payload types. |
+
+CI runs `pnpm run check` and a native OpenNext Worker build. See [CI workflow](.github/workflows/ci.yml). Browser tests are a separate local check and are not part of the current required CI job.
 
 ### Local command effects
+
+Use task-owned local fixtures and output paths. Verify environment loaders and effective bindings before executing commands.
 
 | Command | Effects to account for |
 | --- | --- |
 | `pnpm run lint` | Runs ESLint across the repository. |
-| `pnpm run typecheck` | Runs TypeScript with `--noEmit`; inspect TypeScript configuration for incremental outputs. |
-| `pnpm run check` | Runs lint, typecheck, and every integration test. Integration tests use persisted local D1 state. |
-| `pnpm run test:int -- tests/int/<spec>.int.spec.ts` | Configures `.wrangler-test/state/v3`. Determine whether selected tests reach it and verify any applicable fixture. |
-| `pnpm run test:e2e -- tests/e2e/<spec>.spec.ts` | Loads `dotenv/config` through Playwright, starts `pnpm dev`, uses `.wrangler-test/e2e`, can push Payload schema and generated types, changes test data, and writes Playwright reports and results. |
-| `pnpm run test` | Runs integration and E2E suites and combines database, server, secret-file, generated-file, and report effects. |
-| `pnpm run dev` | Starts Next.js. Payload development can generate types and push schema changes to the bound D1 database. |
-| `pnpm run devsafe` | Deletes `.next` and `.open-next`, then starts Next.js. |
-| `pnpm run build` | Runs `next build`, writes build output, and uses `.wrangler-build/state/<pid>`. |
+| `pnpm run typecheck` | Runs TypeScript with `--noEmit`; inspect incremental output configuration. |
+| `pnpm run check` | Runs lint, typecheck, and integration tests using persisted local D1 state. |
+| `pnpm run test:int -- tests/int/<spec>.int.spec.ts` | Configures `.wrangler-test/state/v3`; verify the selected fixture. |
+| `pnpm run test:e2e -- tests/e2e/<spec>.spec.ts` | Loads `dotenv/config`, starts a local server, uses `.wrangler-test/e2e`, can update local schema and generated types, and writes test data and reports. |
+| `pnpm run test` | Combines integration and browser test effects. |
+| `pnpm run dev` | Can generate Payload types and update the local D1 schema. |
+| `pnpm run devsafe` | Deletes `.next` and `.open-next`, then starts development. |
+| `pnpm run build` | Writes build output and uses `.wrangler-build/state/<pid>`. |
+| `pnpm run preview` | Writes OpenNext build output and starts a local Worker preview; verify local state and bindings. |
 | `pnpm run generate:types` | Rewrites `cloudflare-env.d.ts` and `src/payload-types.ts`. |
 
-
-## How it works
-
-Wrangler simulates D1 and R2 locally for development. Deployed Workers use the resources in the top-level `wrangler.jsonc`.
-
-We've pre-configured Payload for you with the following:
-
-### Collections
-
-See the [Collections](https://payloadcms.com/docs/configuration/collections) docs for details on how to extend this functionality.
-
-- #### Users (Authentication)
-
-  Users are auth-enabled collections that have access to the admin panel.
-
-  For additional help, see the official [Auth Example](https://github.com/payloadcms/payload/tree/3.x/examples/auth) or the [Authentication](https://payloadcms.com/docs/authentication/overview#authentication-overview) docs.
-
-- #### Media
-
-  This is the uploads enabled collection.
-
-### Image Storage (R2)
-
-Images will be served from an R2 bucket which you can then further configure to use a CDN to serve for your frontend directly.
-
-### D1 Database
-
-The Worker will have direct access to a D1 SQLite database which Wrangler can connect locally to, just note that you won't have a connection string as you would typically with other providers.
-
-You can enable read replicas by adding `readReplicas: 'first-primary'` in the DB adapter and then enabling it on your D1 Cloudflare dashboard. Read more about this feature on [our docs](https://payloadcms.com/docs/database/sqlite#d1-read-replicas).
-
-## Working with Cloudflare
-
-Run `pnpm dev` for local development or `pnpm preview` to build and run the Worker locally. Neither command requires Cloudflare credentials. The preview script uses Wrangler's `--local` option because the D1 binding also supports remote migrations. Upgrading from the old `dev` binding configuration selects a new local database and bucket. Wrangler keeps the old local state on disk.
-
-## Deployments
+## Cloudflare deployment
 
 1. In a derived project, set the Worker name, D1 database name and ID, and R2 bucket name in `wrangler.jsonc` to resources you own. Keep `remote: true` on the D1 binding so Payload can apply migrations to that database during deployment.
 2. Set `PAYLOAD_SECRET` as a Worker runtime secret. It is separate from the Workers Builds environment.
@@ -95,44 +116,12 @@ Run `pnpm dev` for local development or `pnpm preview` to build and run the Work
 
 D1 migrations and Worker deployment are separate operations. Every migration must leave the previously deployed Worker able to read and write D1, even if publishing the new Worker fails. For a breaking schema change, add the new schema first and deploy code that no longer uses the old schema. Remove the old schema in a later release, after you no longer need to roll back to a Worker that uses it. Rolling back a Worker does not roll back D1.
 
-## Enabling logs
+Image cropping and focal-point editing are disabled in the starter's Media collection because the current Worker setup does not support Sharp-based image processing.
 
-By default logs are not enabled for your API, we've made this decision because it does run against your quota so we've left it opt-in. But you can easily enable logs in one click in the Cloudflare panel, [see docs](https://developers.cloudflare.com/workers/observability/logs/workers-logs/#enable-workers-logs).
+## Contributing
 
-### Logger Configuration
+Read [AGENTS.md](AGENTS.md) before making changes. This repository uses native Codex and PStack for AI-assisted engineering, with project-owned checks and independent review. Use a standard feature branch and open a draft PR to `dev`. Require independent review and the GitHub Actions `check` from App 15368 before the Founder merges. Keep unrelated changes out of your PR and include behavior-based verification.
 
-This template includes a custom console-based logger compatible with Cloudflare Workers. Payload's default logger uses `pino-pretty`, which relies on Node.js APIs not available in Workers and would cause `fs.write is not implemented` errors.
+## Credits
 
-The custom logger in `payload.config.ts`:
-
-- Routes logs through `console.*` methods which Workers handles correctly
-- Outputs JSON-formatted logs for Cloudflare observability
-- Only active in production (development uses the default `pino-pretty` for better DX)
-
-You can control the log level via the `PAYLOAD_LOG_LEVEL` environment variable (e.g., `debug`, `info`, `warn`, `error`).
-
-### Diagnostic Channel Errors
-
-If you see "Failed to publish diagnostic channel message" errors in your observability logs, these typically come from the `undici` HTTP client library. The template includes `skipSafeFetch: true` in the Media collection to use native fetch instead of undici for file uploads, which helps reduce these errors.
-
-Cloudflare Workers runs in an [isolated environment that cannot access private IP ranges](https://developers.cloudflare.com/workers-vpc/examples/route-across-private-services/) by default, providing built-in SSRF protection. This makes `skipSafeFetch` safe to use.
-
-## Known issues
-
-### Image resizing
-
-Workers do not support `sharp`, so image resizing features are not available. The Media collection has `crop` and `focalPoint` disabled for this reason, and options like `imageSizes` will not work.
-
-### GraphQL
-
-We are currently waiting on some issues with GraphQL to be [fixed upstream in Workers](https://github.com/cloudflare/workerd/issues/5175) so full support for GraphQL is not currently guaranteed when deployed.
-
-### Worker size limits
-
-We currently recommend deploying this template to the Paid Workers plan due to bundle [size limits](https://developers.cloudflare.com/workers/platform/limits/#worker-size) of 3mb. We're actively trying to reduce our bundle footprint over time to better meet this metric.
-
-This also applies to your own code, in the case of importing a lot of libraries you may find yourself limited by the bundle.
-
-## Questions
-
-If you have any issues or questions, reach out to us on [Discord](https://discord.com/invite/payload) or start a [GitHub discussion](https://github.com/payloadcms/payload/discussions).
+Built from the [Payload Cloudflare D1 template](https://github.com/payloadcms/payload/tree/main/templates/with-cloudflare-d1), with additional local development, SEO, and safety tooling.
