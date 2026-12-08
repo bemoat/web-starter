@@ -68,6 +68,7 @@ const cloudflare = usesWrangler
   : await getCloudflareContext({ async: true })
 
 export default buildConfig({
+  auth: { passwordHashIterations: 100000 },
   ...(isLocalDev ? { telemetry: false } : {}),
   admin: {
     user: Users.slug,
