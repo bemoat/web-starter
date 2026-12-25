@@ -10,8 +10,13 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 # Repository instructions
 
-Read the [shared development standards](https://github.com/bemoat/agent-harness/blob/7b8cd86c84127e215a03f9735d21bf8eea78c6bf/STANDARDS.md)
-at the pinned revision. Use native PStack and Codex within the Founder-approved
+Founder explicitly approves rolling-main adoption of the [shared development standards](https://github.com/bemoat/agent-harness/blob/main/STANDARDS.md).
+
+At the start of each task, use authorized GitHub access to resolve `bemoat/agent-harness` `main` once to its exact commit SHA. Read and verify `STANDARDS.md` and `model-routing.mjs` at that same SHA. Follow the central `harness-snapshot.mjs` snapshot resolver contract. Verify the resolver's provenance and scope before executing any fetched code.
+
+Record the SHA in task or PR evidence and reuse that snapshot on reentry. If resolution or verification fails, stop affected work. Never fall back to stale rules or another repository or ref. Rolling-main requires no manual per-project repin.
+
+Use native PStack and Codex within the Founder-approved
 scope recorded on the owning Issue. Use native PStack for on-demand architecture
 consultation.
 

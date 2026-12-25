@@ -166,58 +166,105 @@ describe('local CI-parity evidence contract', () => {
   )
 })
 
-it('links to the immutable shared standards in the repository instructions', async () => {
-  const agents = read('AGENTS.md')
-  const standards =
-    'https://github.com/bemoat/agent-harness/blob/7b8cd86c84127e215a03f9735d21bf8eea78c6bf/STANDARDS.md'
+type MarkdownNode = {
+  type: string
+  children?: MarkdownNode[]
+  identifier?: string
+  url?: string
+  value?: string
+}
 
-  type MarkdownNode = {
-    type: string
-    children?: MarkdownNode[]
-    identifier?: string
-    url?: string
-  }
-
+async function parseInstructions(source: string): Promise<MarkdownNode> {
   const projectRequire = createRequire(import.meta.url)
   const lexicalRequire = createRequire(projectRequire.resolve('@payloadcms/richtext-lexical'))
   const parserUrl = pathToFileURL(lexicalRequire.resolve('mdast-util-from-markdown')).href
   const { fromMarkdown }: { fromMarkdown: (source: string) => MarkdownNode } =
     await import(/* @vite-ignore */ parserUrl)
+  return fromMarkdown(source)
+}
 
-  function* walk(nodes: readonly MarkdownNode[]): Generator<MarkdownNode> {
-    for (const node of nodes) {
-      yield node
-      yield* walk(node.children ?? [])
+function* walkMarkdown(node: MarkdownNode, operativeOnly = false): Generator<MarkdownNode> {
+  if (operativeOnly && ['code', 'html', 'blockquote', 'definition'].includes(node.type)) return
+  yield node
+  for (const child of node.children ?? []) yield* walkMarkdown(child, operativeOnly)
+}
+
+function markdownText(node: MarkdownNode): string {
+  if (['code', 'html', 'blockquote', 'definition'].includes(node.type)) return ''
+  if (node.type === 'text' || node.type === 'inlineCode') return node.value ?? ''
+  return (node.children ?? []).map(markdownText).join(node.type === 'paragraph' ? '' : ' ')
+}
+
+function standardsLinks(root: MarkdownNode): (string | undefined)[] {
+  const definitions = new Map<string, string>()
+  for (const node of walkMarkdown(root)) {
+    if (node.type === 'definition' && node.identifier && node.url !== undefined && !definitions.has(node.identifier)) {
+      definitions.set(node.identifier, node.url)
     }
   }
+  return [...walkMarkdown(root, true)]
+    .filter((node) => node.type === 'link' || node.type === 'linkReference')
+    .map((node) => ({
+      label: markdownText(node).trim().toLowerCase(),
+      url: node.type === 'link' ? node.url : definitions.get(node.identifier ?? ''),
+    }))
+    .filter(({ label, url }) => label === 'shared development standards' || /\/STANDARDS\.md(?:[?#]|$)/i.test(url ?? ''))
+    .map(({ url }) => url)
+}
 
-  const linksToStandards = (source: string) => {
-    const nodes = [...walk(fromMarkdown(source).children ?? [])]
-    const definitions = new Map<string, string>()
-    for (const node of nodes) {
-      if (node.type === 'definition' && node.identifier && node.url !== undefined && !definitions.has(node.identifier)) {
-        definitions.set(node.identifier, node.url)
-      }
-    }
-    return nodes.some((node) =>
-      (node.type === 'link' && node.url === standards) ||
-      (node.type === 'linkReference' && node.identifier !== undefined && definitions.get(node.identifier) === standards),
-    )
+it('links to the approved rolling-main shared standards in repository instructions', async () => {
+  const agents = read('AGENTS.md')
+  const standards = 'https://github.com/bemoat/agent-harness/blob/main/STANDARDS.md'
+  const links = async (source: string) => standardsLinks(await parseInstructions(source))
+
+  expect(await links(agents)).toEqual([standards])
+  for (const alternate of [
+    standards.replace('/main/', '/dev/'),
+    standards.replace('/main/', '/' + 'a'.repeat(40) + '/'),
+    standards.replace('bemoat/agent-harness', 'other/agent-harness'),
+    standards.replace('agent-harness', 'other-harness'),
+  ]) {
+    expect(await links(agents.replace(standards, alternate))).not.toEqual([standards])
+    expect(await links(agents + '\n[Other policy](' + alternate + ')')).not.toEqual([standards])
   }
 
-  expect(linksToStandards(agents)).toBe(true)
-  expect(linksToStandards(agents.replace(standards, standards.replace(
-    '7b8cd86c84127e215a03f9735d21bf8eea78c6bf', 'main',
-  )))).toBe(false)
-
-  const reference = '> Read the [standards][shared].'
-  expect(linksToStandards(reference + '\n\n[shared]: ' + standards)).toBe(true)
-  expect(linksToStandards(reference)).toBe(false)
-
-  const example = '[Example](' + standards + ')'
-  expect(linksToStandards('Example: `' + example + '`')).toBe(false)
-  for (const fence of ['```', '~~~']) {
-    const nestedCode = ['> > ' + fence + 'md', '> > ' + example, '> > ' + fence]
-    expect(linksToStandards(nestedCode.join('\n'))).toBe(false)
+  const reference = 'Read the [shared development standards][shared].'
+  expect(await links(reference + '\n\n[shared]: ' + standards)).toEqual([standards])
+  expect(await links(reference)).toEqual([])
+  const example = '[shared development standards](' + standards + ')'
+  const tick = String.fromCharCode(96)
+  expect(await links('Example: ' + tick + example + tick)).toEqual([])
+  expect(await links('<!-- ' + example + ' -->')).toEqual([])
+  for (const fence of ['~~~', tick.repeat(3)]) {
+    expect(await links([fence + 'md', example, fence].join('\n'))).toEqual([])
   }
+})
+
+it('requires task-scoped verification of rolling-main standards', async () => {
+  const agents = read('AGENTS.md')
+  const requirements = [
+    /Founder explicitly approves rolling-main/i,
+    /start of each task.*resolve bemoat\/agent-harness main once.*exact commit SHA/i,
+    /authorized GitHub access/i,
+    /STANDARDS\.md and model-routing\.mjs.*same SHA/i,
+    /snapshot resolver contract/i,
+    /verify.*provenance.*before executing/i,
+    /record the SHA in task or PR evidence/i,
+    /reuse that snapshot on reentry/i,
+    /if resolution or verification fails, stop affected work/i,
+    /never fall back to stale rules or another repository or ref/i,
+  ]
+  const satisfies = async (source: string) => {
+    const text = markdownText(await parseInstructions(source)).replace(/\s+/g, ' ')
+    return requirements.every((requirement) => requirement.test(text))
+  }
+  expect(await satisfies(agents)).toBe(true)
+  const start = agents.indexOf('Founder explicitly approves')
+  const end = agents.indexOf('Use native PStack', start)
+  expect(start).toBeGreaterThanOrEqual(0)
+  expect(end).toBeGreaterThan(start)
+  const hidden = agents.slice(0, start) + '<!--\n' + agents.slice(start, end) + '\n-->' + agents.slice(end)
+  expect(await satisfies(hidden)).toBe(false)
+  const fence = String.fromCharCode(96).repeat(3)
+  expect(await satisfies([fence, agents, fence].join('\n'))).toBe(false)
 })
