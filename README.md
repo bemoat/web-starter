@@ -87,6 +87,25 @@ The starter's sitemap is empty until public routes are deliberately added. Robot
 
 CI runs `pnpm run check` and a native OpenNext Worker build. See [CI workflow](.github/workflows/ci.yml). Browser tests are a separate local check and are not part of the current required CI job.
 
+### Local gate before publication
+
+Install the pinned Node and pnpm versions from `.node-version` and `package.json`, then run the following from the feature worktree after committing the candidate.
+
+```bash
+pnpm install --frozen-lockfile
+pnpm run hook:install
+pnpm run check:prepush
+git push origin "$(git branch --show-current)"
+```
+
+The gate checks the exact clean HEAD against the live `origin/dev` SHA and requires that base to be an ancestor of HEAD. Fetch and integrate the current dev branch if the gate reports an outdated base. It runs `pnpm run check` (lint, typecheck, isolated integration and gate behavior tests), then `pnpm exec opennextjs-cloudflare build` and verifies a nonempty `.open-next/worker.js`. These are the commands used by CI. The gate uses a disposable archive of the commit, a disposable copy of the installed locked dependencies, a fresh home and temporary output, and a fixed placeholder environment. It does not use the checkout's ignored environment files or existing D1 state. It does not deploy or migrate. The local proxy sets `remoteBindings: false` outside the explicit production migration path.
+
+The successful receipt lives in the current worktree's Git directory at `local-gate/receipt.json`. It records the HEAD, live base, scope, commands, platform, tool versions and nonsecret configuration fingerprints, including the effective tool search path. It expires after 24 hours. A failed run removes the prior receipt. Changes to HEAD, base, installed dependency contents or material configuration require a new run. Fetch or access failures block verification. Keep the receipt local and record the nonsecret result in the issue or PR evidence.
+
+The opt-in installer copies a dispatcher to the repository's default `hooks/pre-push` and enables it only for the current worktree using a marker in its Git directory. Other worktrees remain unselected. Existing hooks and custom `core.hooksPath` settings are preserved and cause installation to stop. To opt out, remove only the current Git directory's `local-gate/enabled` marker. The shared dispatcher remains inert for unselected worktrees. The hook permits one current `feature/` branch update to the matching origin branch, with no deletion or non-fast-forward update. It rejects missing, failed, stale or mismatched receipts. Re-run the gate after changes and before pushing.
+
+The local gate is a workflow guard. macOS results do not establish GitHub's Linux environment parity or remote behavior. Required GitHub Actions CI and independent review remain necessary for the exact PR head and current base. Full release CI remains enabled on `main` and `dev`.
+
 ### Local command effects
 
 Use task-owned local fixtures and output paths. Verify environment loaders and effective bindings before executing commands.
@@ -95,7 +114,9 @@ Use task-owned local fixtures and output paths. Verify environment loaders and e
 | --- | --- |
 | `pnpm run lint` | Runs ESLint across the repository. |
 | `pnpm run typecheck` | Runs TypeScript with `--noEmit`; inspect incremental output configuration. |
-| `pnpm run check` | Runs lint, typecheck, and integration tests using persisted local D1 state. |
+| `pnpm run check` | Runs lint, typecheck, integration and gate behavior tests. Integration uses local D1 state. |
+| `pnpm run check:prepush` | Runs the CI checks and Worker build in a disposable committed snapshot and writes a worktree-local receipt. |
+| `pnpm run hook:install` | Installs the opt-in repository dispatcher without replacing existing hooks. |
 | `pnpm run test:int -- tests/int/<spec>.int.spec.ts` | Configures `.wrangler-test/state/v3`; verify the selected fixture. |
 | `pnpm run test:e2e -- tests/e2e/<spec>.spec.ts` | Loads `dotenv/config`, starts a local server, uses `.wrangler-test/e2e`, can update local schema and generated types, and writes test data and reports. |
 | `pnpm run test` | Combines integration and browser test effects. |

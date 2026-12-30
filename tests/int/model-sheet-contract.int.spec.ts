@@ -105,6 +105,7 @@ describe('local CI-parity evidence contract', () => {
       'pnpm run lint',
       'pnpm run typecheck',
       'pnpm run test:int',
+      'pnpm run test:gate',
       'pnpm exec opennextjs-cloudflare build',
       'test -s .open-next/worker.js',
     ])

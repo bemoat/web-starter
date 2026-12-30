@@ -22,7 +22,10 @@
     "test:e2e": "cross-env CLOUDFLARE_ENV= PAYLOAD_SECRET=local-test-placeholder BEMOAT_TEST_WRANGLER_PERSIST=.wrangler-test/e2e NODE_OPTIONS=\"--no-deprecation --import=tsx/esm\" playwright test --config=playwright.config.ts",
     "test:int": "cross-env NODE_ENV=test CLOUDFLARE_ENV= PAYLOAD_SECRET=local-test-placeholder BEMOAT_TEST_WRANGLER_PERSIST=.wrangler-test/state/v3 NODE_OPTIONS=--no-deprecation vitest run --environment node --config ./vitest.config.mts",
     "typecheck": "cross-env NODE_OPTIONS=--no-deprecation tsc --noEmit",
-    "check": "pnpm run lint && pnpm run typecheck && pnpm run test:int"
+    "check": "pnpm run lint && pnpm run typecheck && pnpm run test:int && pnpm run test:gate",
+    "test:gate": "node --test scripts/local-gate.test.mjs",
+    "check:prepush": "node scripts/local-gate.mjs run",
+    "hook:install": "node scripts/local-gate.mjs install"
   },
   "dependencies": {
     "@opennextjs/cloudflare": "1.20.1",
