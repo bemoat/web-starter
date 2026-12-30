@@ -10,6 +10,10 @@ on:
       - main
       - dev
 
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('ci-pr-{0}', github.event.pull_request.number) || format('ci-run-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions:
   contents: read
 
@@ -39,7 +43,7 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Check lint, types and isolated integration tests
+      - name: Check lint, types, isolated integration and gate behavior
         run: pnpm run check
 
       - name: Build native OpenNext Worker with local bindings

@@ -38,6 +38,10 @@ migrations, deployment, and production access require separate Founder approval.
 Use the [Payload skill](.agents/skills/payload/SKILL.md) and
 [Wrangler skill](.agents/skills/wrangler/SKILL.md) when working on those platforms.
 
+## Local verification before publication
+
+Use the local gate described in [README](README.md#local-gate-before-publication). After committing the clean candidate, run `pnpm install --frozen-lockfile`, `pnpm run hook:install` and `pnpm run check:prepush` in the feature worktree. The gate verifies the live `origin/dev` base and runs the CI checks and Worker build in disposable storage. Record the nonsecret receipt evidence for the exact HEAD and base. Refresh it after changes or expiry. Push only the matching feature branch. Do not bypass the hook or use a failed receipt. macOS checks do not establish Linux CI parity.
+
 ## Review and delivery
 
 Use native PStack's Test Behavior, Not Implementation skill for test changes.

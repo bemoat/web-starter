@@ -1,0 +1,5 @@
+#!/bin/sh
+gitdir=$(git rev-parse --absolute-git-dir) || exit 1
+[ -f "$gitdir/local-gate/enabled" ] || exit 0
+root=$(git rev-parse --show-toplevel) || exit 1
+exec node "$root/scripts/local-gate.mjs" verify "$@"
