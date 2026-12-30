@@ -1,7 +1,8 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { execFileSync, spawnSync } from 'node:child_process'
 import {
-  accessSync, constants, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync,
+  accessSync, closeSync, constants, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync,
+  readdirSync, readFileSync, readlinkSync, readSync,
   realpathSync, renameSync, rmSync, statSync, writeFileSync,
 } from 'node:fs'
 import { homedir, tmpdir, release, arch, platform } from 'node:os'
@@ -90,6 +91,43 @@ const executable = (name, path) => {
   }
   fail(`Cannot locate ${name} on PATH`)
 }
+const dependencyDigest = (directory) => {
+  const digest = createHash('sha256')
+  const buffer = Buffer.allocUnsafe(64 * 1024)
+  const visit = (path, name) => {
+    const stat = lstatSync(path)
+    const mode = stat.mode & 0o7777
+    if (stat.isSymbolicLink()) {
+      const target = readlinkSync(path)
+      const location = relative(directory, resolve(dirname(path), target))
+      if (isAbsolute(target) || location === '..' || location.startsWith('..' + sep)) {
+        fail('Installed dependencies contain an external symlink')
+      }
+      digest.update(JSON.stringify(['link', name, mode, target]) + '\0')
+    } else if (stat.isDirectory()) {
+      digest.update(JSON.stringify(['directory', name, mode]) + '\0')
+      for (const entry of readdirSync(path).sort()) visit(join(path, entry), name + '/' + entry)
+    } else if (stat.isFile()) {
+      digest.update(JSON.stringify(['file', name, mode, stat.size]) + '\0')
+      const fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW)
+      let count = 0
+      try {
+        let bytes
+        while ((bytes = readSync(fd, buffer, 0, buffer.length, null)) > 0) {
+          digest.update(buffer.subarray(0, bytes))
+          count += bytes
+        }
+      } finally {
+        closeSync(fd)
+      }
+      if (count !== stat.size) fail('Installed dependency changed during verification')
+    } else {
+      fail('Installed dependencies contain an unsupported file type')
+    }
+  }
+  visit(directory, '')
+  return digest.digest('hex')
+}
 const material = (env) => {
   const dependencies = join(root(), 'node_modules')
   const lock = readFileSync(join(root(), 'pnpm-lock.yaml'))
@@ -104,7 +142,7 @@ const material = (env) => {
     pnpm: run('pnpm', ['--version'], { env }),
     pnpmPathDigest: hash(executable('pnpm', env.PATH)),
     corepackHomeDigest: hash(env.COREPACK_HOME),
-    installedModulesDigest: hash(readFileSync(join(dependencies, '.modules.yaml'))),
+    installedModulesDigest: dependencyDigest(realpathSync(dependencies)),
     lockDigest: hash(lock),
     git: git('--version'),
     platform: platform(),
@@ -162,6 +200,9 @@ const runGate = () => {
         return true
       },
     })
+    if (dependencyDigest(copied) !== before.material.installedModulesDigest) {
+      fail('Disposable dependencies differ from the verified installation')
+    }
     // pnpm generates shell shims containing absolute NODE_PATH entries.
     const bins = join(copied, '.bin')
     if (existsSync(bins)) {

@@ -45,6 +45,7 @@ test('the opt-in hook accepts only a current successful gate for the pushed feat
     writeFileSync(join(repo, 'pnpm-lock.yaml'), 'fixture lock\n')
     writeFileSync(join(repo, 'node_modules/.pnpm/lock.yaml'), 'fixture lock\n')
     writeFileSync(join(repo, 'node_modules/.modules.yaml'), 'fixture modules\n')
+    writeFileSync(join(repo, 'node_modules/dependency.js'), 'original dependency\n')
     writeFileSync(join(bin, 'pnpm'), `#!/bin/sh
 case "$1" in
   --version) echo 10.34.5 ;;
@@ -71,6 +72,13 @@ esac
     env.PATH = directory + delimiter + originalPath
     rejected('git', push)
     env.PATH = originalPath
+    const dependency = join(repo, 'node_modules/dependency.js')
+    writeFileSync(dependency, 'changed dependency\n')
+    rejected('git', push)
+    writeFileSync(dependency, 'original dependency\n')
+    chmodSync(dependency, 0o755)
+    rejected('git', push)
+    chmodSync(dependency, 0o644)
     const modules = join(repo, 'node_modules/.modules.yaml')
     writeFileSync(modules, 'changed modules\n')
     rejected('git', push)
