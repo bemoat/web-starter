@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { test } from 'node:test'
@@ -41,7 +41,7 @@ test('the opt-in hook accepts only a current successful gate for the pushed feat
     copyFileSync(new URL('./local-gate.mjs', import.meta.url), join(repo, 'scripts/local-gate.mjs'))
     copyFileSync(new URL('../.githooks/pre-push', import.meta.url), join(repo, '.githooks/pre-push'))
     chmodSync(join(repo, '.githooks/pre-push'), 0o755)
-    writeFileSync(join(repo, '.gitignore'), 'node_modules/\n')
+    writeFileSync(join(repo, '.gitignore'), 'node_modules\n')
     writeFileSync(join(repo, 'pnpm-lock.yaml'), 'fixture lock\n')
     writeFileSync(join(repo, 'node_modules/.pnpm/lock.yaml'), 'fixture lock\n')
     writeFileSync(join(repo, 'node_modules/.modules.yaml'), 'fixture modules\n')
@@ -67,6 +67,14 @@ esac
     gate('install')
     rejected('git', push)
     gate('run')
+    const originalPath = env.PATH
+    env.PATH = directory + delimiter + originalPath
+    rejected('git', push)
+    env.PATH = originalPath
+    const modules = join(repo, 'node_modules/.modules.yaml')
+    writeFileSync(modules, 'changed modules\n')
+    rejected('git', push)
+    writeFileSync(modules, 'fixture modules\n')
     ok('git', push)
     ok('git', ['--git-dir', remote, 'update-ref', 'refs/heads/feature/test', git('rev-parse', 'dev')])
     rejected('git', ['push', 'origin', 'HEAD~1:refs/heads/feature/test'])
@@ -97,11 +105,25 @@ esac
     gate('run')
     ok('git', push)
 
+    const sibling = ok('git', ['--git-dir', remote, 'commit-tree', 'refs/heads/dev^{tree}', '-p', 'refs/heads/dev~1', '-m', 'sibling'])
+    ok('git', ['--git-dir', remote, 'update-ref', 'refs/heads/dev', sibling])
+    git('fetch', 'origin', 'dev')
+    ok('git', ['--git-dir', remote, 'update-ref', 'refs/heads/feature/test', git('rev-parse', 'dev')])
+    rejected('git', push)
+    rejected(process.execPath, ['scripts/local-gate.mjs', 'run'])
+    ok('git', ['--git-dir', remote, 'update-ref', 'refs/heads/dev', git('rev-parse', 'dev')])
+
     const linked = join(directory, 'linked')
     git('worktree', 'add', '-b', 'feature/linked', linked)
     ok('git', ['push', 'origin', 'feature/linked'], linked)
     ok(process.execPath, ['scripts/local-gate.mjs', 'install'], linked)
     rejected('git', ['push', 'origin', 'feature/linked'], linked)
+    symlinkSync(join(repo, 'node_modules'), join(linked, 'node_modules'), 'dir')
+    writeFileSync(join(linked, 'linked.txt'), 'linked change')
+    ok('git', ['add', 'linked.txt'], linked)
+    ok('git', ['commit', '-m', 'linked change'], linked)
+    ok(process.execPath, ['scripts/local-gate.mjs', 'run'], linked)
+    ok('git', ['push', 'origin', 'feature/linked'], linked)
   } finally {
     rmSync(directory, { recursive: true, force: true })
   }

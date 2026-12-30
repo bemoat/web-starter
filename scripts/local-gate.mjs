@@ -58,9 +58,16 @@ const fixedEnv = {
   DOTENV_CONFIG_PATH: '/dev/null',
   COREPACK_ENABLE_NETWORK: '0',
 }
+const basePath = () => {
+  const gitExecPath = git('--exec-path')
+  return (process.env.PATH || '').split(delimiter)
+    .filter((entry) => entry && entry !== gitExecPath && resolve(entry) !== join(root(), 'node_modules/.bin') &&
+      !/\/pnpm\/[^/]+\/dist\/node-gyp-bin$/.test(entry))
+    .join(delimiter)
+}
 const isolatedEnv = (directory) => ({
   ...fixedEnv,
-  PATH: process.env.PATH,
+  PATH: basePath(),
   HOME: join(directory, 'home'),
   TMPDIR: join(directory, 'tmp'),
   XDG_CONFIG_HOME: join(directory, 'config'),
@@ -92,6 +99,8 @@ const material = (env) => {
     environment: fixedEnv,
     node: process.version,
     nodePathDigest: hash(realpathSync(process.execPath)),
+    scriptNodePathDigest: hash(executable('node', env.PATH)),
+    pathDigest: hash(env.PATH),
     pnpm: run('pnpm', ['--version'], { env }),
     pnpmPathDigest: hash(executable('pnpm', env.PATH)),
     corepackHomeDigest: hash(env.COREPACK_HOME),
@@ -107,7 +116,12 @@ const checks = ['pnpm run check', 'pnpm exec opennextjs-cloudflare build', 'test
 const scope = 'lint, typecheck, isolated integration, gate tests, OpenNext Worker build'
 const snapshot = (env) => {
   clean()
-  return { head: head(), base: liveBase(), originDigest: hash(remoteUrl()), material: material(env), scope, checks }
+  const current = head()
+  const base = liveBase()
+  if (spawnSync('git', ['merge-base', '--is-ancestor', base, current]).status !== 0) {
+    fail('Live origin/dev must be present and an ancestor of HEAD; fetch and integrate dev')
+  }
+  return { head: current, base, originDigest: hash(remoteUrl()), material: material(env), scope, checks }
 }
 const runCheck = (command, args, options) => {
   const result = spawnSync(command, args, { stdio: 'inherit', ...options })
