@@ -1,11 +1,11 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { execFileSync, spawnSync } from 'node:child_process'
 import {
-  accessSync, constants, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync,
-  realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync,
+  accessSync, constants, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync,
+  realpathSync, renameSync, rmSync, statSync, writeFileSync,
 } from 'node:fs'
 import { homedir, tmpdir, release, arch, platform } from 'node:os'
-import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path'
+import { delimiter, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 
 const fail = (message) => { throw new Error(message) }
 const run = (command, args, options = {}) => execFileSync(command, args, {
@@ -144,9 +144,36 @@ const runGate = () => {
     mkdirSync(source)
     git('archive', '--format=tar', `--output=${archive}`, before.head)
     run('tar', ['-xf', archive, '-C', source])
-    const dependencies = join(root(), 'node_modules')
+    const dependencies = realpathSync(join(root(), 'node_modules'))
+    const copied = join(source, 'node_modules')
     if (!statSync(dependencies).isDirectory()) fail('Install locked dependencies before running the gate')
-    symlinkSync(realpathSync(dependencies), join(source, 'node_modules'), 'dir')
+    cpSync(dependencies, copied, {
+      recursive: true,
+      verbatimSymlinks: true,
+      mode: constants.COPYFILE_FICLONE,
+      filter: (path) => {
+        if (lstatSync(path).isSymbolicLink()) {
+          const target = readlinkSync(path)
+          const location = relative(dependencies, resolve(dirname(path), target))
+          if (isAbsolute(target) || location === '..' || location.startsWith('..' + sep)) {
+            fail('Installed dependencies contain an external symlink')
+          }
+        }
+        return true
+      },
+    })
+    // pnpm generates shell shims containing absolute NODE_PATH entries.
+    const bins = join(copied, '.bin')
+    if (existsSync(bins)) {
+      for (const name of readdirSync(bins)) {
+        const path = join(bins, name)
+        if (!lstatSync(path).isFile()) continue
+        const contents = readFileSync(path)
+        if (contents.includes(Buffer.from(dependencies))) {
+          writeFileSync(path, contents.toString('utf8').replaceAll(dependencies, copied))
+        }
+      }
+    }
     runCheck('pnpm', ['run', 'check'], { cwd: source, env })
     runCheck('pnpm', ['exec', 'opennextjs-cloudflare', 'build'], { cwd: source, env })
     const worker = join(source, '.open-next/worker.js')
